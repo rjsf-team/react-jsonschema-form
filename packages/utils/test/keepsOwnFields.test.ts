@@ -45,6 +45,7 @@ describe('keepsOwnFields()', () => {
   it.each<[string, RJSFSchema]>([
     ['items', { items: { type: 'string' } }],
     ['prefixItems', { prefixItems: [{ type: 'string' }] }],
+    ['items only its options have', { anyOf: [{ items: { type: 'string' } }, { items: { type: 'number' } }] }],
   ])('is true for an array with %s while only the branch its data takes lists constants', (_, rest) => {
     const branches: RJSFSchema = { if: { type: 'array', minItems: 1 }, then: { enum: [['a']] } };
     expect(keeps({ type: 'array', ...rest, ...branches }, ['a'])).toBe(true);
@@ -113,4 +114,12 @@ describe.each(keeping)('an object that keeps its own fields, with %s, while it h
   it('loses a key no field renders to omitExtraData()', () => {
     expect(schemaUtils.omitExtraData(schema, { p: { k: 'a', extra: 1 } })).toEqual({ p: { k: 'a' } });
   });
+});
+
+it('sanitizeDataForNewSchema() drops a value the new field cannot hold from an object item that keeps its own fields', () => {
+  const p: RJSFSchema = { type: 'object', ...fields, ...listsA };
+  const retyped: RJSFSchema = { ...p, properties: { ...p.properties, m: { type: 'number' } } };
+  const listOf = (items: RJSFSchema): RJSFSchema => ({ type: 'array', items });
+  const schemaUtils = createSchemaUtils({ validator: miniValidator() }, listOf(retyped));
+  expect(schemaUtils.sanitizeDataForNewSchema(listOf(retyped), listOf(p), [{ k: 'a', m: 'x' }])).toEqual([{ k: 'a' }]);
 });

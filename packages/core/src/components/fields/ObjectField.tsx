@@ -587,9 +587,12 @@ export default function ObjectField<
       return propertyNames as S;
     }
   }, [propertyNames, schemaUtils]);
+  // An `enum` only the data's branch lists leaves this an object, where a schema naming no `type` would read as a string,
+  // and a form whose `additionalPropertiesWhenAbsent` is `'allow'` would read it as taking no extra keys
+  const unlistedSchema = useMemo(() => (schema.enum ? { ...schema, enum: undefined } : schema), [schema]);
   const resolvedSchema = useMemo(
-    () => (resolvedPropertyNames ? { ...schema, propertyNames: resolvedPropertyNames } : schema),
-    [resolvedPropertyNames, schema],
+    () => (resolvedPropertyNames ? { ...unlistedSchema, propertyNames: resolvedPropertyNames } : unlistedSchema),
+    [resolvedPropertyNames, unlistedSchema],
   );
   /** The names each property may be renamed to, keyed by its current name. A name a sibling already holds is left out
    * because renaming onto a taken name de-duplicates it to `name-1`, which `propertyNames` then rejects. A property
@@ -615,10 +618,9 @@ export default function ObjectField<
 
   const templateTitle = uiOptions.title ?? schema.title ?? title ?? name;
   const description = uiOptions.description ?? schema.description;
-  // An `enum` only the data's branch lists leaves this an object, where a schema naming no `type` would read as a string
   const renderOptionalField = shouldRenderOptionalField<T, S, F>(
     registry,
-    schema.enum ? { ...schema, enum: undefined } : schema,
+    unlistedSchema,
     required,
     uiSchema,
     fieldPath,
@@ -895,7 +897,7 @@ export default function ObjectField<
    * default data for that field has been added to the formData.
    */
   const onAddProperty = useCallback(() => {
-    if (!schemaUtils.allowsAdditionalProperties(schema)) {
+    if (!schemaUtils.allowsAdditionalProperties(resolvedSchema)) {
       return;
     }
     const currentFormData = readData();

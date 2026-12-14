@@ -12,6 +12,7 @@ import {
   getSelectFieldType,
   getSchemaOwnTypes,
   getUiOptions,
+  getUnionTypes,
   getXxxOfKey,
   getXxxOfOptions,
   guessType,
@@ -24,11 +25,13 @@ import {
   isSchemaObject,
   isTupleSchema,
   ITEMS_KEY,
+  keepsOwnFields,
   mergeOptionDefinitions,
   ONE_OF_KEY,
   renderedOptionsUiSchema,
   resolveUiSchema,
   resolveDefaultWidget,
+  resolveWidget,
   REF_KEY,
   RJSF_REF_KEY,
   toConstant,
@@ -212,6 +215,62 @@ export const ARRAY_MODE_DEFAULT_WIDGETS: Readonly<Record<'multiSelect' | 'files'
   files: 'files',
 };
 
+/** Returns `schema` without the constants a select over it offers */
+function withoutConstants<S extends StrictRJSFSchema>(schema: S): S {
+  const { key, options } = getXxxOfOptions<S>(schema) ?? {};
+  return { ...schema, enum: undefined, ...(key && isConstantOptionList<S>(options) && { [key]: undefined }) };
+}
+
+/** Returns `schema` without the constants the data's branch lists where it is edited through its own fields or items, see
+ * `keepsOwnFields()`, which render no select over them
+ *
+ * @param schema - The schema of the field, as `retrieveSchema()` returns it
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @returns - The schema the field renders by
+ */
+export function withoutBranchConstants<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  schemaUtils: SchemaUtilsType<T, S, F>,
+): S {
+  return keepsOwnFields<T, S, F>(schema, schemaUtils) ? withoutConstants<S>(schema) : schema;
+}
+
+/** Returns a type list's `schema` without the constants only the data's branch lists, since `SchemaField` picks the field
+ * it is typed into without them, while `getWidget()` reads any list as that of a select `StringField` renders
+ *
+ * @param schema - The schema of the field, as `retrieveSchema()` returns it
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @returns - The schema the field's type is read from
+ */
+export function withoutUnionBranchConstants<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  schemaUtils: SchemaUtilsType<T, S, F>,
+): S {
+  return getUnionTypes<S>(schema) && isConstantSelect<S>(schema, true) && !schemaUtils.isSelect(schema)
+    ? withoutConstants<S>(schema)
+    : schema;
+}
+
+/** Resolves a widget the constants of the data's branch keep `getWidget()` from finding to its component
+ *
+ * @param schema - The schema of the field
+ * @param widget - The widget the field renders
+ * @param registry - The registry, whose `schemaUtils` and `widgets` are read
+ * @returns - The widget, as its component where only the schema without those constants has it
+ */
+function findBranchWidget<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  widget: Widget<T, S, F> | string,
+  { schemaUtils, widgets }: Registry<T, S, F>,
+): Widget<T, S, F> | string {
+  const unlisted = withoutUnionBranchConstants<T, S, F>(schema, schemaUtils);
+  return unlisted !== schema &&
+    !hasWidget<T, S, F>(schema, widget, widgets) &&
+    hasWidget<T, S, F>(unlisted, widget, widgets)
+    ? resolveWidget<T, S, F>(unlisted, widget, widgets).Widget
+    : widget;
+}
+
 /** Whether a `ui:widget` names a select or radios, by its alias or its registry key
  *
  * @param widget - The `ui:widget`, if any
@@ -247,7 +306,7 @@ export function resolveStringFieldWidget<
     registry.widgets,
   );
   const { widget = defaultWidget } = uiOptions;
-  return { widget, enumOptions };
+  return { widget: findBranchWidget<T, S, F>(schema, widget, registry), enumOptions };
 }
 
 /** `uiSchema` resolved for `written`, its option entries ordered against the options of `base` and the `ui:definitions`
@@ -315,15 +374,17 @@ export function optionsKeywordOf<S extends StrictRJSFSchema = RJSFSchema>(schema
  * `BooleanField`, or else a checkbox
  *
  * @param uiOptions - The field's ui options
- * @param registry - The registry, whose `presentation` is read
+ * @param registry - The registry, whose `presentation`, `schemaUtils` and `widgets` are read
+ * @param schema - The schema of the field
  * @returns - The widget
  */
 export function getBooleanFieldWidget<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
->(uiOptions: UIOptionsType<T, S, F>, registry: Registry<T, S, F>): Widget<T, S, F> | string {
-  return uiOptions.widget ?? registry.presentation.fields.BooleanField?.widget ?? 'checkbox';
+>(uiOptions: UIOptionsType<T, S, F>, registry: Registry<T, S, F>, schema: S): Widget<T, S, F> | string {
+  const widget = uiOptions.widget ?? registry.presentation.fields.BooleanField?.widget ?? 'checkbox';
+  return findBranchWidget<T, S, F>(schema, widget, registry);
 }
 
 /** Whether `BooleanField` lists a schema's constant `anyOf`/`oneOf` options. Unlike `optionsList()`, which reads an `enum`
@@ -698,7 +759,7 @@ export default function getFieldWidget<
     return resolveStringFieldWidget<T, S, F>(schema, uiSchema, registry).widget;
   }
   if (field === fields.BooleanField) {
-    return getBooleanFieldWidget<T, S, F>(getUiOptions<T, S, F>(uiSchema), registry);
+    return getBooleanFieldWidget<T, S, F>(getUiOptions<T, S, F>(uiSchema), registry, schema);
   }
   if (field === fields.ArrayField) {
     return getArrayFieldWidget<T, S, F>(schema, uiSchema, registry);

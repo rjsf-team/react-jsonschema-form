@@ -527,9 +527,10 @@ export default function omitExtraData<
     }
     // An object beside the option it shows renders its own field, its extra keys stubbed with the option's, and the
     // option's field, each keeping the keys it renders
-    const own = option
+    const retrievedOwn = option
       ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex)
       : retrieved;
+    const own = picked === retrieved ? retrievedOwn : withoutConstants<S>(retrievedOwn);
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = closes(field, retrieved, above);
     const allows = branchesAllow(field, retrieved, above);

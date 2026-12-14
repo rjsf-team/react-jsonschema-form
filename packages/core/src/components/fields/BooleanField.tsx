@@ -124,7 +124,11 @@ function BooleanField<
     placeholder,
     ...options
   } = uiOptions;
-  const { Widget } = resolveWidget<T, S, F>(schema, getBooleanFieldWidget<T, S, F>(uiOptions, registry), widgets);
+  const { Widget } = resolveWidget<T, S, F>(
+    schema,
+    getBooleanFieldWidget<T, S, F>(uiOptions, registry, schema),
+    widgets,
+  );
   const labelProps = getWidgetLabelProps<T, S, F>(
     presentation,
     uiTitle ?? schemaTitle ?? title ?? name,

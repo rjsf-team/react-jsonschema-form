@@ -1815,6 +1815,72 @@ describe('StringField', () => {
           expect(input).toHaveFocus();
           expect(input).toHaveValue('ab');
         });
+        it('keeps the items only the options of an array have as a listed value is typed into one', async () => {
+          const anyOf: RJSFSchema[] = [{ items: { type: 'string' } }, { items: { type: 'number' } }];
+          formOf({ type: 'array', if: { const: ['a'] }, then: lists(['a']), anyOf }, ['']);
+          const input = screen.getByRole('textbox');
+          await user.type(input, 'ab');
+          expect(input).toHaveFocus();
+          expect(input).toHaveValue('ab');
+        });
+        it('keeps the checkboxes of a multi-select that holds a listed value', async () => {
+          const items: RJSFSchema = { type: 'string', enum: ['a', 'b'] };
+          const { onChange } = formOf(
+            { type: 'array', uniqueItems: true, items, if: { const: ['a'] }, then: lists(['a']) },
+            ['a'],
+            { 'ui:widget': 'checkboxes' },
+          );
+          expect(screen.getByRole('checkbox', { name: 'a' })).toBeChecked();
+          await user.click(screen.getByRole('checkbox', { name: 'b' }));
+          expectToHaveBeenCalledWithFormData(onChange, { p: ['a', 'b'] }, 'root_p');
+        });
+        it.each([false, true])(
+          'keeps the extra keys of an object that names no additionalProperties where the form allows them, with omitExtraData %s',
+          async (omitExtraData) => {
+            const { onChange } = createFormComponent({
+              schema: { type: 'object', ...ownK, ...listsA },
+              formData: { k: '', extra: 'held' },
+              additionalPropertiesWhenAbsent: 'allow',
+              omitExtraData,
+              liveOmit: 'onChange',
+            });
+            await user.type(screen.getByRole('textbox', { name: 'k' }), 'a');
+            expectToHaveBeenCalledWithFormData(onChange, { k: 'a', extra: 'held' }, 'root_k');
+            expect(screen.getByDisplayValue('held')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Add Item' })).toBeInTheDocument();
+          },
+        );
+        it.each<[string, RJSFSchema, boolean]>([
+          ['an enum', lists(true), true],
+          ['constant options', { oneOf: [{ const: true, title: 'On' }] }, true],
+          ['an enum of false', lists(false), false],
+        ])('keeps the checkbox of a type list whose boolean a branch lists in %s', async (_, then, listed) => {
+          const { onChange } = createFormComponent({
+            schema: {
+              type: 'object',
+              properties: { p: { type: ['boolean', 'string'], title: 'P', if: { const: listed }, then } },
+              required: ['p'],
+            },
+            formData: { p: !listed },
+          });
+          const checkbox = screen.getByRole('checkbox', { name: /^P/ });
+          await user.click(checkbox);
+          expectToHaveBeenCalledWithFormData(onChange, { p: listed }, 'root_p');
+          expect(checkbox).toBeInTheDocument();
+          expect(checkbox).toHaveFocus();
+          // Only a `true` the branch demands makes the checkbox required, and its label is drawn once
+          expect(checkbox.hasAttribute('required')).toBe(listed);
+          expect(screen.getAllByText('P')).toHaveLength(1);
+        });
+        it('keeps the widget a type list names as a listed value is typed into it', async () => {
+          const { onChange } = formOf({ type: ['number', 'string'], if: { const: 1 }, then: lists(1) }, undefined, {
+            'ui:widget': 'updown',
+          });
+          const input = screen.getByRole('spinbutton');
+          await user.type(input, '12');
+          expect(input).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: 12 }, 'root_p');
+        });
         it('is a select for an array with items where the branch one with no data takes lists its values', () => {
           formOf({ type: 'array', items: { type: 'string' }, if: { minItems: 1 }, then: lists(['a'], ['b']) });
           expect(offered()).toEqual(['["a"]', '["b"]']);

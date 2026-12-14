@@ -36,13 +36,13 @@ export default function keepsOwnFields<
   const type = getSchemaType<S>(unlisted);
   const options = getXxxOfOptions<S>(unlisted)?.options ?? [];
   const hasFields = (each: S) =>
-    !!(each.additionalProperties || each.patternProperties || Object.keys(each.properties ?? {}).length);
-  return (
-    (type === 'array'
-      ? 'items' in schema || 'prefixItems' in schema
+    type === 'array'
+      ? 'items' in each || 'prefixItems' in each
       : type === 'object' &&
-        (hasFields(schema) ||
-          options.some((option) => isSchemaObject<S>(option) && hasFields(schemaUtils.retrieveSchema(option))))) &&
+        !!(each.additionalProperties || each.patternProperties || Object.keys(each.properties ?? {}).length);
+  return (
+    (hasFields(schema) ||
+      options.some((option) => isSchemaObject<S>(option) && hasFields(schemaUtils.retrieveSchema(option)))) &&
     !schemaUtils.isSelect(schema) &&
     optionsList<T, S, F>(schema)!.some(({ value }) => isContainerValue(value))
   );

@@ -1246,8 +1246,12 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   }
   // An option's own extra keys are stubbed with the field offering it, which knows which option is selected
   const fieldSchema = option === undefined ? merged : withOptionExtraKeys<S>(merged, option);
+  // An `enum` only the branch the data takes lists pins no object whole, so its extra keys keep their fields, and so
+  // their values, see `keepsOwnFields()`
+  const isListedByBranch = merged.enum && plan.checked.some(({ branches, listed }) => branches && !listed);
   const takesExtraKeys =
-    (field.stubsOwnExtraKeys ?? field.optionOf === undefined) && allowsAdditionalProperties<S, F>(context, fieldSchema);
+    (field.stubsOwnExtraKeys ?? field.optionOf === undefined) &&
+    allowsAdditionalProperties<S, F>(context, isListedByBranch ? { ...fieldSchema, enum: undefined } : fieldSchema);
   // An object taking extra keys whose data holds none stubs nothing, so its view holds for any data holding none:
   // under `additionalPropertiesWhenAbsent: 'allow'` that is most objects on most edits. One holding some is kept as what
   // stubs them, so a long list of constants isn't handed out again for each option's value

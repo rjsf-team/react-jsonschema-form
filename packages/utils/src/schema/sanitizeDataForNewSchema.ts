@@ -1022,9 +1022,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
     const withOldType = (schema: S): S => (oldIsUntyped ? { ...schema, type: undefined } : schema);
     /** The old schema of an item, resolved against it as `newItemSchema`, the new one, is */
     const oldItemSchemaOf = (oldRaw: S, newRaw: S, newItemSchema: S, aValue: unknown): S =>
-      withOldType(
-        oldRaw === newRaw ? newItemSchema : retrieveSchema<unknown, S, F>(context, oldRaw, rootSchema, aValue),
-      );
+      withOldType(oldRaw === newRaw ? newItemSchema : retrieveField<S, F>(context, oldRaw, rootSchema, aValue));
     const newPrefixLength = getPrefixLength<S>(newSchema);
     // A multi-select's values are one choice, so no value takes its array's `default` at its position
     const isNewMultiSelect = isMultiSelect<unknown, S, F>(context, newSchema, rootSchema);
@@ -1083,7 +1081,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       const oldRaw = declaredOldRaw === false ? (ANY_ITEM as S) : declaredOldRaw;
       // Resolve refs, dependencies, if/then/else and allOf against the current array, not just a direct `$ref`, so the
       // types read below reflect an items schema whose type is only reachable through one of those keywords (#5250)
-      const newItems = retrieveSchema<unknown, S, F>(context, newRaw, rootSchema, data);
+      const newItems = retrieveField<S, F>(context, newRaw, rootSchema, data);
       // An item a type list allows is read by what it holds, see `sanitizeItem`, so an object one holds is sanitized as
       // an object item is and a `null` it allows stays as it is. An item picked from object constants is one of them as
       // a whole, so it's checked against the options rather than sanitized property by property, which would find no
