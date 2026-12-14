@@ -15,6 +15,7 @@
     }
   },
   "files": [
+    ".claude-plugin",
     "lib",
     "skills",
     "src"
