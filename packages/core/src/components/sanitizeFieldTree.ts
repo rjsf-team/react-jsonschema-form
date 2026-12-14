@@ -32,6 +32,7 @@ import {
   isSchemaObject,
   isWholeValueSelect,
   ITEMS_KEY,
+  keepsOwnFields,
   keywordShape,
   mergeSchemas,
   ONE_OF_KEY,
@@ -423,7 +424,16 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
     }
     schema = expandRefCycle<S>(schema, rootSchema);
   }
-  const view = retrieved ?? schemaUtils.retrieveSchema(schema, data);
+  // An object or array that keeps its own fields is edited through them, so the constants the data's branch lists judge
+  // no value: a key typed on the way to a listed one would drop the others
+  const asRendered = (each: S): S => {
+    if (!keepsOwnFields<T, S, F>(each, schemaUtils)) {
+      return each;
+    }
+    const { key, options: listed } = getXxxOfOptions<S>(each) ?? {};
+    return { ...each, enum: undefined, ...(key && isConstantOptionList<S>(listed) && { [key]: undefined }) };
+  };
+  const view = asRendered(retrieved ?? schemaUtils.retrieveSchema(schema, data));
   const options = retrievedOptionsOf<T, S, F>(schemaUtils, view, data);
   if (!options) {
     return [view];
@@ -446,7 +456,7 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return [view];
   }
   const own = rendersOwnFieldBesideOption<S>(view, options[index])
-    ? schemaUtils.retrieveSchema(schema, data, false, index)
+    ? asRendered(schemaUtils.retrieveSchema(schema, data, false, index))
     : view;
   const optionSchema = getRenderedOptionSchema<S>(view, options[index]);
   return [own, ...layersOf(ctx, schemaUtils, uiState, optionSchema, value, path, shown)];

@@ -608,7 +608,14 @@ export default function ObjectField<
 
   const templateTitle = uiOptions.title ?? schema.title ?? title ?? name;
   const description = uiOptions.description ?? schema.description;
-  const renderOptionalField = shouldRenderOptionalField<T, S, F>(registry, schema, required, uiSchema, fieldPath);
+  // An `enum` only the data's branch lists leaves this an object, where a schema naming no `type` would read as a string
+  const renderOptionalField = shouldRenderOptionalField<T, S, F>(
+    registry,
+    schema.enum ? { ...schema, enum: undefined } : schema,
+    required,
+    uiSchema,
+    fieldPath,
+  );
   const controlsDrawnBeside = use(OptionalControlsBesideContext) === fieldPath;
   const warnEntryAbove = use(TemplateWarnEntryContext);
   const hasFormData = isFormDataAvailable<T>(formData);

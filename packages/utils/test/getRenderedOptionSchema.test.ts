@@ -54,6 +54,20 @@ describe('getRenderedOptionSchema()', () => {
       });
       expect(sourcesFor(retrieved, { minLength: 1 })).toBeUndefined();
     });
+    test.each<[string, RJSFSchema, RJSFSchema, boolean]>([
+      ['an if of the option', { type: 'object' }, { if: { required: ['k'] }, then: { enum: [{ k: 'a' }] } }, false],
+      ['an if of its parent', { type: 'string', if: { const: 'a' }, then: { enum: ['a'] } }, { minLength: 1 }, false],
+      ['the option itself', { type: 'string', if: { const: 'a' }, then: { title: 'A' } }, { enum: ['a'] }, true],
+      ['its parent itself', { type: 'string', enum: ['a'], if: { const: 'a' }, then: { title: 'A' } }, {}, true],
+    ])('is a select to isSelect() for a list of %s only where it lists with no data', (_, rest, option, expected) => {
+      const parent: RJSFSchema = { ...rest, anyOf: [option] };
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, parent);
+      const data = rest.type === 'object' ? { k: 'a' } : 'a';
+      const [retrieved, retrievedOption] = [parent, option].map((each) => schemaUtils.retrieveSchema(each, data));
+      const rendered = getRenderedOptionSchema(retrieved, retrievedOption);
+      expect(rendered.enum).toEqual([data]);
+      expect(schemaUtils.isSelect(rendered)).toBe(expected);
+    });
     test("passes on a string's format", () => {
       expect(getRenderedOptionSchema({ type: 'string', format: 'date', anyOf: [] }, { minLength: 1 })).toEqual({
         type: 'string',

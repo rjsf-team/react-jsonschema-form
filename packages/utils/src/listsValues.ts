@@ -22,6 +22,12 @@ export function optionLists({ enum: values, anyOf, oneOf }: StrictRJSFSchema): u
   return [values, anyOf, oneOf];
 }
 
+/** The sources of an option `getRenderedOptionSchema()` built, unless `schema` is a copy given a list of its own since */
+export function optionSourcesOf<S extends StrictRJSFSchema>(schema: S): OptionSources | undefined {
+  const sources = Reflect.get(schema, OPTION_SOURCES_KEY) as OptionSources | undefined;
+  return sources && deepEquals(sources.lists, optionLists(schema)) ? sources : undefined;
+}
+
 /** Returns whether a field lists the values it can hold whichever it holds: in constants of its own, or in those of both
  * the `then` and the `else` of an `if`, where a `false` lists none and an `if` in a branch is read as the field's own is.
  * An `anyOf`/`oneOf` option rendered with its parent's keywords lists them where either schema does, unless a custom field
@@ -60,8 +66,8 @@ export default function listsValues<
       return false;
     }
   };
-  const sources = Reflect.get(retrieved, OPTION_SOURCES_KEY) as OptionSources | undefined;
-  if (sources && deepEquals(sources.lists, optionLists(retrieved))) {
+  const sources = optionSourcesOf<S>(retrieved);
+  if (sources) {
     return sources.schemas.some((schemas, index) =>
       schemas.some((each) => listedIn(each, index === 0 ? [ANY_OF_KEY, ONE_OF_KEY] : [])),
     );

@@ -162,9 +162,10 @@ export function renderOption<S extends StrictRJSFSchema>(parent: S, option: S): 
   // An option that is no schema object, which nothing is met with, renders as the keywords it inherits
   const merged: GenericObjectType = { ...(isSchemaObject(met) ? met : inherited) };
   if (!rendersOwnField || !takesExtraKeys) {
-    const plans = [parent, option].map((each) => planOfView(each));
+    // An option beside a field of its parent's takes none of the values that one lists
+    const plans = [rendersOwnField ? undefined : planOfView(parent), planOfView(option)];
     // A parent that is itself a rendered option was built for the value held, so its own sources are carried on
-    if (!rendersOwnField && (plans.some((plan) => plan?.readsData) || OPTION_SOURCES_KEY in parent)) {
+    if (plans.some((plan) => plan?.readsData) || (!rendersOwnField && OPTION_SOURCES_KEY in parent)) {
       const schemas = plans.map((plan) => plan?.seeds.map(({ node }) => writtenAt(plan, node)) ?? []);
       const sources: OptionSources = { lists: optionLists(merged), schemas };
       Reflect.set(merged, OPTION_SOURCES_KEY, sources);

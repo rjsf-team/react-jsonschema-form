@@ -1603,7 +1603,7 @@ export function stubExistingAdditionalProperties<
       // extra key, whose view is flagged and typed as the stub is; the view carries no `EXTRA_KEY_OPTION_KEY`, so a
       // stub needing one stays a copy
       const retrieval =
-        described !== keySchema && extraKeyOption === undefined && getXxxOfOptions<S>(described)
+        described !== keySchema && extraKeyOption === undefined && (described.enum ?? getXxxOfOptions<S>(described))
           ? provenanceOf<S>(described)
           : undefined;
       if (retrieval) {

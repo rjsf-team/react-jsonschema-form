@@ -31,6 +31,7 @@ import {
   isFormDataAvailable,
   isLabelledByTemplate,
   isSchemaObject,
+  keepsOwnFields,
   logOnce,
   omitConsumedStyling,
   ONE_OF_KEY,
@@ -749,19 +750,21 @@ function getFieldComponent<
   const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey]);
   // A list only the branch the data takes holds comes and goes as the field is typed into, so the field is picked, and an
   // option selector rendered, as without it: another field or no selector would take the focus from the input
-  const unlisted =
-    isSelectSchema && (isUnion || offersOptions)
-      ? { ...schema, enum: undefined, ...(xxxOfKey && !offersOptions && { [xxxOfKey]: undefined }) }
-      : schema;
+  const withoutList = isSelectSchema
+    ? { ...schema, enum: undefined, ...(xxxOfKey && !offersOptions && { [xxxOfKey]: undefined }) }
+    : schema;
+  const keepsFields = hasConstantOptions && keepsOwnFields<T, S, F>(schema, registry.schemaUtils);
+  const unlisted = isUnion || offersOptions || keepsFields ? withoutList : schema;
   // One a `ui:widget` has typed into keeps its type's field, as `StringField` would store the `2` typed into a number's
   // `text` as a string
   const isTypedInto =
     typeof widget === 'string' && !namesSelectOrRadio(widget) && getWidgetType<S>(unlisted, widget) !== undefined;
   const isListedForData =
-    unlisted !== schema &&
-    !(isTypedInto
-      ? registry.schemaUtils.isSelect(schema)
-      : resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions);
+    keepsFields ||
+    (unlisted !== schema &&
+      !(isTypedInto
+        ? registry.schemaUtils.isSelect(schema)
+        : resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions));
   const fieldSchema = isListedForData ? unlisted : schema;
 
   // A select's options pin its value, so a select whose declared type list names several non-null types is rendered
@@ -789,7 +792,8 @@ function getFieldComponent<
     !isTypedInto &&
     (isUnion || (offersOptions && componentName !== '')) &&
     resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions !== undefined;
-  if (((type === 'object' || type === 'array') && hasConstantOptions) || (branchesList && isUnion)) {
+  const isContainerSelect = (type === 'object' || type === 'array') && hasConstantOptions && !keepsFields;
+  if (isContainerSelect || (branchesList && isUnion)) {
     componentName = 'StringField';
   }
   // A select or radios named for such a list offer the values a branch lists, which `NumberField` would cast: `'007'` to

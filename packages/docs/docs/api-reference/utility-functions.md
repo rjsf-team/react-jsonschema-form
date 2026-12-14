@@ -2546,6 +2546,20 @@ Joins the class names of one element into its `className`, leaving out the condi
 
 - string: The class names present, space separated, `''` where there are none
 
+### keepsOwnFields\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it starts with, its own or those of the `anyOf`/`oneOf` options beside it, since a select would take the focus from the one typed into.
+One with no fields shows its value only in a select, as does a field of several types holding a value that is no object or array.
+
+#### Parameters
+
+- schema: S - The schema of the field, as `retrieveSchema()` returns it
+- schemaUtils: Pick\<SchemaUtilsType\<T, S, F>, 'isSelect' | 'retrieveSchema'> - The `SchemaUtils` that resolves the schema with no data
+
+#### Returns
+
+- boolean: True where the field is edited through its fields, though `schema` is a select
+
 ### keywordShape()
 
 Classifies one of a schema's own entries by the shape of the subschemas its keyword's value holds: `'map'` for a map of names, which are data, to subschemas, such as `properties`, `'array'` for an array of them, such as `allOf`, `'single'` for one, such as `not`, and `undefined` for a keyword holding data or annotations, such as `const`, `default` or `title`.
