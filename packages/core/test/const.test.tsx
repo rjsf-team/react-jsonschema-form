@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 
 import {
   createFormComponent,
+  elementOf,
   errorListMessages,
   expectToHaveBeenCalledWithFormData,
   submitForm,
@@ -93,5 +94,46 @@ describe('const', () => {
 
     expect(errorListMessages(node)).toEqual([]);
     expectToHaveBeenCalledWithFormData(onSubmit, { p: { k: 'a' } }, true);
+  });
+
+  it("should keep an object const's value over a property's own const after a change elsewhere under constAsDefaults: 'always' (#6154)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        s: { type: 'string' },
+        p: { type: 'object', properties: { k: { const: 'b' } }, const: { k: 'a' } },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      defaultFormStateBehavior: { constAsDefaults: 'always' },
+    });
+
+    await user.type(elementOf(node, 'input#root_s'), 'x');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ s: 'x', p: { k: 'a' } });
+  });
+
+  it("should put back a property's own const over another option of its select where the object's const gives the same value under constAsDefaults: 'always' (#6154)", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'b' },
+          properties: { k: { type: 'string', const: 'b', oneOf: [{ const: 'b' }, { const: 'c' }] } },
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({
+      schema,
+      defaultFormStateBehavior: { constAsDefaults: 'always' },
+    });
+
+    await user.selectOptions(elementOf(node, 'select#root_p_k'), 'c');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { k: 'b' } });
   });
 });

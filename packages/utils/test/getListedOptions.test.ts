@@ -52,6 +52,45 @@ describe('getListedOptions()', () => {
       ['c', true],
     ]);
   });
+  describe('for object constants its branches list again (#6189)', () => {
+    const narrowed = (own: object[], then: object[], otherwise: object[]): RJSFSchema =>
+      ({
+        type: 'object',
+        enum: own,
+        if: { properties: { t: { const: 'a' } } },
+        then: { enum: then },
+        else: { enum: otherwise },
+      }) as RJSFSchema;
+    it('lists those equal to one of its own branch, whatever the order of its keys', () => {
+      const own = [
+        { t: 'a', k: 1 },
+        { t: 'a', k: 2 },
+        { t: 'x', k: 1 },
+      ];
+      expect(listing(narrowed(own, [{ k: 1, t: 'a' }, own[2]], [{ t: 'x', k: 1 }]))).toEqual([
+        [own[0], true],
+        [own[1], false],
+        [own[2], true],
+      ]);
+    });
+    it('compares those of a long list no more than its length calls for', () => {
+      const readsOf = (length: number) => {
+        let reads = 0;
+        const listOf = (t: string) =>
+          Array.from({ length }, (_, index) => ({
+            t,
+            get k() {
+              reads += 1;
+              return index;
+            },
+          }));
+        const options = listing(narrowed([...listOf('a'), ...listOf('x')], listOf('a'), listOf('x')));
+        expect(options?.filter(([, listed]) => listed)).toHaveLength(2 * length);
+        return reads;
+      };
+      expect(readsOf(80) / readsOf(20)).toBeLessThan(6);
+    });
+  });
   it("leaves out an option its own branch's enum doesn't list, though the branch of another value lists it", () => {
     const written: RJSFSchema = {
       type: 'string',

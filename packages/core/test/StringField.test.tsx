@@ -1611,10 +1611,75 @@ describe('StringField', () => {
           expect(firstOptions.length).toBeGreaterThan(1);
           expect(firstOptions.at(-1)).toBe(firstOptions[0]);
         });
+        it('offers the options in the order the branches are written where every one takes the same branch (#6189)', () => {
+          const branches = { if: { ...isK('z'), required: ['k'] }, then: listing('x'), else: listing('a', 'x', 'y') };
+          formOf({ type: 'object', ...branches }, { k: 'a' });
+          expect(offered()).toEqual(['X', 'A', 'Y']);
+        });
+        it('compares the options of a long list no more than its length calls for (#6189)', () => {
+          const readsOf = (length: number) => {
+            let reads = 0;
+            const listOf = (t: string): RJSFSchema => ({
+              oneOf: Array.from({ length }, (_, index) => ({
+                const: {
+                  t,
+                  get k() {
+                    reads += 1;
+                    return index;
+                  },
+                },
+              })),
+            });
+            const { unmount } = formOf(
+              {
+                type: 'object',
+                additionalProperties: true,
+                if: { properties: { t: { const: 'a' } } },
+                then: listOf('a'),
+                else: listOf('x'),
+              },
+              { t: 'a', k: 1 },
+            );
+            expect(offered()).toHaveLength(2 * length);
+            unmount();
+            return reads;
+          };
+          expect(readsOf(80) / readsOf(20)).toBeLessThan(6);
+        });
         it('offers no value the options of its own leave out', () => {
           formOf({ type: 'object', ...listing('a', 'x'), allOf: [condition] }, { k: 'x' });
           expect(offered()).toEqual(['A', 'X']);
         });
+      });
+      it.each<[string, RJSFSchema, unknown]>([
+        ['string', { type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' }, if: { const: 'z' } }, 'a'],
+        [
+          'object',
+          {
+            type: 'object',
+            oneOf: ['a', 'b', 'x'].map((k) => ({ const: { k }, title: k })),
+            not: { const: { k: 'b' } },
+            if: { properties: { k: { const: 'z' } } },
+          },
+          { k: 'a' },
+        ],
+      ])('leaves out the %s its own not rejects beside an if no option meets (#6189)', (_, field, value) => {
+        formOf({ ...field, then: { title: 'Z' } }, value);
+        expect(offered()).toEqual(['a', 'x']);
+      });
+      it.each<[string, RJSFSchema]>([
+        ['an option', { anyOf: [{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }, { type: 'number' }] }],
+        [
+          'an option whose parent declares its type',
+          { type: ['string', 'number'], anyOf: [{ enum: ['a', 'b', 'x'], const: 'a' }, { type: 'number' }] },
+        ],
+      ])('offers every option of %s with no if, as a field of its own does (#6189)', (_, p) => {
+        formOf(p, 'a');
+        expect(optionsOf(ownSelect())).toEqual(['a', 'b', 'x']);
+      });
+      it('offers an undefined its enum holds beside an if (#6189)', () => {
+        formOf({ type: 'string', enum: [undefined, 'a'], if: { const: 'a' }, then: { title: 'A' } } as RJSFSchema, 'a');
+        expect(offered()).toEqual(['undefined', 'a']);
       });
       it('offers every option while it holds a value that is none, whose branch no option takes', () => {
         const values = ['a', 'b', 'c'];

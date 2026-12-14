@@ -1,0 +1,11 @@
+{
+  "name": "rjsf-upgrade",
+  "description": "Upgrade an app to a new major version of react-jsonschema-form (RJSF): run the @rjsf/codemod codemod, then work through what it leaves with the upgrade guide",
+  "author": {
+    "name": "rjsf-team",
+    "url": "https://github.com/rjsf-team"
+  },
+  "homepage": "https://github.com/rjsf-team/react-jsonschema-form/tree/main/packages/codemod#the-upgrade-skill",
+  "repository": "https://github.com/rjsf-team/react-jsonschema-form",
+  "license": "Apache-2.0"
+}

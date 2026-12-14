@@ -7,6 +7,7 @@ import { mergeReports } from './report.ts';
 import type { Report } from './report.ts';
 import { runCovering } from './run.ts';
 import { cssClasses } from './v7/cssClasses.ts';
+import { NODE_RANGE, nodeSupports } from './v7/packageJson.ts';
 import { v7Diff } from './v7Diff.ts';
 
 const USAGE = `Usage: rjsf-codemod v7 <path...> [options]
@@ -35,6 +36,17 @@ const list = (value: string | undefined) =>
     .map((name) => name.trim())
     .filter(Boolean);
 
+function checkNode() {
+  const { node } = process.versions;
+  const [major, minor, patch] = node.split('.').map(Number);
+  // An older Node lacks what the transforms use, so it would skip files and still exit 0
+  if (!nodeSupports([major, minor, patch])) {
+    throw new Error(
+      `@rjsf/codemod needs Node ${NODE_RANGE}, and this is ${node}. Switch to one of those and run it again; the app itself can stay on its own version.`,
+    );
+  }
+}
+
 async function diff(casesFile: string): Promise<number> {
   const reportFile = join(process.cwd(), 'rjsf-v7-diff.json');
   // The files, not their paths: macOS and Windows ignore case in a name, and either may be a link. `bigint`, since a
@@ -47,6 +59,7 @@ async function diff(casesFile: string): Promise<number> {
   }
   // Or a run that fails would leave an earlier run's differences to be read as its own
   rmSync(reportFile, { force: true });
+  checkNode();
   // A signal would end the process before it removes the installs, whose copied `.npmrc` may hold a token
   const interrupted = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
@@ -148,6 +161,7 @@ async function main(): Promise<number> {
     (values.help ? print : printError)(USAGE);
     return values.help ? 0 : 1;
   }
+  checkNode();
   const reportFile = resolve(values.report ?? 'rjsf-v7-report.json');
   const earlier = values.report === undefined ? undefined : earlierReport(reportFile, values.dry);
   const { report, covered, walked } = runCovering({

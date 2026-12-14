@@ -838,7 +838,7 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
   /** Whether the field lies inside the `anyOf`/`oneOf` option a field shows under a `const`, its own object `const` or
    * an ancestor's, an option list further in and one merged in beside `dependencies` included: the value that `const`
    * gives it, `parentConst`, wins there over a `const` of the field's own, as the field's value is the `const`'s
-   * whichever option the form shows. Outside one, the field's own `const` wins
+   * whichever option the form shows. Outside one, the field's own `const` wins, unless `constAsDefaults` is `'always'`
    */
   constOverOption?: boolean;
   /** The option lists the plan of the field, a schema `retrieveSchema()` handed out or a copy of one, met, whose options
@@ -1873,12 +1873,16 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const uiOptions = getUiOptions<T, S, F>(uiSchema);
   const uiInitialValue = uiOptions.initialValue;
   // A `ui:initialValue` takes the place of an ancestor's `const` on every pass, as it does of the field's own below, so
-  // the defaults beneath it aren't taken back by the `const` once the defaults were generated
-  const parentConst = uiInitialValue === undefined ? props.parentConst : undefined;
+  // the defaults beneath it aren't taken back by the `const` once the defaults were generated. Under `constAsDefaults:
+  // 'always'` a `const` takes the place of a `ui:initialValue`, as it does of form data, on the first pass and so on
+  // every one
+  const constAlways = defaultFormStateBehavior?.constAsDefaults === 'always';
+  const hidesConst = uiInitialValue !== undefined && !constAlways;
+  const parentConst = hidesConst ? undefined : props.parentConst;
   // Nor, while the field holds data its defaults don't replace, is a key the `ui:initialValue` left out filled from
   // either `const` as its defaults
   const keepsInitialValue =
-    uiInitialValue !== undefined &&
+    hidesConst &&
     initialDefaultsGenerated &&
     !defaultsReplace(rawFormData, props.requiredAsRoot === true, defaultFormStateBehavior);
   const inheritedDefaults = keepsInitialValue && props.parentConst !== undefined ? undefined : parentDefaults;
@@ -1912,11 +1916,21 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.onObjectConst?.();
   }
   const leavesOutConst = props.leavesOutObjectConst === true && fieldConst.object !== undefined;
-  // A value the field's type can't hold is no value of the field, so its own `const` still wins over it
+  // Under `constAsDefaults: 'always'`, as inside an option, the value an ancestor's `const` gives the field wins over its
+  // own `const`, as the first pass, filling a missing object with its whole `const`, has it. Where the two name the same
+  // value, the field's own `const` keeps doing what it does beside none: it replaces another option of its select and
+  // leaves out a key it doesn't name. A value the field's type can't hold is no value of the field, so its own `const`
+  // still wins over it
   const yieldsToParentConst =
-    props.constOverOption === true && parentConst !== undefined && takesValueOf<S>(schema, parentConst);
+    parentConst !== undefined &&
+    (props.constOverOption === true ||
+      (constAlways && replaceEqualDeep(parentConst, constSchema[CONST_KEY]) !== parentConst)) &&
+    takesValueOf<S>(schema, parentConst);
   const constDefault = fieldConst.isDefault && !leavesOutConst && !yieldsToParentConst;
   const yieldsTo = yieldsToParentConst ? parentConst : undefined;
+  // Under `constAsDefaults: 'always'` the `const` that gives the field its value, its own or an ancestor's, takes the
+  // place of its `ui:initialValue` on every pass, as it does of form data
+  const initialValue = constAlways && (constDefault || yieldsToParentConst) ? undefined : uiInitialValue;
   // The inherited defaults the `const` wins over don't take its place beside a `ui:initialValue` either, so the field's
   // own `default` stands in for it
   if (constDefault) {
@@ -1928,7 +1942,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // The `const` whose value the field hands its children: its own where it is the field's default, otherwise the one an
   // ancestor gives it, unless a `ui:initialValue` takes the place of either, so the defaults beneath it that the first
   // pass gave its keys aren't taken back by the `const` once the defaults were generated
-  const givenConst = constDefault && uiInitialValue === undefined ? constSchema[CONST_KEY] : heldParentConst;
+  const givenConst = constDefault && !hidesConst ? constSchema[CONST_KEY] : heldParentConst;
   // The `const` a `ui:initialValue` on the field hides: its own where it is the field's default, an array's too, so its
   // rows are compared with it, otherwise an ancestor's
   const hiddenConst = constDefault ? constSchema[CONST_KEY] : props.parentConst;
@@ -1936,7 +1950,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // them, or a fold leaving the field's own object `const` out does, so the children are still compared with it
   const ancestorConst =
     givenConst === undefined
-      ? (fieldConst.object ?? (uiInitialValue === undefined ? undefined : hiddenConst) ?? props.ancestorConst)
+      ? (fieldConst.object ?? (hidesConst ? hiddenConst : undefined) ?? props.ancestorConst)
       : undefined;
   // A declared default reaches the field where it declares one, inherits one an ancestor declared, or takes the value
   // an ancestor's `const` gives it. Its own `const` is a constraint rather than a default
@@ -2006,7 +2020,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       // the inherited one. A value the field's type can't hold picks no option, since one that holds it would fill the
       // field with a value its type rejects
       const isGiven = defaults !== undefined && (constDefault || !(DEFAULT_KEY in schema));
-      const startValue = uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : defaults;
+      const startValue = initialValue !== undefined && !initialDefaultsGenerated ? initialValue : defaults;
       const givenValue =
         isGiven && takesValueOf<S>(typedSchemaOf<S, F>(context, view), startValue) ? startValue : undefined;
       const retrieveOwn = (data: unknown) => {
@@ -2097,7 +2111,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
               isUnpickedOption: choice.leavesUnpicked,
             },
             // The object's `ui:initialValue` is its value whichever uiSchema its option has
-            uiInitialValue,
+            initialValue,
             adopted?.choice,
           );
           // The option of a list left unpicked gives no value, so the field starts as its own type says, at the `false` a
@@ -2151,7 +2165,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
           // over a `NaN`, is one the list names. A `ui:initialValue` takes the default's place, as it does below
           if (choice.offersConstants && shouldMergeDefaultsIntoFormData && rawFormData !== undefined) {
             const fieldDefaults =
-              uiInitialValue !== undefined && !initialDefaultsGenerated ? uiInitialValue : ownDefaults();
+              initialValue !== undefined && !initialDefaultsGenerated ? initialValue : ownDefaults();
             if (
               fieldDefaults !== undefined &&
               viewFormDataMatching<unknown, S, F>(context, view, optionValue, fieldDefaults) === undefined
@@ -2194,8 +2208,8 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
 
   // `ui:initialValue` takes priority over `schema.default`; `ui:emptyValue` is only used as a last resort, when
   // nothing else (formData, schema default or `ui:initialValue`) has produced a value for the field.
-  if (uiInitialValue !== undefined && !initialDefaultsGenerated) {
-    defaults = uiInitialValue;
+  if (initialValue !== undefined && !initialDefaultsGenerated) {
+    defaults = initialValue;
   } else if (defaults === undefined && uiOptions.emptyValue !== undefined) {
     defaults = uiOptions.emptyValue;
   }
@@ -3221,9 +3235,12 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   // it on the first pass, the one it is the default of, as a declared key is. Only a key the defaults hold has a value
   // to seed
   const closingConst = takesExtraKeys ? undefined : objectConst;
-  // Only an object `const` reads the object's own `ui:initialValue` here, so the uiSchema is read for no other object
+  // Only an object `const` reads the object's own `ui:initialValue` here, so the uiSchema is read for no other object.
+  // Under `constAsDefaults: 'always'` the `const` takes its place, see `foldView()`
   const ownInitialValue: unknown =
-    comparedConst === undefined ? undefined : getUiOptions<T, S, F>(uiSchema).initialValue;
+    comparedConst === undefined || defaultFormStateBehavior?.constAsDefaults === 'always'
+      ? undefined
+      : getUiOptions<T, S, F>(uiSchema).initialValue;
   const readsInitialValue = closingConst && ownInitialValue !== undefined;
   const constDefaults =
     closingConst &&
@@ -5064,9 +5081,10 @@ interface MatchedSchema<S extends StrictRJSFSchema> {
   readonly chains: () => readonly Keywords<S>[];
   /** Retrieves the field for the data matched, `retrieveField()` with that data where not given */
   readonly retrieve?: () => S;
-  /** The value the `const` the option the field is in is shown under gives the field where the field's own `const`
-   * yields to it, see `FoldProps.constOverOption`, which replaces data other than the field's own `const` value in its
-   * place under `constAsDefaults: 'always'`
+  /** The value an ancestor's `const` gives the field where the field's own `const` yields to it, inside the option a
+   * field shows under a `const` (see `FoldProps.constOverOption`) or under `constAsDefaults: 'always'`, which replaces
+   * data other than the field's own `const` value in its place under `constAsDefaults: 'always'`. Its part for each
+   * property is what that property yields to
    */
   readonly yieldsTo?: unknown;
 }
@@ -5467,6 +5485,10 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
         return buildPlan<S, F>({ context, graph, seeds, policy: { allOf: false, conditions: false } }).chains;
       };
       const propertyData = matched[key];
+      // The part of the value the object yields to that names the property is what the property yields to, as the
+      // fold hands it down to a property it computes, where its type can hold it
+      const givenValue = isObject(matchedSchema.yieldsTo) ? getByPath(matchedSchema.yieldsTo, key) : undefined;
+      const yieldsTo = givenValue !== undefined && takesValueOf<S>(readProperty, givenValue) ? givenValue : undefined;
       let readsDefaults = false;
       const readPropertyDefaults = () => {
         readsDefaults = true;
@@ -5475,7 +5497,7 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
       const matchProperty = () =>
         heldDataMatching<unknown, S, F>(
           context,
-          { schema: readProperty, field: propertyField, chains: chainsOfProperty },
+          { schema: readProperty, field: propertyField, chains: chainsOfProperty, yieldsTo },
           rootSchema,
           propertyData,
           unfolded,
@@ -5489,7 +5511,7 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
       if (snapshot === undefined) {
         matchedProperty = matchProperty();
       } else {
-        const keptKeys = [context, propertyField(), readProperty, snapshot, unfolded];
+        const keptKeys = [context, propertyField(), readProperty, snapshot, unfolded, yieldsTo];
         if (keptObjects.peek(keptKeys)) {
           matchedProperty = propertyData;
         } else {

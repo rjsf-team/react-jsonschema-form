@@ -29,7 +29,8 @@ const GROUPS = ['dependencies', 'devDependencies', 'peerDependencies', 'optional
 const OVERRIDES = [['overrides'], ['resolutions'], ['pnpm', 'overrides']];
 const VERSIONS = 'every-rjsf-package-moves-to-7-together';
 const NODE = 'node-22-18-or-later-required';
-const NODE_RANGE = '`^22.18.0 || ^24.11.0 || >=26.0.0`';
+/** The Node versions v7 supports, this codemod included */
+export const NODE_RANGE = '^22.18.0 || ^24.11.0 || >=26.0.0';
 const REACT_DOM = 'react-dom-peer-of-core';
 const CHAKRA_SELECT = 'chakra-ui-drops-chakra-react-select-peer';
 const JEST_DOM = 'snapshot-tests-no-longer-requires-jest-dom';
@@ -164,7 +165,8 @@ const NVM_ALIASES: Record<string, string> = {
 };
 /** The first minor of each LTS line before 26 that v7 supports */
 const NODE_MINORS: Record<number, number> = { 22: 18, 24: 11 };
-const nodeSupports = ([major, minor]: Version) => major >= 26 || (major in NODE_MINORS && minor >= NODE_MINORS[major]);
+export const nodeSupports = ([major, minor]: Version) =>
+  major >= 26 || (major in NODE_MINORS && minor >= NODE_MINORS[major]);
 const printed = (version: Version) => version.join('.');
 
 /** Runs `package-json` over one of the files `PROJECT_FILE` matches */
@@ -191,7 +193,7 @@ function run(source: string, file: string): TransformResult {
   };
   const lineAt = (offset: number) => source.slice(0, offset).split('\n').length;
   const name = file.split(/[\\/]/).at(-1) ?? '';
-  const nodeNeeds = `v7 supports Node ${NODE_RANGE}`;
+  const nodeNeeds = `v7 supports Node \`${NODE_RANGE}\``;
 
   if (name === '.nvmrc' || name === '.node-version') {
     // nvm takes the first line that isn't blank or a comment

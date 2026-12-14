@@ -14,6 +14,7 @@ related: [label-and-title-ids-move-to-spans]
 - `label#root_color__label` (any `__label` id) in your CSS or tests.
 - `div#root__title` (any `__title` id) in your CSS or tests.
 - `small#root__help` (any `__help` id), or styles relying on the description's `<small>`, in your CSS or tests.
+- `.is-invalid` in your CSS or tests, or assertions that read `aria-describedby` from the element around a checkbox.
 - A custom field in your code that renders `TitleFieldTemplate` or `ArrayFieldTemplate` with a `title` of its own, for a field whose `uiSchema` sets `ui:title`.
 
 ## Change
@@ -32,7 +33,7 @@ related: [label-and-title-ids-move-to-spans]
   + label:has(#root_color__label)
   ```
 
-- `TitleField` puts the title id on a `<span>` around the title's text, followed by a `*` for a required object or array:
+- `TitleField` puts the title id on a `<span>` around the title's text, followed by a `*` for a required object or array, and for each object in an array unless it may be `null`:
 
   ```diff
   - div#root__title
@@ -45,6 +46,10 @@ related: [label-and-title-ids-move-to-spans]
   - small#root__help
   + div#root__help
   ```
+
+- An invalid radio, checkbox, textarea or range carries `is-invalid`, as an invalid input or select did. Narrow a selector meant for those two, as `.is-invalid:not([type='checkbox'], [type='radio'], [type='range'], textarea)`.
+
+- A single checkbox carries its `aria-describedby` itself, where the `<div>` around it did. A control's `aria-describedby` names only the error, description and help that render, where it named all three.
 
 - `TitleField` draws the `title` it is handed, where `ui:title` used to replace it, and `ArrayFieldTemplate` draws only the heading `ArrayField` hands it as `title`, as core's do. A custom field rendering either with a `title` of its own now sees that title drawn, where the field's `ui:title` replaced it.
 

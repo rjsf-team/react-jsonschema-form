@@ -37,7 +37,8 @@ schemas and compares what v6 and v7 compute for them.
    with the case and path.
 7. Report, for each schema: the entries that apply, the differences each explains, and what they mean for the data
    the app stores and the fields it renders. Change nothing unless the user asks. Apply the _Change_ of each entry they
-   choose to the schema or data, then run the diff once more to confirm the differences left are the ones they want.
+   choose to the schema or data, then run the diff once more to confirm the differences left are the ones they
+   want. That run gives v6 the edited schema too, which the app never did, so a difference it adds comes from the edit.
 
 ## What the diff doesn't show
 

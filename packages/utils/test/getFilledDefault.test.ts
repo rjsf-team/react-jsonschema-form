@@ -539,6 +539,11 @@ describe('getFilledDefault() reads what the fill writes', () => {
     properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } },
     anyOf: [{ properties: { q: { default: 'Q' } } }, { properties: { r: { default: 'R' } } }],
   };
+  /** An object whose own `k` has a `const` and decides from data, so `getFilledDefault()` fills it by itself */
+  const decidingKey: RJSFSchema = {
+    type: 'object',
+    properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } },
+  };
   const besideDependencies: RJSFSchema = {
     type: 'object',
     required: ['p'],
@@ -662,6 +667,17 @@ describe('getFilledDefault() reads what the fill writes', () => {
       root: besideDependencies,
       path: ['p', 'k'],
     },
+    ...(
+      [
+        ['its own', { required: ['p'], properties: { p: { ...decidingKey, const: { k: 'a' } } } }],
+        ['the root', { ...decidingKey, const: { k: 'a' } }],
+      ] satisfies [string, RJSFSchema][]
+    ).map(([whose, root]) => ({
+      name: `a property's own const that ${whose} object const wins over under constAsDefaults: 'always', read by itself (#6154)`,
+      context: { ...descendantWins, defaultFormStateBehavior: { constAsDefaults: 'always' as const } },
+      root: { type: 'object', ...root } satisfies RJSFSchema,
+      path: whose === 'the root' ? ['k'] : ['p', 'k'],
+    })),
     {
       name: "an option's own const that its object const wins over where a draft-07 dependencies entry picks the option by a key the const names, read by itself (#6160)",
       root: {

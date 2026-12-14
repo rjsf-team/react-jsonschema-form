@@ -1,5 +1,5 @@
 {
-  "reading-form-internals-through-a-ref": ["form-ref-is-a-formref-handle"],
+  "reading-form-internals-through-a-ref": ["form-ref-is-a-formref-handle", "form-cannot-be-extended-by-a-class"],
   "form-owns-its-data-breaking-change": [
     "form-takes-initial-form-data-or-form-data",
     "form-data-shows-each-new-value-you-pass",
@@ -15,7 +15,6 @@
     "get-default-form-state-fills-null-fields",
     "set-field-value-fills-in-defaults",
     "cleared-field-takes-a-changed-fields-default",
-    "transform-change-keeps-cleared-keys",
     "changes-validated-as-before-6-11-1",
     "omit-extra-data-submit-keeps-the-omitted-data",
     "edit-clears-validator-errors-of-changed-fields",
@@ -44,8 +43,9 @@
   "setfieldvalue-fills-in-the-defaults-of-the-value-it-writes": ["set-field-value-fills-in-defaults"],
   "a-cleared-field-gives-way-or-stays-as-its-field-does": [
     "cleared-field-takes-a-changed-fields-default",
-    "transform-change-keeps-cleared-keys"
+    "refuse-or-rewrite-edits-in-transform-change"
   ],
+  "transform-change-keeps-cleared-keys": ["refuse-or-rewrite-edits-in-transform-change"],
   "reset-goes-back-to-the-seed": ["reset-goes-back-to-the-seed"],
   "read-the-event-not-the-dom": ["onchange-runs-before-the-inputs-update"],
   "submit-in-the-same-handler-as-an-edit": ["submit-after-edit-skips-browser-validation"],
@@ -684,6 +684,7 @@
     "closest-matching-option-scores-extra-keys"
   ],
   "an-incomplete-uiorder-renders-the-object-instead-of-an-error-breaking-change": [
+    "incomplete-ui-order-renders-the-object",
     "translatable-string-invalid-object-field-removed"
   ],
   "add-buttons-are-titled-add-item-or-after-their-object-breaking-change": [

@@ -310,8 +310,8 @@ Once a new major lands on `main`, freeze the outgoing major's docs:
    Until the new major's first stable release (e.g. `7.0.0`) is published, also give the frozen version `banner: 'none'`: until then, npm's `latest` tag still installs the frozen major, so its docs are the ones that match.
 3. Check that `pnpm --filter ./packages/docs build` passes and that the version dropdown links the frozen pages.
 
-Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`, as do the codemod commands in `packages/codemod/skills/rjsf-v7-upgrade/`.
-When the new major's first stable release is published, remove that `banner: 'none'`, so the frozen docs show Docusaurus's "no longer actively maintained" banner, and drop the `@next` from those install commands.
+Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`, as do the codemod commands in `packages/codemod/README.md` and `packages/codemod/skills/rjsf-v7-upgrade/`. `.claude-plugin/marketplace.json` installs the codemod's Claude Code plugin from the same tag.
+When the new major's first stable release is published, remove that `banner: 'none'`, so the frozen docs show Docusaurus's "no longer actively maintained" banner, drop the `@next` from all of those commands, and remove `"version": "next"` from the marketplace file.
 
 After that, fix the outgoing major's docs in its `versioned_docs/version-<x.y.z>/` copy, not in `packages/docs/docs`.
 
@@ -331,10 +331,10 @@ pnpm run publish-to-gh-pages
 Publishing a new `@rjsf/*` package requires additional setup. The package must first be published locally, then in the NPM web app, you must set up "Trusted Publishing" so future releases can be published via GitHub Actions. The steps to accomplish this are:
 
 1. Create the new release as described above. Existing packages will be published, but the jobs to publish new package(s) will fail.
-2. Locally, check out the release tag (e.g. `git checkout v7.100.10`). You may need to `git fetch --tags`. Make sure your `git status` is clean.
+2. Locally, check out the release tag (e.g. `git checkout v7.100.10`). You may need to `git fetch --tags`. Make sure your `git status` is clean. Then run `pnpm install` and `pnpm run build`, since publishing doesn't build `lib/`.
 3. `cd packages/new-package`
 4. `pnpm login` (login to an account with RJSF publishing privileges)
-5. `pnpm publish --no-git-checks`.
+5. `pnpm publish --no-git-checks`, with `--tag next` for a prerelease.
 
 The new package will be released. Then, set up Trusted Publishing:
 
