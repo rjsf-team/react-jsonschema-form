@@ -155,6 +155,18 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * `properties` reads it, no data meets it, and any other data doesn't, since only an object takes the dependency
    */
   readonly property?: string;
+  /** For the condition of a dependency's `oneOf` option, the key of the entry offering it, however the option declares
+   * that key, which `property` names only where its declaration reads that key's value alone
+   */
+  readonly entry?: string;
+  /** For the condition of a dependency's `oneOf` option, the node holding that `oneOf`, which the conditions of its
+   * other options share
+   */
+  readonly options?: NodeId;
+  /** For the condition of the one option of a dependency's `oneOf` the plan merged, the chains it merged of that option,
+   * its `then`/`else` and inner entries only where the data applied them
+   */
+  readonly merged?: readonly Keywords<S>[];
 }
 
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
@@ -2198,9 +2210,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     branches?: CheckedCondition<S>['branches'],
     reads?: readonly string[],
     property?: string,
+    entry?: string,
+    options?: NodeId,
   ): boolean | undefined {
     this.readsData = true;
-    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property };
+    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property, entry, options };
     const outcome = this.read(conditionRead(this.context, this.graph, checked));
     const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
@@ -2447,8 +2461,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     }
     const valid = this.graph
       .subschemas(provider.node.id, ONE_OF_KEY)
-      .map(([, option]) => option)
-      .filter((option) => {
+      .map(([, option]) => {
         const condition = dependencyCondition(this.graph, option, key);
         const site = `dependency:${option}:${key}`;
         // Where the option's declaration of `key` reads only that key's value, the condition is the declaration,
@@ -2456,21 +2469,35 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         // `holdsFor()`) and the build after it then ask the validator once between them. Elsewhere it is checked
         // against the whole object, see `dependencyCondition()`
         const ownValue = readsOnlyOwnValue(this.graph, option, key);
-        return (
+        const at = this.checked.length;
+        const met =
           condition !== undefined &&
-          this.holds(site, condition, site, undefined, ownValue ? [key] : undefined, ownValue ? key : undefined)
-        );
-      });
+          this.holds(
+            site,
+            condition,
+            site,
+            undefined,
+            ownValue ? [key] : undefined,
+            ownValue ? key : undefined,
+            key,
+            provider.node.id,
+          );
+        return { option, at, met };
+      })
+      .filter(({ met }) => met);
     if (valid.length !== 1) {
       logOnce(`ignoring oneOf in dependencies of "${key}" because there isn't exactly one subschema that is valid`);
       this.keepList(ONE_OF_KEY, provider, key);
       return part;
     }
+    const [{ option, at }] = valid;
     const from = this.closers.length;
-    const chosen = this.expandBranch(valid[0], provider.refPath, 'dependency');
-    return chosen === undefined
-      ? part
-      : this.mergeBranchOver(part, withoutProperty(chosen, key), valid[0], undefined, [key], from);
+    const chosen = this.expandBranch(option, provider.refPath, 'dependency');
+    if (chosen === undefined) {
+      return part;
+    }
+    this.checked[at] = { ...this.checked[at], merged: chosen.chains };
+    return this.mergeBranchOver(part, withoutProperty(chosen, key), option, undefined, [key], from);
   }
 
   private applyOption(
@@ -2775,6 +2802,18 @@ export function tupleSeeds<S extends StrictRJSFSchema = RJSFSchema>(
       (isBranch(tuple.scope) || reachedFromParent(tuple.scope));
     return seedsAt(own, unevaluated ? UNEVALUATED_ITEMS_KEY : tuple.restKey);
   });
+}
+
+/** Whether `chain` gives the key `key` of its object a schema: a property, a pattern it matches or a schema under
+ * `additionalProperties`, as `childSeeds()` reads them
+ */
+export function givesKey<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, chain: Keywords<S>, key: string): boolean {
+  const seeding = { graph, chains: [chain] };
+  return (
+    seedsAt<S>(seeding, PROPERTIES_KEY, key).length > 0 ||
+    patternSeeds<S>(graph, chain, key).length > 0 ||
+    seedsAt<S>(seeding, ADDITIONAL_PROPERTIES_KEY).some(({ node }) => graph.node(node).kind !== 'boolean')
+  );
 }
 
 /** Returns the seeds of the patterns of `chain`'s `patternProperties` that `key` matches */
