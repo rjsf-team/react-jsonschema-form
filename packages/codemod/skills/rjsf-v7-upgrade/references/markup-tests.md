@@ -35,7 +35,8 @@ entry explains.
 
 2. Match the _Detect_ of each entry this loop covers that step 4 of the main skill kept against all of that code
    together. Read the rest of an entry, and apply its _Change_, only where it matches. Work through the report's entries
-   whose `transform` is `css-classes` with them, including the `fixed` ones whose `note` names a class v7 doesn't render.
+   whose `transform` is `css-classes` with them, including the `fixed` ones whose `note` names a class v7 doesn't render
+   or one it puts on another element.
    - Aim a query at what the user sees, a role and a name, where the test's own style allows it.
    - Where an entry's _Change_ can keep v6's markup, as `number-fields-render-text-input` can, ask the user which they
      want before changing a selector for it.

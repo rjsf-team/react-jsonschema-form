@@ -16,8 +16,11 @@ const NAME = 'css-classes';
 const SLUG = 'core-marker-classes-carry-rjsf-prefix';
 const ALT_DATE_SLUG = 'alt-date-parts-render-in-a-row';
 const UI_ORDER_SLUG = 'incomplete-ui-order-renders-the-object';
+const DAISYUI_SLUG = 'daisyui-renders-core-components';
+const DAISYUI_FIELD_SLUG = 'daisyui-field-label-and-widget-markup-changed';
+const DAISYUI_WRAPPER_SLUG = 'daisyui-ui-class-names-and-style-on-field-wrapper';
 const BOOTSTRAP_SLUG = 'bootstrap-3-markup-moved-to-bootstrap3';
-const GUIDE = `https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/${SLUG}`;
+const GUIDE = 'https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/';
 /** Core's v6 marker classes that v7 renders with the `rjsf-` prefix and nothing else changed */
 export const RENAMED = [
   'field-description',
@@ -39,6 +42,27 @@ export const RENAMED = [
   'file-preview',
   'rating-widget',
 ];
+/** The marker classes only v6's `@rjsf/daisyui` rendered, what v7 renders for each, and what else changed there */
+export const DAISYUI_RENAMED: Record<string, { to: string; note?: string }> = {
+  'error-list': { to: 'rjsf-errors' },
+  'description-field': {
+    to: 'rjsf-field-description',
+    note: 'v7 renders no `<div>` inside it, so aim a rule for that one at the class itself',
+  },
+  'rjsf-field-error-template': {
+    to: 'rjsf-error-detail',
+    note: 'v7 puts this class on the `<ul>` itself, where v6 put it on the `<div>` around it, so aim a rule for the `ul` inside it at the class, and one that names the `<div>` as a child or a sibling, as `.field-template > .rjsf-field-error-template` does, at `div:has(> .rjsf-error-detail)`',
+  },
+  'rjsf-field-help-template': { to: 'rjsf-field-help' },
+};
+const isDaisyui = (name: string) => Object.hasOwn(DAISYUI_RENAMED, name);
+/** Every class this renames under some theme */
+const NAMES = [...RENAMED, ...Object.keys(DAISYUI_RENAMED)];
+/** What v7 renders for a class of `NAMES`, and the guide entry that says so */
+const v7Name = (name: string) => DAISYUI_RENAMED[name]?.to ?? `rjsf-${name}`;
+const slugOf = (name: string) => (isDaisyui(name) ? DAISYUI_SLUG : SLUG);
+/** What else v7 changed about a class, to end a note with */
+const movedNote = (name: string) => (DAISYUI_RENAMED[name]?.note ? `; ${DAISYUI_RENAMED[name].note}` : '');
 /**
  * A comment, a quoted string such as `[title=".errors"]`, or an unquoted `url(http://a.b/form.errors.png)`, whose `//` opens
  * no comment. None names a class
@@ -51,7 +75,7 @@ const NOT_A_CLASS =
  * `#{forms.errors()}`, is a Sass module's member
  */
 const RENAME = new RegExp(
-  `${NOT_A_CLASS.source}|(?<![-\\\\]|#\\{[^}]*)\\.(${RENAMED.join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])([#@]\\{)?`,
+  `${NOT_A_CLASS.source}|(?<![-\\\\]|#\\{[^}]*)\\.(${NAMES.join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])([#@]\\{)?`,
   'g',
 );
 /** A `class` attribute selector, such as `[class~="errors"]`; `operator` and `value` are unset in `NOT_A_CLASS` */
@@ -70,7 +94,7 @@ const INTERPOLATION = /[#@]\{[^}]*\}/g;
 /** A class that a stylesheet names as a selector or in `@apply` or `composes`, read as text */
 const CLASS_IN_TEXT = new RegExp(
   // The name comes first, so that what is before it is searched only where there is one
-  `(${RENAMED.join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])(?<=(?:(?<![-\\\\])\\.|(?:@apply|composes:)[^;{}]*[\\s:!(])\\1)`,
+  `(${NAMES.join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])(?<=(?:(?<![-\\\\])\\.|(?:@apply|composes:)[^;{}]*[\\s:!(])\\1)`,
   'g',
 );
 /** A nested selector such as `&-list` that appends to its parent's last class, once `plainParent` has read `#{&}` as `&` */
@@ -79,11 +103,11 @@ const APPENDS = /&((?:[\w\u0080-\uFFFF-]|\\.)+)/g;
 const MAY_APPEND = /&(?:[\w\\\u0080-\uFFFF-]|[#@]\{)|#\{[^}]*&/;
 const plainParent = (selector: string) => selector.replace(/#\{\s*&\s*\}/g, '&');
 /** A Less lookup or a variable set from a mixin call, as `.errors[@w]` and `@r: .errors()`, which name the mixin's rule */
-const LESS_LOOKUP = new RegExp(`\\.(?:${RENAMED.join('|')})\\s*[([]`);
+const LESS_LOOKUP = new RegExp(`\\.(?:${NAMES.join('|')})\\s*[([]`);
 /** The rules in a Less mixin's or function's arguments, and not an `@{name}` interpolation */
 const HAS_RULES = /(?<!@)\{/;
 /** A Less mixin call or lookup in rules passed as arguments, as `.errors;` is in `.tablet({ .errors; })` */
-const CALLED = new RegExp(`(?<![-\\\\])\\.(${RENAMED.join('|')})(?=\\s*[;([)}!])`, 'g');
+const CALLED = new RegExp(`(?<![-\\\\])\\.(${NAMES.join('|')})(?=\\s*[;([)}!])`, 'g');
 /** A Less `:extend` in a selector */
 const EXTEND = /:extend\((?:[^()]|\([^()]*\))*\)/gi;
 /** The Sass at-rules whose string is a message */
@@ -157,7 +181,14 @@ const V6_INHERITED = [
 export const V6_THEME_CLASSES: Record<string, readonly string[]> = {
   antd: [...V6_INHERITED, 'errors', 'array-item-list'],
   'chakra-ui': ['unsupported-field', 'file-info', 'file-download', 'file-preview', 'rating-widget'],
-  daisyui: ['unsupported-field', 'file-info', 'file-download', 'file-preview', 'btn-add'],
+  daisyui: [
+    'unsupported-field',
+    'file-info',
+    'file-download',
+    'file-preview',
+    'btn-add',
+    ...Object.keys(DAISYUI_RENAMED),
+  ],
   'fluentui-rc': V6_INHERITED,
   mantine: ['unsupported-field', 'rating-widget', 'required'],
   mui: V6_INHERITED,
@@ -171,7 +202,8 @@ const DATE_LIST = /(?<![-\\])\.list-inline(?:-item)?(?![\w\\\u0080-\uFFFF-])/g;
 /**
  * `keptBy` is the themes that still render the flagged markup, where the selector stays right, and `changedBy` the only
  * ones whose markup changed, where that isn't every other theme. `slug` is the guide entry, where it isn't `SLUG`.
- * `isPrefixed` marks a class v7 only gives the prefix, which `*=` and `$=` still match
+ * `isPrefixed` marks a class v7 only gives the prefix, which `*=` and `$=` still match. `needsTheme` marks one too common
+ * elsewhere to report where the theme isn't known
  */
 const FLAGS: {
   pattern: RegExp;
@@ -181,6 +213,7 @@ const FLAGS: {
   changedBy?: readonly string[];
   slug?: string;
   isPrefixed?: boolean;
+  needsTheme?: boolean;
 }[] = [
   {
     // v6 core rendered Bootstrap 4's `has-danger` beside `has-error`
@@ -216,6 +249,16 @@ const FLAGS: {
     changedBy: ['core', 'daisyui'],
     note: 'v7 puts this class on the add button itself, where v6 put it on the `<p>` around it; aim a rule for the button inside it at the class',
   },
+  {
+    // Bootstrap's too, so an app on another theme may name it in every form rule
+    pattern: wholeClass('form-control'),
+    status: 'possible',
+    keptBy: [],
+    changedBy: ['daisyui'],
+    needsTheme: true,
+    slug: DAISYUI_SLUG,
+    note: 'v7 renders no `.form-control` around a text input, textarea, radio, checkboxes, range or `alt-date` widget, and still does around an object and a checkbox, toggle, select, date, time or rating widget; aim a rule for one of the first at the markers the guide entry lists',
+  },
   ...BOOTSTRAP_CLASSES.map((name) => ({
     pattern: wholeClass(name),
     isPrefixed: true,
@@ -248,6 +291,34 @@ const FLAGS: {
   },
 ];
 
+/** Selectors of `@rjsf/daisyui`'s v6 markup whose classes v7 still renders, but not together, each read once completed */
+const DAISYUI_SELECTORS: { pattern: RegExp; status: ReportEntry['status']; note: string; slug: string }[] = [
+  {
+    pattern: /\.wrap-if-additional-template(?![\w-])(?:(?!\.grid(?![\w-])).)*[\s>][^\s>+~()]*\.flex(?![\w-])/s,
+    status: 'flagged',
+    slug: DAISYUI_FIELD_SLUG,
+    note: 'v7 lays out an additional property’s row as a grid, so this finds only the element around the remove button; aim a rule for the row at `.wrap-if-additional-template > .grid`, with `column-gap` for `gap`',
+  },
+  {
+    pattern: /(?=[^\s>+~()]*\.field-template(?![\w-]))[^\s>+~()]*\.rjsf-field(?![\w]|-(?:error|help)-template)/,
+    status: 'flagged',
+    slug: DAISYUI_WRAPPER_SLUG,
+    note: 'v7 puts a field’s own classes only on the wrapper above `.field-template`; aim `.field-template.rjsf-field-error` at `.rjsf-field-error > .field-template`, and an additional property’s as the guide entry says',
+  },
+  {
+    pattern: /\.(?:radio|checkbox)(?![\w-])[^\s>+~]*\s*[+~]\s*[^\s>+~()]*\.label-text(?![\w-])/,
+    status: 'possible',
+    slug: DAISYUI_SLUG,
+    note: 'v7 renders the text of a radio or checkboxes option in a plain `<span>`; aim at `span` in place of `.label-text`',
+  },
+  {
+    pattern: /\.rjsf-array-item-list(?![\w-]).*[\s>]fieldset(?![\w-])/s,
+    status: 'flagged',
+    slug: DAISYUI_SLUG,
+    note: 'v7 renders an array item in a `<div class="rjsf-array-item">`; aim at `.rjsf-array-item` in place of `fieldset`',
+  },
+];
+
 const parserOf = (file: string) => PARSERS[STYLESHEET.exec(file)?.[1] ?? 'css'];
 
 /** The text as written, whose comments postcss drops from the value; postcss-scss keeps a `//` one's form in `scss` */
@@ -261,6 +332,9 @@ const atRootSelector = (node: Node) =>
   node.type === 'atrule' && (node as AtRule).name === 'at-root' && /^[^(]/.test((node as AtRule).params)
     ? (node as AtRule).params
     : undefined;
+
+/** The selector a node nests what it holds in, where it is a rule or an `@at-root` with one */
+const selectorOf = (node: Node) => (node.type === 'rule' ? (node as Rule).selector : atRootSelector(node));
 
 /** The `.` or `#` a Less mixin call starts with, which postcss-less leaves out of its name */
 const identifierOf = ({ raws }: AtRule) => (typeof raws.identifier === 'string' ? raws.identifier : '.');
@@ -286,7 +360,7 @@ const ANY_PARENT = '[\\w-]*';
 function parentClasses(node: Node): string[] {
   for (let parent: Node | undefined = node.parent; parent; { parent } = parent) {
     const around = parent;
-    const selector = parent.type === 'rule' ? (parent as Rule).selector : atRootSelector(parent);
+    const selector = selectorOf(parent);
     if (parent.type === 'atrule' && (parent as AtRule).name === 'mixin') {
       return [ANY_PARENT];
     }
@@ -323,9 +397,9 @@ function completed(selector: string, node: Node): string[] {
   let nested = cssList.comma(plainParent(selector));
   const complete: string[] = [];
   // What an `@extend` or a mixin call names is no part of the selector around it
-  const isNested = node.type === 'rule' || atRootSelector(node) !== undefined;
+  const isNested = selectorOf(node) !== undefined;
   for (let at: Node | undefined = isNested ? node : undefined; at; at = at.parent) {
-    const around = at.type === 'rule' ? (at as Rule).selector : atRootSelector(at);
+    const around = selectorOf(at);
     if (at !== node && around !== undefined && !LESS_MIXIN.test(around)) {
       const inners = nested;
       nested = cssList
@@ -350,9 +424,9 @@ function completed(selector: string, node: Node): string[] {
  */
 function droppedWith(name: string, selector: string, node: Node): string[] {
   const selectors = completed(selector, node);
-  if (node.type === 'rule' || atRootSelector(node) !== undefined) {
+  if (selectorOf(node) !== undefined) {
     (node as Rule | AtRule).walk((child) => {
-      const inner = child.type === 'rule' ? child.selector : atRootSelector(child);
+      const inner = selectorOf(child);
       if (inner !== undefined) {
         selectors.push(...completed(masked(inner), child).filter((full) => wholeClass(name).test(full)));
       }
@@ -417,7 +491,7 @@ function builtClasses(node: Node, isLess: boolean, words: ReadonlySet<string>): 
   return appends.flatMap(({ index, 1: suffix }) =>
     parentClasses(node)
       .flatMap((end) => madeBy(end + suffix))
-      .filter((name) => RENAMED.includes(name))
+      .filter((name) => NAMES.includes(name))
       .map((name) => ({ name, index: start + index })),
   );
 }
@@ -441,7 +515,7 @@ function classesFromOthers(root: Root, isLess: boolean): string[] {
       used.push(...extendedIn(node.selector));
     } else if (node.type === 'decl' && node.prop === 'composes') {
       // `composes: global(errors)` names the class as `composes: errors from global` does
-      used.push(...node.value.split(/[\s,()]+/).filter((name) => RENAMED.includes(name)));
+      used.push(...node.value.split(/[\s,()]+/).filter((name) => NAMES.includes(name)));
     } else if (node.type === 'atrule' && 'mixin' in node && node.mixin) {
       used.push(...classesIn(`${identifierOf(node)}${node.name}${node.params}`));
     } else if (node.type === 'atrule' && (node.name === 'extend' || (isLess && LESS_LOOKUP.test(atRuleText(node))))) {
@@ -471,7 +545,7 @@ function classesNamedElsewhere(root: Root, isModule: boolean): string[] {
       names.push(...[...rules.matchAll(CALLED)].map(([, name]) => name), ...extendedIn(rules));
     }
   });
-  return names.filter((name) => RENAMED.includes(name));
+  return names.filter((name) => NAMES.includes(name));
 }
 
 /**
@@ -507,13 +581,11 @@ export function appendedClasses(
  */
 export const classesInSkipped = (source: string): string[] => [
   ...[...source.matchAll(CLASS_IN_TEXT)].map(([, name]) => name),
-  ...[...plainParent(source).matchAll(APPENDS)].flatMap(([, suffix]) =>
-    RENAMED.filter((name) => name.endsWith(suffix)),
-  ),
+  ...[...plainParent(source).matchAll(APPENDS)].flatMap(([, suffix]) => NAMES.filter((name) => name.endsWith(suffix))),
 ];
 
-/** The classes interpolation is checked for: those v7 prefixes, and the ones it replaced that take a suffix */
-const MADE = [...RENAMED, 'has-error', 'has-danger'];
+/** The classes interpolation is checked for: those v7 renames, and the ones it replaced that take a suffix */
+const MADE = [...NAMES, 'has-error', 'has-danger'];
 
 /**
  * Every bare word in the stylesheets, quoted ones included, that is part of one of core's classes, so interpolation may
@@ -568,7 +640,7 @@ export function classesExtendedByInterpolation(sources: readonly string[]): stri
   const words = wordsIn(sources);
   const madeBy = classMaker(words);
   return [
-    ...RENAMED.filter((name) =>
+    ...NAMES.filter((name) =>
       built.some((pattern) => (/^[.*]+$/.test(pattern) ? words.has(name) : new RegExp(`^${pattern}$`).test(name))),
     ),
     ...code
@@ -594,21 +666,33 @@ export function classesExtendedByInterpolation(sources: readonly string[]): stri
   ];
 }
 
-/** The parts of a selector that `:global` takes: the argument of each `:global(.a)`, or all that follows a bare one */
-const globalIn = (selector: string) =>
-  [...selector.matchAll(/:global\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|:global\b([\s\S]*)/g)]
-    .map(([, argument, rest]) => argument ?? rest)
-    .join(' ');
+/** What `:global` takes: the argument of `:global(.a)`, or all that follows a bare one */
+const GLOBAL = /:global\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|:global\b([\s\S]*)/g;
+const GLOBAL_OR_CLASS = new RegExp(`${GLOBAL.source}|\\.[\\w-]+`, 'g');
 
-/** Whether a node is nested in a `:global { }` block or a `:global .a { }` rule; `:global(.a) { }` leaves it local */
-function isUnderGlobal(node: Node) {
+/** The parts of a selector that `:global` takes */
+const globalIn = (selector: string) =>
+  [...selector.matchAll(GLOBAL)].map(([, argument, rest]) => argument ?? rest).join(' ');
+
+/** A CSS module's completed selector with its local classes taken out, and what joins the global ones left as it is */
+const withoutLocals = (selector: string) =>
+  selector.replace(
+    GLOBAL_OR_CLASS,
+    (_, argument?: string, rest?: string) => argument ?? rest?.replaceAll(':global', '') ?? '',
+  );
+
+function hasAncestor(node: Node, test: (parent: Node) => boolean) {
   for (let parent: Node | undefined = node.parent; parent; { parent } = parent) {
-    if (parent.type === 'rule' && /:global(?![\w(-])/.test((parent as Rule).selector)) {
+    if (test(parent)) {
       return true;
     }
   }
   return false;
 }
+
+/** Whether a node is nested in a `:global { }` block or a `:global .a { }` rule; `:global(.a) { }` leaves it local */
+const isUnderGlobal = (node: Node) =>
+  hasAncestor(node, (parent) => parent.type === 'rule' && /:global(?![\w(-])/.test((parent as Rule).selector));
 
 /**
  * Runs `css-classes` over one of the stylesheets `STYLESHEET` matches. It reads only rule selectors, the at-rules that take
@@ -640,11 +724,13 @@ function run(
       ...(note && { note }),
     });
   const madeBy = classMaker(words);
-  const rendersUnprefixed = (name: string) => Boolean(theme && THEME_UNPREFIXED[theme]?.includes(name));
+  /** Whether the theme's markup gives no reason to rename a class, which v7 renders as it was or v6 never did */
+  const isKept = (name: string) =>
+    Boolean(theme && (THEME_UNPREFIXED[theme]?.includes(name) || (isDaisyui(name) && theme !== 'daisyui')));
   const isAppsOwn = (name: string) =>
     Boolean(theme && theme in V6_THEME_CLASSES && !V6_THEME_CLASSES[theme].includes(name));
-  const flags = FLAGS.filter(
-    ({ keptBy, changedBy }) => !theme || !(keptBy.includes(theme) || (changedBy && !changedBy.includes(theme))),
+  const flags = FLAGS.filter(({ keptBy, changedBy, needsTheme }) =>
+    theme ? !(keptBy.includes(theme) || (changedBy && !changedBy.includes(theme))) : !needsTheme,
   );
   /**
    * The classes a nested selector such as `&-list` builds or may append to, kept wherever they are named, since renaming
@@ -653,25 +739,26 @@ function run(
    */
   const appendedTo = new Set([...appendedElsewhere, ...appendedClasses(source, file, words)]);
   /**
-   * Adds the prefix to a class in the source, since postcss-less prints some mixin calls it parses back as Less that doesn't
+   * Renames a class in the source, since postcss-less prints some mixin calls it parses back as Less that doesn't
    * compile, such as `#ns > .m((1)) !important;`
    */
-  const prefix = (name: string, node: Node, index: number, dropped: string[]) => {
+  const rename = (name: string, node: Node, index: number, dropped: string[]) => {
     // postcss takes the byte order mark off what it parses
     const at = node.positionInside(index).offset + (source.startsWith('\uFEFF') ? 1 : 0);
     if (!source.startsWith(`.${name}`, at)) {
       throw new Error(`the parser gave no place for \`.${name}\` on line ${node.positionInside(index).line}`);
     }
-    edits.push({ start: at + 1, end: at + 1, text: 'rjsf-' });
+    edits.push({ start: at + 1, end: at + 1 + name.length, text: v7Name(name) });
     report(
       'fixed',
       node,
       index,
-      `where the app’s own markup uses \`${name}\` too, keep a rule for the old name beside this one${
+      `where the app’s own markup uses \`${name}\` too, keep a rule for the old name beside this one${movedNote(name)}${
         dropped.length > 0
           ? `; v7 core renders no ${dropped.map((other) => `\`${other}\``).join(' or ')}, which this selector or one nested in it also names, see \`${BOOTSTRAP_SLUG}\` for what to aim at instead${theme === null ? ', unless `@rjsf/bootstrap3` renders it' : ''}`
           : ''
       }`,
+      slugOf(name),
     );
   };
   /** Reports each flag in text, whose index in `node` `at` gives */
@@ -694,12 +781,13 @@ function run(
   const reportStrings = (text: string, node: Node, start = 0, pattern = CLASS_IN_STRING) => {
     for (const { index, 1: name } of text.matchAll(pattern)) {
       reportFlags(`.${name}`, node, () => start + index);
-      if (RENAMED.includes(name) && !rendersUnprefixed(name)) {
+      if (NAMES.includes(name) && !isKept(name)) {
         report(
           'possible',
           node,
           start + index,
-          `a string or variable isn’t rewritten; where this one is used as a selector, v7 core renders \`.${name}\` as \`.rjsf-${name}\``,
+          `a string or variable isn’t rewritten; where this one is used as a selector, v7 core renders \`.${name}\` as \`.${v7Name(name)}\`${movedNote(name)}`,
+          slugOf(name),
         );
       }
     }
@@ -715,13 +803,16 @@ function run(
       const starts = opener === '.' ? [''] : parentClasses(node).filter((parent) => !parent.startsWith(ANY_PARENT));
       const made = new Set(starts.flatMap((parent) => madeBy(parent + interpolated)));
       made.forEach((name) => reportFlags(`.${name}`, node, () => start + index));
-      const names = RENAMED.filter((name) => made.has(name) && !rendersUnprefixed(name));
-      if (names.length > 0) {
+      const names = NAMES.filter((name) => made.has(name) && !isKept(name));
+      for (const slug of new Set(names.map(slugOf))) {
+        const ofSlug = names.filter((name) => slugOf(name) === slug);
+        const list = (classes: string[]) => classes.map((name) => `\`.${name}\``).join(' or ');
         report(
           'possible',
           node,
           start + index,
-          `interpolation may make this class ${names.map((name) => `\`.${name}\``).join(' or ')}; v7 core renders each with the \`rjsf-\` prefix`,
+          `interpolation may make this class ${list(ofSlug)}; v7 core renders ${slug === SLUG ? 'each with the `rjsf-` prefix' : `${list(ofSlug.map(v7Name))} in its place`}${ofSlug.map(movedNote).join('')}`,
+          slug,
         );
       }
     }
@@ -731,10 +822,11 @@ function run(
     }
     for (const { index, groups } of text.matchAll(CLASS_ATTRIBUTE)) {
       const names = groups?.value?.split(/\s+/) ?? [];
+      const operator = groups?.operator ?? '';
       // `*=` and `$=` still match a class v7 only prefixes, as `[class*="errors"]` does `rjsf-errors`, but not one after a
       // space, as in `[class*=" errors"]`
-      const unmatched = /[*$]/.test(groups?.operator ?? '') ? names.slice(1) : names;
-      const isPart = /[*^$]/.test(groups?.operator ?? '');
+      const unmatched = /[*$]/.test(operator) ? names.slice(1) : names;
+      const isPart = /[*^$]/.test(operator);
       const reportNames = (list: string[], from: typeof flags) =>
         reportFlags(list.map((name) => `.${name}`).join(' '), node, () => start + index, from);
       reportNames(
@@ -746,55 +838,104 @@ function run(
         flags.filter(({ isPrefixed }) => isPrefixed),
       );
       // `^=` and `*=` may stop at the start of a class, as `[class^="field-"]` does
-      const isStart = /[\^*]/.test(groups?.operator ?? '');
-      const found = RENAMED.find(
+      const isStart = /[\^*]/.test(operator);
+      // One v7 only prefixes still matches `*=` and `$=`, but no value after a space, which starts a class
+      const stillMatches = (name: string, value: string, at: number) =>
+        isPart && (operator === '^' || at > 0 ? name.startsWith(value) : name.includes(value));
+      // `*=` and `$=` may start inside one, as `[class*="error-template"]` does, where `-list` says too little
+      const isEnd = (name: string, value: string, at: number) =>
+        at === 0 && /[*$]/.test(operator) && /^\w+-/.test(value) && name.endsWith(value);
+      const matched = NAMES.filter(
         (name) =>
-          !rendersUnprefixed(name) &&
-          unmatched.some((value) => value === name || (isStart && value.endsWith('-') && name.startsWith(value))),
+          !isKept(name) &&
+          names.some(
+            (value, at) =>
+              !stillMatches(v7Name(name), value, at) &&
+              (value === name || isEnd(name, value, at) || (isStart && value.endsWith('-') && name.startsWith(value))),
+          ),
       );
-      if (found) {
+      // One of each guide entry, as `[class^="error-"]` matches core's `error-detail` and daisyUI's `error-list`
+      for (const slug of new Set(matched.map(slugOf))) {
+        const found = matched.find((name) => slugOf(name) === slug)!;
         report(
           'possible',
           node,
           start + index,
-          `an attribute selector isn’t rewritten; v7 core renders \`${found}\` as \`rjsf-${found}\``,
+          `an attribute selector isn’t rewritten; v7 core renders \`${found}\` as \`${v7Name(found)}\`${movedNote(found)}`,
+          slug,
         );
       }
     }
     const named = [...text.matchAll(RENAME)].filter(
       // A CSS module is flagged only for a class it has to change
-      ({ 1: name }) => name && !rendersUnprefixed(name) && !(isModule && isAppsOwn(name)),
+      ({ 1: name }) => name && !isKept(name) && !(isModule && isAppsOwn(name)),
     );
     const selectors = named.length > 0 && (!theme || theme === 'core') ? cssList.comma(selector) : [];
     for (const { index, 1: name, 2: interpolation } of named) {
       const keptBy = Object.keys(THEME_UNPREFIXED).filter((owner) => THEME_UNPREFIXED[owner].includes(name));
+      const advice = isDaisyui(name)
+        ? `rename it to \`${v7Name(name)}\` where \`@rjsf/daisyui\` rendered it`
+        : 'give it the `rjsf-` prefix where core renders it';
       let note;
       if (isAppsOwn(name)) {
         note = `\`@rjsf/${theme}\` rendered no \`${name}\` in v6, so this is probably the app’s own class; give it the \`rjsf-\` prefix only where it styles a core component the app uses`;
       } else if (appendedTo.has(name)) {
-        note = `a nested \`&\` builds or may append to \`.${name}\`, a mixin its rule calls may append to it, or a CSS module, an \`@apply\`, an interpolated \`@extend\`, an \`@extend\` or a Less mixin call of a class interpolation makes, rules given to a Less mixin or a stylesheet that was skipped use it, in this or another stylesheet; give it and the classes built from it the \`rjsf-\` prefix where core renders them`;
+        note = `a nested \`&\` builds or may append to \`.${name}\`, a mixin its rule calls may append to it, or a CSS module, an \`@apply\`, an interpolated \`@extend\`, an \`@extend\` or a Less mixin call of a class interpolation makes, rules given to a Less mixin or a stylesheet that was skipped use it, in this or another stylesheet; ${advice}, and rename the classes built from it to match`;
       } else if (theme === null && keptBy.length > 0) {
-        note = `${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' and ')} still ${keptBy.length > 1 ? 'render' : 'renders'} \`${name}\` unprefixed; give it the \`rjsf-\` prefix where core renders it`;
+        note = `${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' and ')} still ${keptBy.length > 1 ? 'render' : 'renders'} \`${name}\` unprefixed; ${advice}`;
+      } else if (theme === null && isDaisyui(name)) {
+        note = `this may be the app’s own class; ${advice}`;
       } else if (interpolation) {
-        note = `the interpolation after \`.${name}\` may go on with its name; give it the \`rjsf-\` prefix where core renders the class it makes`;
+        note = `the interpolation after \`.${name}\` may go on with its name; ${advice}`;
       } else if (inRules) {
-        note =
-          'rules passed to a Less mixin or function aren’t rewritten; give core’s marker classes there the `rjsf-` prefix yourself';
+        note = `rules passed to a Less mixin or function aren’t rewritten; ${advice}`;
       }
       if (note) {
-        report('possible', node, start + index, note);
+        report('possible', node, start + index, `${note}${movedNote(name)}`, slugOf(name));
       } else {
         // The one selector of the list that holds the class, under core or a theme that isn't known
         const own = selectors[cssList.comma(selector.slice(0, index)).length - 1];
         const dropped = own === undefined ? [] : droppedWith(name, own, node);
-        prefix(name, node, start + index, [...new Set(dropped)]);
+        rename(name, node, start + index, [...new Set(dropped)]);
       }
     }
   };
+  if (!theme || theme === 'daisyui') {
+    const found = DAISYUI_SELECTORS.map(() => new Set<Node>());
+    root.walk((node) => {
+      const selector = selectorOf(node);
+      if (selector === undefined) {
+        return;
+      }
+      const readable = (text: string) => {
+        // `masked` leaves spaces for an attribute's quoted value, which would read as a descendant combinator
+        const plain = text.replace(/\[[^\]]*\]/g, '');
+        return isModule ? withoutLocals(plain) : plain;
+      };
+      const own = cssList.comma(masked(selector)).map(readable);
+      const full = completed(masked(selector), node).map(readable);
+      DAISYUI_SELECTORS.forEach(({ pattern, status, note, slug }, index) => {
+        if (!full.some((text) => pattern.test(text))) {
+          return;
+        }
+        found[index].add(node);
+        // A rule nested in one that is reported holds the same selector, unless it writes out one of its own
+        if (own.some((text) => pattern.test(text)) || !hasAncestor(node, (parent) => found[index].has(parent))) {
+          report(
+            theme ? status : 'possible',
+            node,
+            0,
+            theme ? note : `${note}, where \`@rjsf/daisyui\` renders it`,
+            slug,
+          );
+        }
+      });
+    });
+  }
   // A CSS module's classes are its own components', so only those under `:global` can be core's
   if (isModule) {
-    const others: ReportEntry[] = [];
-    let core: ReportEntry[] = [];
+    const others = entries.splice(0);
+    const renamed: ReportEntry[] = [];
     root.walk((node) => {
       let selector = '';
       if (node.type === 'rule') {
@@ -804,19 +945,30 @@ function run(
       }
       rewrite(isUnderGlobal(node) ? selector : globalIn(selector), node, 0, true);
       const found = entries.splice(0);
-      others.push(...found.filter(({ slug }) => slug !== SLUG));
-      if (core.length > 0 || !found.some(({ slug }) => slug === SLUG)) {
-        return;
+      others.push(...found.filter(({ slug }) => slug !== SLUG && slug !== DAISYUI_SLUG));
+      for (const [own, advice] of [
+        [
+          SLUG,
+          'give core’s marker classes the `rjsf-` prefix yourself, or aim at what v7 core renders where more than the prefix changed',
+        ],
+        [
+          DAISYUI_SLUG,
+          'give `@rjsf/daisyui`’s marker classes their v7 names yourself, or aim at what v7 renders where more than the name changed',
+        ],
+      ]) {
+        if (found.some(({ slug }) => slug === own) && !renamed.some(({ slug }) => slug === own)) {
+          report(
+            own === DAISYUI_SLUG && !theme ? 'possible' : 'flagged',
+            node,
+            0,
+            `a CSS module isn’t rewritten; in its \`:global\` selectors, ${advice}, see ${GUIDE}${own}`,
+            own,
+          );
+          renamed.push(...entries.splice(0));
+        }
       }
-      report(
-        'flagged',
-        node,
-        0,
-        `a CSS module isn’t rewritten; in its \`:global\` selectors, give core’s marker classes the \`rjsf-\` prefix yourself, or aim at what v7 core renders where more than the prefix changed, see ${GUIDE}`,
-      );
-      core = entries.splice(0);
     });
-    return { output: source, entries: [...core, ...others].sort((a, b) => a.line - b.line), exportedForms: [] };
+    return { output: source, entries: [...renamed, ...others].sort((a, b) => a.line - b.line), exportedForms: [] };
   }
   root.walk((node) => {
     const { selector, start } = nestedSelector(node, isLess) ?? { selector: '', start: 0 };
@@ -826,12 +978,13 @@ function run(
     }
     // One it builds, as `.field { &-description {} }` builds `.field-description`, is core's class under its v6 name
     for (const { name, index } of builtClasses(node, isLess, words)) {
-      if (!rendersUnprefixed(name)) {
+      if (!isKept(name)) {
         report(
           'possible',
           node,
           index,
-          `this nesting builds or may build \`.${name}\`, which v7 core renders as \`.rjsf-${name}\`; write that class out instead`,
+          `this nesting builds or may build \`.${name}\`, which v7 core renders as \`.${v7Name(name)}\`; write that class out instead${movedNote(name)}`,
+          slugOf(name),
         );
       }
     }
@@ -890,12 +1043,13 @@ function run(
       } else if (node.name === 'utility') {
         // Tailwind 4's `@utility btn-add {}` styles `.btn-add`
         const name = node.params.trim();
-        if (RENAMED.includes(name) && !rendersUnprefixed(name)) {
+        if (NAMES.includes(name) && !isKept(name)) {
           report(
             'possible',
             node,
             0,
-            `v7 core renders \`${name}\` as \`rjsf-${name}\`; rename this utility to match it`,
+            `v7 core renders \`${name}\` as \`${v7Name(name)}\`; rename this utility to match it${movedNote(name)}`,
+            slugOf(name),
           );
         }
       } else if (parser === parseScss && !SASS_MESSAGES.includes(node.name)) {
@@ -911,5 +1065,10 @@ function run(
   };
 }
 
-/** `slugs` is every entry it reports, where only `SLUG` has a block to be tested against */
-export const cssClasses = { name: NAME, guideFixtures: [SLUG], slugs: [SLUG, ALT_DATE_SLUG, UI_ORDER_SLUG], run };
+/** `slugs` is every entry it reports, where only those in `guideFixtures` have a block to be tested against */
+export const cssClasses = {
+  name: NAME,
+  guideFixtures: [SLUG, DAISYUI_SLUG],
+  slugs: [SLUG, DAISYUI_SLUG, ALT_DATE_SLUG, UI_ORDER_SLUG, DAISYUI_FIELD_SLUG, DAISYUI_WRAPPER_SLUG],
+  run,
+};

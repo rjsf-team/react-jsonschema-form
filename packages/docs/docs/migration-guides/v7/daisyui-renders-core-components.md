@@ -6,13 +6,14 @@ uses: [markup]
 schema: []
 affects: [appearance, experience]
 related: [daisyui-custom-buttons-add-btn-class, daisyui-file-widget-ignores-multiple-option, daisyui-checkboxes-need-presentation, themes-from-generators-need-generate-class-map, theme-copies-of-core-templates-removed]
+codemod: css-classes
 ---
 
 ## Detect
 
 - CSS, tests or snapshots that select `form-control` around an input rendered by `@rjsf/daisyui`.
 - Selectors for the theme's old marker classes: `rjsf-field-error-template`, `rjsf-field-help-template`, `description-field`, `error-list` or `btn-add`.
-- Selectors for `label-text` on a radio or checkboxes option, or for the `<fieldset>` around an array item.
+- Selectors for `label-text` on a radio or checkboxes option, such as `.radio + .label-text`, or for the `<fieldset>` around an array item.
 - Tests that find a field's errors by an `id` on a wrapper, or that look for Font Awesome icons in the add, remove, copy, move or clear buttons.
 - Snapshot tests of a daisyUI form, which fail on the new markup.
 - A field with `ui:widget: 'textarea'` and no `ui:options.rows`, which is shorter on the page.
@@ -25,17 +26,33 @@ The removed components' `form-control` wrappers are gone. daisyUI 5 has no such 
 
 Rename the old marker classes in your CSS and tests:
 
+```diff codemod
+-.rjsf-field-error-template,
+-.rjsf-field-help-template,
+-.description-field,
+-.error-list,
+-.btn-add {
++.rjsf-error-detail,
++.rjsf-field-help,
++.rjsf-field-description,
++.rjsf-errors,
++.rjsf-btn-add {
+```
+
+Two of them sit on another element. `rjsf-error-detail` is on the `<ul>` itself, where `rjsf-field-error-template` was on the `<div>` around it, and `rjsf-field-description` has no `<div>` inside it:
+
 ```diff
--.rjsf-field-error-template
+-.rjsf-field-error-template ul
 +.rjsf-error-detail
--.rjsf-field-help-template
-+.rjsf-field-help
--.description-field
+-.description-field > div
 +.rjsf-field-description
--.error-list
-+.rjsf-errors
--.btn-add
-+.rjsf-btn-add
+```
+
+The `<div>` around that `<ul>` has no class in v7. A selector that names it as a child or a sibling finds it by the list inside it:
+
+```diff
+-.field-template > .rjsf-field-error-template
++.field-template > div:has(> .rjsf-error-detail)
 ```
 
 The text of a radio or checkboxes option is a plain `<span>`, and an array item is a `<div class="rjsf-array-item">` in place of a `<fieldset>`:

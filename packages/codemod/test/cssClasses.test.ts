@@ -1,11 +1,21 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BOOTSTRAP_CLASSES, cssClasses, DROPPED, RENAMED, THEME_UNPREFIXED } from '../src/v7/cssClasses.ts';
+import {
+  BOOTSTRAP_CLASSES,
+  cssClasses,
+  DAISYUI_RENAMED,
+  DROPPED,
+  RENAMED,
+  THEME_UNPREFIXED,
+} from '../src/v7/cssClasses.ts';
 import V6_CORE_CLASSES from './v6CoreClasses.json' with { type: 'json' };
 
 const run = (source: string, theme: string | null = 'core', file = 'app.css') => cssClasses.run(source, file, theme);
 const statuses = ({ entries }: ReturnType<typeof run>) => entries.map(({ line, status }) => `${line} ${status}`);
+/** Each entry's line, status and guide entry */
+const found = ({ entries }: ReturnType<typeof run>) =>
+  entries.map(({ line, slug, status }) => `${line} ${status} ${slug}`);
 /** Every `.ts` and `.tsx` file under a package's `src`, joined */
 const sourceOf = (pkg: string) => {
   const dir = join(import.meta.dirname, `../../${pkg}/src`);
@@ -686,6 +696,181 @@ describe('css-classes', () => {
     );
   });
 
+  describe('the marker classes of v6’s daisyui', () => {
+    const CORE = 'core-marker-classes-carry-rjsf-prefix';
+    const DAISYUI = 'daisyui-renders-core-components';
+    const FIELD = 'daisyui-field-label-and-widget-markup-changed';
+    const WRAPPER = 'daisyui-ui-class-names-and-style-on-field-wrapper';
+
+    it('are gone from v7’s daisyui, and what each is renamed to is core’s', () => {
+      const [core, daisyui] = [sourceOf('core'), sourceOf('daisyui')];
+      const has = (source: string, name: string) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(source);
+      for (const [name, { to }] of Object.entries(DAISYUI_RENAMED)) {
+        expect([name, has(daisyui, name), has(core, to)]).toEqual([name, false, true]);
+      }
+    });
+
+    it('are renamed under daisyui, with a note where more changed, and a second run changes nothing', () => {
+      const result = run(
+        '.error-list li, .my-error-list {}\n.description-field {}\n.rjsf-field-error-template ul {}\n.rjsf-field-help-template {}\n',
+        'daisyui',
+      );
+      expect(result.output).toBe(
+        '.rjsf-errors li, .my-error-list {}\n.rjsf-field-description {}\n.rjsf-error-detail ul {}\n.rjsf-field-help {}\n',
+      );
+      expect(found(result)).toEqual([1, 2, 3, 4].map((line) => `${line} fixed ${DAISYUI}`));
+      expect(result.entries[2].note).toMatch(/; v7 puts this class on the `<ul>` itself/);
+      // A `>`, `+` or `~` before or after the class no longer joins what it did
+      expect(result.entries[2].note).toContain('at `div:has(> .rjsf-error-detail)`');
+      expect(run(result.output, 'daisyui').entries).toEqual([]);
+    });
+
+    it('are left alone under another theme, and reported as possible where the theme isn’t known', () => {
+      const source = '.error-list, .description-field {}\n[class~="error-list"] {}\n@utility error-list {}\n';
+      for (const theme of ['core', 'mui', 'bootstrap3', 'acme']) {
+        expect(run(source, theme)).toEqual({ output: source, entries: [], exportedForms: [] });
+      }
+      const unknown = run(source, null);
+      expect(unknown.output).toBe(source);
+      expect(found(unknown)).toEqual([1, 1, 2, 3].map((line) => `${line} possible ${DAISYUI}`));
+    });
+
+    it.each([
+      ['.field-template > .rjsf-field-error-template {}', null],
+      ['.rjsf-field-error-template { &-mine {} }', 'daisyui'],
+      ['.rjsf-field-error { &-template ul {} }', 'daisyui'],
+      ['$a: ".rjsf-field-error-template ul";', 'daisyui'],
+      ['[class~="rjsf-field-error-template"] ul {}', 'daisyui'],
+      ['$k: error; .rjsf-field-#{$k}-template ul {}', 'daisyui'],
+      ['@utility rjsf-field-error-template {}', 'daisyui'],
+    ])('say where v7 puts the class in `%s`, which is only reported', (source, theme) => {
+      const { entries } = run(source, theme, 'app.scss');
+      expect(entries.map(({ status }) => status)).toEqual(['possible']);
+      expect(entries[0].note).toMatch(/; v7 puts this class on the `<ul>` itself/);
+    });
+
+    it('are renamed with the `@extend` that names one, and kept where nesting appends to one', () => {
+      expect(run('.error-list {}\n.a { @extend .error-list; }\n', 'daisyui', 'app.scss').output).toBe(
+        '.rjsf-errors {}\n.a { @extend .rjsf-errors; }\n',
+      );
+      const source = '.error-list {\n  &-mine {}\n}\n.error {\n  &-list {}\n}\n$a: ".description-field";\n';
+      const result = run(source, 'daisyui', 'app.scss');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([1, 5, 7].map((line) => `${line} possible ${DAISYUI}`));
+    });
+
+    it('are reported in a `class` attribute selector unless it still matches the new name', () => {
+      const reported =
+        '[class="error-list"] {}\n[class*="error-list"] {}\n[class^="rjsf-field-"] {}\n[class$="description-field"] {}\n';
+      const result = run(`${reported}[class^="rjsf-"], [class*="errors"], [class*="rjsf-field-help"] {}\n`, 'daisyui');
+      // Part of a name that v7 replaced whole, unlike one it only prefixed, but not a part many classes share
+      expect(
+        found(
+          run(
+            '[class*="error-template"] {}\n[class$="field-help-template"] {}\n[class*="-list"], [class*="field-template"] {}\n',
+            'daisyui',
+          ),
+        ),
+      ).toEqual([1, 2].map((line) => `${line} possible ${DAISYUI}`));
+      expect(found(result)).toEqual([1, 2, 3, 4].map((line) => `${line} possible ${DAISYUI}`));
+    });
+
+    it('are reported beside core’s where a `class` attribute selector may match both', () => {
+      for (const theme of ['daisyui', null]) {
+        const { entries } = run('[class^="error-"] {}\n', theme);
+        expect(entries.map(({ slug }) => slug)).toEqual([CORE, DAISYUI]);
+        expect(entries[1].note).toContain('`error-list` as `rjsf-errors`');
+      }
+    });
+
+    it('are flagged in a CSS module apart from core’s', () => {
+      const source = ':global(.error-list) {}\n:global(.btn-add) {}\n:global(.description-field) {}\n.error-list {}\n';
+      const result = run(source, 'daisyui', 'Form.module.css');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([`1 flagged ${DAISYUI}`, `2 flagged ${CORE}`]);
+      expect(found(run(source, null, 'Form.module.css'))).toEqual([`1 possible ${DAISYUI}`, `2 flagged ${CORE}`]);
+    });
+
+    it.each([
+      ['.wrap-if-additional-template .flex', `flagged ${FIELD}`],
+      ['.wrap-if-additional-template > div.flex > input', `flagged ${FIELD}`],
+      ['.field-template.rjsf-field-error > label', `flagged ${WRAPPER}`],
+      ['.rjsf-field-string.field-template:hover', `flagged ${WRAPPER}`],
+      ['.radio + .label-text', `possible ${DAISYUI}`],
+      ['.checkbox:checked ~ span.label-text', `possible ${DAISYUI}`],
+      ['.radio[type="radio"] + span.mine.label-text', `possible ${DAISYUI}`],
+      ['.field-template[data-theme="dark"].rjsf-field-error', `flagged ${WRAPPER}`],
+      ['.wrap-if-additional-template > .items-baseline.flex', `flagged ${FIELD}`],
+      ['.rjsf-array-item-list > fieldset', `flagged ${DAISYUI}`],
+    ])('reports `%s` under daisyui only, and leaves it alone', (selector, expected) => {
+      const source = `.a, ${selector} {}\n`;
+      const result = run(source, 'daisyui');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([`1 ${expected}`]);
+      // `.radio` and `.checkbox` are Bootstrap's too, which another entry reports
+      const ofDaisyui = (theme: string | null) => run(source, theme).entries.filter(({ slug }) => slug !== CORE);
+      expect(ofDaisyui('shadcn')).toEqual([]);
+      const unknown = ofDaisyui(null);
+      expect(unknown.map(({ status }) => status)).toEqual(['possible']);
+      expect(unknown[0].note).toMatch(/, where `@rjsf\/daisyui` renders it$/);
+    });
+
+    it('reports `.form-control` as possible under daisyui alone, and not where the theme isn’t known', () => {
+      const source = '.form-control input, .form-control-lg {}\n[class~="form-control"] {}\n';
+      const result = run(source, 'daisyui');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([1, 2].map((line) => `${line} possible ${DAISYUI}`));
+      for (const theme of ['core', 'bootstrap3', 'react-bootstrap', null]) {
+        expect(run(source, theme).entries).toEqual([]);
+      }
+    });
+
+    it('reports none of those selectors as the guide writes them for v7, nor one whose classes are apart', () => {
+      const source = [
+        '.wrap-if-additional-template > .grid',
+        '.wrap-if-additional-template > .grid > .flex',
+        '.wrap-if-additional-template .flex-grow',
+        '.rjsf-field-error > .field-template > label',
+        '.field-template .rjsf-field-error',
+        '.radio + span',
+        '.label .label-text',
+        '.rjsf-array-item-list .rjsf-array-item',
+        '.wrap-if-additional-template, .flex',
+      ].join(' {}\n');
+      expect(run(`${source} {}\n`, 'daisyui').entries).toEqual([]);
+    });
+
+    it('reports one that nesting completes once, where it is completed', () => {
+      const source =
+        '.wrap-if-additional-template {\n  .flex {\n    input {}\n  }\n}\n.radio {\n  & + .label-text {}\n}\n.field-template {\n  &.rjsf-field-error {}\n}\n';
+      expect(found(run(source, 'daisyui', 'app.scss'))).toEqual([
+        `2 flagged ${FIELD}`,
+        `7 possible ${DAISYUI}`,
+        `10 flagged ${WRAPPER}`,
+      ]);
+    });
+
+    it('reports one nested in another that writes the whole selector out again', () => {
+      const source =
+        '.field-template.rjsf-field-object {\n  .field-template.rjsf-field-string {\n    label {}\n  }\n}\n';
+      expect(found(run(source, 'daisyui', 'app.scss'))).toEqual([`1 flagged ${WRAPPER}`, `2 flagged ${WRAPPER}`]);
+    });
+
+    it('reports one in a CSS module only under `:global`', () => {
+      const local = '.wrap-if-additional-template .flex {}\n';
+      const source = `${local}:global(.wrap-if-additional-template .flex) {}\n:global {\n  .radio + .label-text {}\n}\n`;
+      expect(found(run(source, 'daisyui', 'Form.module.scss'))).toEqual([
+        `2 flagged ${FIELD}`,
+        `4 possible ${DAISYUI}`,
+      ]);
+      // `.dark` alone is global here
+      expect(run(':global(.dark) .radio + .label-text {}\n', 'daisyui', 'Form.module.css').entries).toEqual([]);
+      expect(
+        found(run(':global(.radio:not(:checked)) + :global(.label-text) {}\n', 'daisyui', 'Form.module.css')),
+      ).toEqual([`1 possible ${DAISYUI}`]);
+    });
+  });
+
   it('names the one theme or the two that keep a class where the theme isn’t known', () => {
     expect(run('.errors, .required {}\n', null).entries.map(({ note }) => note)).toEqual([
       '`@rjsf/antd` still renders `errors` unprefixed; give it the `rjsf-` prefix where core renders it',
@@ -706,11 +891,9 @@ describe('css-classes', () => {
       // Either entry may apply where the theme isn't known
       [null, [CORE, ALT_DATE]],
     ])('are reported as possible under %s', (theme, slugs) => {
-      const { output, entries } = run(source, theme);
-      expect(output).toBe(source);
-      expect(entries.map(({ line, slug, status }) => `${line} ${status} ${slug}`)).toEqual(
-        [1, 2, 3].flatMap((line) => slugs.map((slug) => `${line} possible ${slug}`)),
-      );
+      const result = run(source, theme);
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([1, 2, 3].flatMap((line) => slugs.map((slug) => `${line} possible ${slug}`)));
     });
 
     it.each(['react-bootstrap', 'bootstrap3', 'antd'])('are left alone under %s', (theme) => {
@@ -720,8 +903,7 @@ describe('css-classes', () => {
 
   it('reports a list class under :global in a CSS module beside the module’s own flag, and not as a class to prefix', () => {
     const list = ':global(.list-inline) {}\n';
-    const slugs = (source: string) =>
-      run(source, 'mui', 'Form.module.css').entries.map(({ line, slug, status }) => `${line} ${status} ${slug}`);
+    const slugs = (source: string) => found(run(source, 'mui', 'Form.module.css'));
     expect(slugs(list)).toEqual(['1 possible alt-date-parts-render-in-a-row']);
     expect(slugs(`:global(.btn-now) {}\n:global(.btn-clear) {}\n${list}.list-inline {}\n`)).toEqual([
       '1 flagged core-marker-classes-carry-rjsf-prefix',
