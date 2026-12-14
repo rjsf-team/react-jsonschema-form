@@ -11714,6 +11714,7 @@ A custom field that draws its own label and description gets both a second time 
 - uses: `markup`
 - schema: `any`
 - affects: `appearance`, `experience`
+- codemod: `css-classes`
 - related: [daisyui-date-picker-trigger-and-popup-markup-changed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-date-picker-trigger-and-popup-markup-changed.md), [daisyui-custom-group-widgets-use-get-group-props](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-custom-group-widgets-use-get-group-props.md), [object-and-array-groups-have-role-group](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/object-and-array-groups-have-role-group.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-field-label-and-widget-markup-changed.md
 
@@ -11802,6 +11803,7 @@ daisyUI's `RatingWidget` and `ToggleWidget` now read `size` and `color` only as 
 - uses: `markup`
 - schema: `any`
 - affects: `appearance`, `experience`
+- codemod: `css-classes`
 - related: [daisyui-custom-buttons-add-btn-class](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-custom-buttons-add-btn-class.md), [daisyui-file-widget-ignores-multiple-option](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-file-widget-ignores-multiple-option.md), [daisyui-checkboxes-need-presentation](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-checkboxes-need-presentation.md), [themes-from-generators-need-generate-class-map](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/themes-from-generators-need-generate-class-map.md), [theme-copies-of-core-templates-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/theme-copies-of-core-templates-removed.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-renders-core-components.md
 
@@ -11811,7 +11813,7 @@ daisyUI's `RatingWidget` and `ToggleWidget` now read `size` and `color` only as 
 
 - CSS, tests or snapshots that select `form-control` around an input rendered by `@rjsf/daisyui`.
 - Selectors for the theme's old marker classes: `rjsf-field-error-template`, `rjsf-field-help-template`, `description-field`, `error-list` or `btn-add`.
-- Selectors for `label-text` on a radio or checkboxes option, or for the `<fieldset>` around an array item.
+- Selectors for `label-text` on a radio or checkboxes option, such as `.radio + .label-text`, or for the `<fieldset>` around an array item.
 - Tests that find a field's errors by an `id` on a wrapper, or that look for Font Awesome icons in the add, remove, copy, move or clear buttons.
 - Snapshot tests of a daisyUI form, which fail on the new markup.
 - A field with `ui:widget: 'textarea'` and no `ui:options.rows`, which is shorter on the page.
@@ -11824,17 +11826,44 @@ The removed components' `form-control` wrappers are gone. daisyUI 5 has no such 
 
 Rename the old marker classes in your CSS and tests:
 
+```diff codemod
+-.rjsf-field-error-template,
+-.rjsf-field-help-template,
+-.description-field,
+-.error-list,
+-.btn-add {
++.rjsf-error-detail,
++.rjsf-field-help,
++.rjsf-field-description,
++.rjsf-errors,
++.rjsf-btn-add {
+```
+
+Two of them sit on another element. `rjsf-error-detail` is on the `<ul>` itself, where `rjsf-field-error-template` was on the `<div>` around it, and `rjsf-field-description` has no `<div>` inside it:
+
 ```diff
--.rjsf-field-error-template
+-.rjsf-field-error-template ul
 +.rjsf-error-detail
--.rjsf-field-help-template
-+.rjsf-field-help
--.description-field
+-.description-field > div
 +.rjsf-field-description
--.error-list
-+.rjsf-errors
--.btn-add
-+.rjsf-btn-add
+```
+
+An array's description has `rjsf-field-description` too, where it had no marker class. Add `:not(.array-field-template > *)` to a rule that should leave those out.
+
+The `<div>` around the errors' `<ul>` has no class in v7. A selector that names it as a child or a sibling finds it by the list inside it:
+
+```diff
+-.field-template > .rjsf-field-error-template
++.field-template > div:has(> .rjsf-error-detail)
+```
+
+A field with no errors renders neither element, where v6 rendered both empty. A rule that keeps room for the errors, such as a `min-height` on `.rjsf-field-error-template`, no longer does so for a field without them, and `:has(.rjsf-error-detail)` finds only the fields with errors. Put the space on `.field-template` instead.
+
+The form's error list has a heading before its `<ul>`, whose title has `text-red-600` as the `<ul>` does, so name the `<ul>` by its tag where a selector finds it by its place or that class:
+
+```diff
+-.error-list > :first-child
++.rjsf-errors > ul
 ```
 
 The text of a radio or checkboxes option is a plain `<span>`, and an array item is a `<div class="rjsf-array-item">` in place of a `<fieldset>`:
@@ -11842,9 +11871,13 @@ The text of a radio or checkboxes option is a plain `<span>`, and an array item 
 ```diff
 -.radio + .label-text
 +.radio + span
+-.checkbox + .label-text
++.rjsf-checkboxes .checkbox + span
 -.rjsf-array-item-list fieldset
 +.rjsf-array-item-list .rjsf-array-item
 ```
+
+`.checkbox + .label-text` now matches the label of a single checkbox, whose input v6 put in a `<div>` of its own, so name `.rjsf-checkboxes` to style the options alone.
 
 A field's errors carry its error `id` on the `<ul>` itself, as in `ul#root_x__error`.
 
@@ -11904,6 +11937,7 @@ The core id changes are in [Some rendered ids change so they cannot collide or s
 - uses: `ui-schema`, `markup`
 - schema: `any`
 - affects: `appearance`
+- codemod: `css-classes`
 - related: [daisyui-wrap-if-additional-template-applies-style](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-wrap-if-additional-template-applies-style.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/daisyui-ui-class-names-and-style-on-field-wrapper.md
 
