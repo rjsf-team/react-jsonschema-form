@@ -244,7 +244,7 @@ describe('parseSchemaGraph()', () => {
         id: at(graph, `/definitions/${name}`).ref,
         pointer: `/definitions/${name}/$ref`,
         ref,
-        reason: 'dangling',
+        reason: name === 'external' ? 'unknown-resource' : 'dangling',
         message,
       });
     });
@@ -491,6 +491,7 @@ describe('parseSchemaGraph()', () => {
       const graph = parseSchemaGraph(schema);
       expect(target(graph, '/$defs/unknown')).toMatchObject({
         kind: 'invalid',
+        reason: 'unknown-resource',
         message: 'Could not find a definition for https://example.com/unknown.json.',
       });
       expect(target(graph, '/$defs/child/properties/c')).toMatchObject({ kind: 'invalid', reason: 'dangling' });

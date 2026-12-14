@@ -277,6 +277,7 @@
   "options-list-returns-undefined-for-non-constant-options",
   "partial-templates-type-for-template-sets",
   "path-schema-helpers-removed",
+  "positional-option-names-count-every-if-branch",
   "precompiled-validator-code-must-be-regenerated",
   "precompiled-validator-returns-its-class",
   "precompiled-validator-takes-an-options-object",
