@@ -785,6 +785,8 @@ Choose when to omit extra data:
 - Use `liveOmit="onChange"` to omit extra data after each edit.
 - Use `liveOmit="onBlur"` to omit extra data when an edited field loses focus.
 
+Extra data is omitted while editing by the same rules as on submit, see [`omitExtraData`](#omitextradata), whether or not the rest of the form is valid yet.
+
 ## liveValidate
 
 Use this prop to show validation errors while editing, rather than waiting for submission.
@@ -816,6 +818,12 @@ If set to true, turns off all validation. Set to `false` by default.
 ## omitExtraData
 
 If set to true, then extra form data values that are not in any form field will be removed whenever `onSubmit` is called. Set to `false` by default.
+
+Where dropping an extra key leaves the data matching a second option of a `oneOf` that an object applies whatever the data, so the `oneOf` fails, the form keeps the fewest dropped keys of that object that bring it back to matching one option. It keeps them only where the omit added an error the form reports and the data with them adds none, and only where they don't make the data match an `anyOf`/`oneOf` option a field doesn't show while not matching the one it shows, since the form doesn't submit data of an option it doesn't show.
+
+The errors compared are the ones the form reports: none under `noValidate`, so the omit drops what it otherwise would, and those `transformErrors` leaves. `customValidate` isn't run on the data the omit tries, so an error only it reports isn't seen. As before, a drop that adds any other error still adds it, such as a value pruned below the object whose `oneOf` needs it, or a required key that an `additionalProperties: false` or a `false` branch rejects.
+
+The check costs at most three validations of the whole form, for the omitted data, the data as it was and the data with the keys put back, plus a check of each option of the `oneOf`s that lost a key. It is paid only when such a `oneOf` loses a key and the omitted data has an error, so with `liveOmit: 'onChange'` on each such edit.
 
 ## onBlur
 

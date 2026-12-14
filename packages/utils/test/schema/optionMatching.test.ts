@@ -1,5 +1,6 @@
 import { getValidationSchemas, ID_KEY, schemaKey } from '../../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
+import fieldShownOption from '../../src/schema/fieldShownOption.ts';
 import { calculateIndexScore } from '../../src/schema/getClosestMatchingOption.ts';
 import {
   findSelectedOptionInXxxOf,
@@ -16,31 +17,40 @@ const B_NUMBER: RJSFSchema = { properties: { b: { type: 'number' } } };
 
 describe('matching options through the schema graph', () => {
   it('passes over a boolean option and one without the discriminator when matching by const', () => {
-    const field: RJSFSchema = {
-      discriminator: { propertyName: 'kind' },
-      oneOf: [true, { properties: { z: {} } }, { properties: { kind: { const: 'b' }, x: {} } }],
-    };
+    const options: (RJSFSchema | boolean)[] = [
+      true,
+      { properties: { z: {} } },
+      { properties: { kind: { const: 'b' }, x: {} } },
+    ];
+    const field: RJSFSchema = { discriminator: { propertyName: 'kind' }, oneOf: options };
     const rootSchema: RJSFSchema = { type: 'object', properties: { v: field } };
-    const validator = miniValidator();
-    expect(omitExtraData({ validator }, rootSchema, rootSchema, { v: { kind: 'b', x: 1, y: 2 } })).toEqual({
+    const data = { kind: 'b', x: 1, y: 2 };
+    expect(omitExtraData({ validator: miniValidator() }, rootSchema, rootSchema, { v: data })).toEqual({
       v: { kind: 'b', x: 1 },
     });
+    // Counted on the pick alone: once the walk drops a key, it checks the data still meets the `oneOf` (#6096)
+    const validator = miniValidator();
+    expect(fieldShownOption({ validator }, undefined, [], field, options, rootSchema, data)).toBe(2);
     expect(validator.calls).toBe(0);
   });
   it('matches by const alone an option whose base declares the discriminator with neither a const nor an enum', () => {
     const option = (kind: string): RJSFSchema => ({
       allOf: [{ $ref: '#/definitions/Base' }, { properties: { kind: { const: kind }, [kind]: {} } }],
     });
-    const field: RJSFSchema = { discriminator: { propertyName: 'kind' }, oneOf: [option('a'), option('b')] };
+    const options = [option('a'), option('b')];
+    const field: RJSFSchema = { discriminator: { propertyName: 'kind' }, oneOf: options };
     const rootSchema: RJSFSchema = {
       definitions: { Base: { properties: { kind: { type: 'string' } } } },
       type: 'object',
       properties: { v: field },
     };
-    const validator = miniValidator();
-    expect(omitExtraData({ validator }, rootSchema, rootSchema, { v: { kind: 'b', a: 1, b: 2 } })).toEqual({
+    const data = { kind: 'b', a: 1, b: 2 };
+    expect(omitExtraData({ validator: miniValidator() }, rootSchema, rootSchema, { v: data })).toEqual({
       v: { kind: 'b', b: 2 },
     });
+    // Counted on the pick alone: once the walk drops a key, it checks the data still meets the `oneOf` (#6096)
+    const validator = miniValidator();
+    expect(fieldShownOption({ validator }, undefined, [], field, options, rootSchema, data)).toBe(1);
     expect(validator.calls).toBe(0);
   });
   describe('reading a base that declares the discriminator with neither a const nor an enum', () => {

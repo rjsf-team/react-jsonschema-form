@@ -18,6 +18,7 @@ import {
   declaredPropertyTarget,
   declaresProperties,
   holdsDeclaredKey,
+  pointerTo,
   scoringTarget,
   targetOf,
 } from './graph/validationTargets.ts';
@@ -289,15 +290,45 @@ export function firstMatchingOption<
   // the copy matching scores passes over a missing `required` key; the first of them where none holds the data
   return shared.length === 1
     ? shared[0]
-    : (shared.find((at) => {
-        const option = options[at] as AdoptedSchema<S>;
-        return validatedNodes(option).every(
-          (source) =>
-            source === true ||
-            (source !== false &&
-              context.validator.isValid(targetOf(source.graph, source.node), formData, option.graph.rawRoot)),
-        );
-      }) ?? shared[0]);
+    : (shared.find((at) => matchesAsWritten<S, F>(context, formData, options[at])) ?? shared[0]);
+}
+
+/** Returns whether `formData` is valid against `option` as a whole, as written: against each option a merge of lists
+ * built it from, see `validatedNodes()`, each checked as the subschema of the root it is
+ *
+ * @param context - The `SchemaContext` whose `validator` checks the option
+ * @param formData - The data being matched
+ * @param option - The option
+ * @returns - Whether the data is valid against the option
+ */
+export function matchesAsWritten<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
+  context: SchemaContext<S, F>,
+  formData: unknown,
+  option: OptionNode<S>,
+): boolean {
+  return typeof option === 'boolean'
+    ? option
+    : validatedNodes(option).every(
+        (source) =>
+          source === true ||
+          (source !== false &&
+            context.validator.isValid(targetOf(source.graph, source.node), formData, option.graph.rawRoot)),
+      );
+}
+
+/** Returns whether `option` can be checked as written as subschemas of the root, see `matchesAsWritten()`: each option a
+ * merge of lists built it from has a place in the root, so a precompiled validator holds a function for it
+ *
+ * @param option - The option
+ * @returns - Whether each part of the option has a place in the root
+ */
+export function isPlacedInRoot<S extends StrictRJSFSchema = RJSFSchema>(option: OptionNode<S>): boolean {
+  return (
+    typeof option === 'boolean' ||
+    validatedNodes(option).every(
+      (source) => typeof source === 'boolean' || pointerTo<S>(source.graph, source.node) !== undefined,
+    )
+  );
 }
 
 /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.

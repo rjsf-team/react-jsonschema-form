@@ -1867,6 +1867,418 @@ describe('omitExtraData on submit', () => {
       );
     },
   );
+
+  it('submits loaded data whose extra key keeps it off a oneOf option, as loaded (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+      },
+      initialFormData: { a: 'x', z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', z: 1 } }), expect.anything());
+  });
+
+  it('keeps such a key under liveOmit while a required field is still empty, and submits it once filled (#6096)', async () => {
+    const { node, onChange, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { name: { type: 'string' }, a: { type: 'string' } },
+        required: ['name'],
+        oneOf: [{ properties: { name: {}, a: {} }, required: ['a'], additionalProperties: false }, {}],
+      },
+      initialFormData: { a: 'x', z: 1 },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+      noHtml5Validate: true,
+    });
+
+    await user.type(elementOf(node, '#root_a'), 'y');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ a: 'xy', z: 1 });
+
+    await user.type(elementOf(node, '#root_name'), 'n');
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { name: 'n', a: 'xy', z: 1 } }),
+      expect.anything(),
+    );
+  });
+
+  it('blocks the submit, as before, where the oneOf needs a value pruned below its object (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { o: { type: 'object', properties: { p: { type: 'string' } } } },
+        oneOf: [{ properties: { o: { properties: { p: {} }, additionalProperties: false } } }, {}],
+      },
+      initialFormData: { junk: 1, o: { p: 'x', j: 2 } },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+  });
+
+  it('puts back no value that makes an array match an option its field does not show (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: {
+          p: {
+            type: 'array',
+            oneOf: [
+              {
+                title: 'LA',
+                items: {
+                  type: 'object',
+                  properties: { x: { type: 'string' } },
+                  required: ['x'],
+                  not: { required: ['y'] },
+                },
+              },
+              {
+                title: 'LB',
+                items: { type: 'object', properties: { y: { type: 'string' } }, required: ['y'] },
+              },
+            ],
+          },
+        },
+      },
+      initialFormData: { p: [{ x: 'abc', y: 'q' }] },
+      omitExtraData: true,
+      noHtml5Validate: true,
+    });
+
+    await user.clear(elementOf(node, '#root_p_0_y'));
+    await submitForm(node, user);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+  });
+
+  describe('omits as main where the form reports no error the omit adds (#6096)', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      required: ['a'],
+      oneOf: [{ properties: { a: {} }, additionalProperties: false }, {}],
+    };
+    it.each<[string, Partial<FormProps>]>([
+      // oxlint-disable-next-line typescript/no-deprecated -- exercises the deprecated `noValidate` prop
+      ['under noValidate', { noValidate: true }],
+      [
+        'with a transformErrors that drops the oneOf error',
+        { transformErrors: (errors) => errors.filter(({ name }) => name !== 'oneOf') },
+      ],
+    ])('%s', async (_, props) => {
+      const { node, onSubmit } = createFormComponent({
+        schema,
+        initialFormData: { a: 'x', z: 1 },
+        omitExtraData: true,
+        ...props,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x' } }), expect.anything());
+    });
+  });
+
+  it('keeps a key under liveOmit while a required field of the option shown is still empty (#6096)', async () => {
+    const { node, onChange, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        oneOf: [
+          {
+            title: 'L',
+            properties: {
+              name: { type: 'string' },
+              o: {
+                type: 'object',
+                properties: { a: { type: 'string' } },
+                oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+              },
+            },
+            required: ['name'],
+          },
+          { title: 'q', properties: { q: { type: 'string' } }, required: ['q'] },
+        ],
+      },
+      initialFormData: { o: { a: 'x', z: 1 } },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+      noHtml5Validate: true,
+    });
+
+    await user.type(elementOf(node, '#root_o_a'), 'y');
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ o: { a: 'xy', z: 1 } });
+
+    await user.type(elementOf(node, '#root_name'), 'n');
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ formData: { name: 'n', o: { a: 'xy', z: 1 } } }),
+      expect.anything(),
+    );
+  });
+
+  it('drops under liveOmit the data of an option the field does not show, though that option requires it (#6096)', async () => {
+    const string: RJSFSchema = { type: 'string' };
+    const { node, onChange } = createFormComponent({
+      schema: {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { q: string, r: string }, required: ['q', 'r'] },
+          { title: 'B', properties: { y: string, w: string }, required: ['y', 'w'] },
+        ],
+      },
+      initialFormData: { q: 'old', y: 'n', w: 'm' },
+      omitExtraData: true,
+      liveOmit: 'onChange',
+      noHtml5Validate: true,
+    });
+
+    await user.clear(elementOf(node, '#root_w'));
+
+    expect(onChange.mock.lastCall?.[0].formData).toEqual({ y: 'n' });
+  });
+
+  it('keeps a key the oneOf needs where an anyOf option it does not show matches too (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string' } },
+        anyOf: [
+          { title: 'A', required: ['a'] },
+          { title: 'B', required: ['z'] },
+        ],
+        oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+      },
+      initialFormData: { a: 'x', z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', z: 1 } }), expect.anything());
+  });
+
+  it('keeps no key that would make the data match an option other than the one shown (#6096)', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { x: { type: 'string' } }, required: ['x'], not: { required: ['y'] } },
+          { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] },
+        ],
+      },
+      initialFormData: { x: 'abc', y: 'q' },
+      omitExtraData: true,
+      noHtml5Validate: true,
+    });
+    expect(elementOf(node, '#root__oneof_select')).toHaveValue('1');
+
+    await user.clear(elementOf(node, '#root_y'));
+    await submitForm(node, user);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+  });
+
+  describe('keeps no key that would make the data match an option other than one shown at the place (#6096)', () => {
+    const A: RJSFSchema = {
+      title: 'A',
+      properties: { x: { type: 'string' } },
+      required: ['x'],
+      not: { required: ['y'] },
+    };
+    const B: RJSFSchema = { title: 'B', properties: { y: { type: 'string' } }, required: ['y'] };
+    it.each<[string, RJSFSchema, string]>([
+      [
+        'an anyOf the field shows beside a oneOf',
+        {
+          type: 'object',
+          anyOf: [A, B],
+          oneOf: [{ required: ['x'], not: { required: ['y'] } }, { required: ['y'] }],
+        },
+        '#root__anyof_select',
+      ],
+      [
+        'a oneOf inside the option the field shows',
+        {
+          type: 'object',
+          oneOf: [
+            { title: 'Outer', oneOf: [A, B] },
+            { title: 'Q', properties: { q: { type: 'string' } }, required: ['q'] },
+          ],
+        },
+        '#root__oneof_select',
+      ],
+    ])('for %s', async (_, schema, select) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema,
+        initialFormData: { x: 'abc', y: 'q' },
+        omitExtraData: true,
+        noHtml5Validate: true,
+      });
+      expect(elementOf(node, select)).toBeInTheDocument();
+
+      await user.clear(elementOf(node, '#root_y'));
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+    });
+
+    const closed: RJSFSchema = { properties: { a: {} }, additionalProperties: false };
+    it.each<[string, RJSFSchema, object, string]>([
+      [
+        'a list shown on an object above',
+        {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              properties: { a: { type: 'string' } },
+              oneOf: [{ ...closed, required: ['a'] }, {}],
+            },
+          },
+          oneOf: [
+            {
+              title: 'A',
+              properties: { o: { properties: { z: { type: 'string' } }, required: ['z'] } },
+              required: ['o'],
+              not: { required: ['y'] },
+            },
+            B,
+          ],
+        },
+        { o: { a: 'x', z: 'zz' }, y: 'q' },
+        '#root_y',
+      ],
+      [
+        'a list shown on an object below',
+        {
+          type: 'object',
+          properties: { a: { type: 'string' }, p: { type: 'object', oneOf: [A, B] } },
+          oneOf: [closed, {}],
+        },
+        { a: 'x', p: { x: 'abc', y: 'q' } },
+        '#root_p_y',
+      ],
+      [
+        'a list with a discriminator',
+        {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          discriminator: { propertyName: 'kind' },
+          oneOf: [
+            A,
+            {
+              title: 'B',
+              properties: { kind: { const: 'b' }, y: { type: 'string' } },
+              required: ['kind', 'y'],
+            },
+          ],
+        },
+        { kind: 'b', x: 'abc', y: 'q' },
+        '#root_y',
+      ],
+      [
+        'a list shown on an array above',
+        {
+          type: 'object',
+          properties: {
+            p: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  o: {
+                    type: 'object',
+                    properties: { a: { type: 'string' } },
+                    oneOf: [{ ...closed, required: ['a'] }, {}],
+                  },
+                },
+              },
+              oneOf: [
+                { title: 'A', items: { properties: { o: { required: ['z'] } }, not: { required: ['y'] } } },
+                { title: 'B', items: { properties: { y: { type: 'string' } }, required: ['y'] } },
+              ],
+            },
+          },
+        },
+        { p: [{ o: { a: 'x', z: 'zz' }, y: 'q' }] },
+        '#root_p_0_y',
+      ],
+    ])('for %s', async (_, schema, initialFormData, cleared) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema,
+        initialFormData,
+        omitExtraData: true,
+        noHtml5Validate: true,
+      });
+
+      await user.clear(elementOf(node, cleared));
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+    });
+  });
+
+  it('submits data holding a function once a oneOf object loses a key (#6096)', async () => {
+    const f = () => 1;
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { a: { type: 'string' }, f: {} },
+        oneOf: [{ required: ['a'] }, { required: ['b'] }],
+      },
+      initialFormData: { a: 'x', f, z: 1 },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { a: 'x', f } }), expect.anything());
+  });
+
+  it('drops a key whose drop leaves the data valid, under a oneOf only a then of the parent brings in', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: {
+        type: 'object',
+        properties: { o: { type: 'object', properties: { a: { type: 'string' } } } },
+        if: { required: ['t'] },
+        then: {
+          properties: { o: { oneOf: [{ properties: { a: {} }, additionalProperties: false }, {}] } },
+        },
+        else: { properties: { o: { properties: { a: {} }, additionalProperties: false } } },
+      },
+      initialFormData: { t: 1, o: { a: 'x', z: 1 } },
+      omitExtraData: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { o: { a: 'x' } } }), expect.anything());
+  });
 });
 
 describe('omitExtraData prunes empty optional objects', () => {
