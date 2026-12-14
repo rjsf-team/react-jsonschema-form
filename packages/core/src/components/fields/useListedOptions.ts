@@ -164,13 +164,19 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
               (labelling) => booleanOptions(labelling, eachUiSchema, registry) ?? [],
             )
           : undefined;
+        // A boolean reads its constants before an `enum` beside them, so its options keep the order of those
+        const order = labelled?.map(({ value }): unknown => value);
+        const ordered =
+          order && Array.isArray(each.enum)
+            ? { ...each, enum: [...each.enum].sort((a, b) => order.indexOf(a) - order.indexOf(b)) }
+            : each;
         options = optionFinder(
           (
             getListedOptions<T, S, F>(
               // An option met with its parent's keywords holds the `not` of the branch `{}` takes, which other values
               // needn't meet. Each value's own schema holds the `not`s it has to meet
               option ? { ...ownSchema, not: undefined } : ownSchema,
-              booleanOptions && !lists(each) ? { ...each, enum: [true, false] } : each,
+              booleanOptions && !lists(each) ? { ...each, enum: [true, false] } : ordered,
               eachUiSchema,
               { getRootSchema: () => schemaUtils.getRootSchema(), retrieveSchema },
             ) ?? []

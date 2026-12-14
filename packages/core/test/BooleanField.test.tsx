@@ -71,6 +71,16 @@ describe('BooleanField', () => {
       });
       expect(radioTexts(node)).toEqual(['Yep', 'No']);
     });
+    it.each<[string, RJSFSchema]>([
+      ['beside an if', { if: { const: 'z' }, then: { title: 'Z' } }],
+      ['with no if', {}],
+    ])('keeps the order of its titled constants over that of its enum %s (#6189)', (_, condition) => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', enum: [true, false], oneOf: [nope, yep], ...condition },
+        uiSchema: { 'ui:widget': 'radio' },
+      });
+      expect(radioTexts(node)).toEqual(['Nope', 'Yep']);
+    });
     it.each([true, false, null])('offers the null a branch of a nullable field lists while it holds %s', (value) => {
       const { node } = createFormComponent({
         schema: {
