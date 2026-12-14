@@ -1,3 +1,4 @@
+import allowsNoValueUntyped from './allowsNoValueUntyped.ts';
 import { ANY_OF_KEY, ONE_OF_KEY } from './constants.ts';
 import deepEquals from './deepEquals.ts';
 import { conditionBranches } from './getConditionBranches.ts';
@@ -29,9 +30,9 @@ export function optionSourcesOf<S extends StrictRJSFSchema>(schema: S): OptionSo
 }
 
 /** Returns whether a field lists the values it can hold whichever it holds: in constants of its own, or in those of both
- * the `then` and the `else` of an `if`, where a `false` lists none and an `if` in a branch is read as the field's own is.
- * An `anyOf`/`oneOf` option rendered with its parent's keywords lists them where either schema does, unless a custom field
- * gave the copy it hands on a list of its own
+ * the `then` and the `else` of an `if`, where one that allows no value needs none and an `if` in a branch is read as the
+ * field's own is. An `anyOf`/`oneOf` option rendered with its parent's keywords lists them where either schema does,
+ * unless a custom field gave the copy it hands on a list of its own
  *
  * @param retrieved - A schema `retrieveSchema()` returned
  * @param schemaUtils - The `SchemaUtils` that resolves each branch
@@ -50,16 +51,15 @@ export default function listsValues<
   read: readonly unknown[] = [],
   unread: readonly string[] = [],
 ): boolean {
-  const listedIn = (written: unknown, alsoUnread: readonly string[] = []) => {
+  const listedIn = (written: unknown, alsoUnread: readonly string[] = [], isBranch = false) => {
     if (!isSchemaObject<S>(written) || read.includes(written)) {
       return false;
     }
     try {
-      return listsValues<T, S, F>(
-        schemaUtils.retrieveSchema(written),
-        schemaUtils,
-        [...read, written],
-        [...unread, ...alsoUnread],
+      const resolved = schemaUtils.retrieveSchema(written);
+      return (
+        (isBranch && allowsNoValueUntyped<S>(resolved)) ||
+        listsValues<T, S, F>(resolved, schemaUtils, [...read, written], [...unread, ...alsoUnread])
       );
     } catch {
       // A branch with a `$ref` to nothing throws once the data takes it, which it may never do
@@ -74,7 +74,7 @@ export default function listsValues<
   }
   const conditions = conditionBranches<S>(retrieved, true);
   const hidden = getXxxOfKey<S>(retrieved) === ANY_OF_KEY ? [ONE_OF_KEY] : [];
-  if (conditions.some((branches) => branches.every((branch) => branch === false || listedIn(branch, hidden)))) {
+  if (conditions.some((branches) => branches.every((branch) => branch === false || listedIn(branch, hidden, true)))) {
     return true;
   }
   // `isSelect()` reads a list only the branch `{}` takes gives a schema whose `if`s are checked against it

@@ -1613,6 +1613,19 @@ describe('StringField', () => {
           formOf({ type: 'string', ...both, allOf, ...rest }, undefined, uiSchema);
           expect(screen.getByLabelText('p')).toHaveValue('');
         });
+        it.each<[string, RJSFSchema | boolean]>([
+          ['false', false],
+          ['a $ref to false', { $ref: '#/definitions/No' }],
+          ['a $ref to a $ref to false', { $ref: '#/definitions/AlsoNo' }],
+          ['not: {}', { not: {} }],
+        ])('is a select of the values of one branch where the other is %s', (_, rejects) => {
+          const definitions: RJSFSchema['definitions'] = { No: false, AlsoNo: { $ref: '#/definitions/No' } };
+          const p: RJSFSchema = { type: 'string', if: { const: 'a' }, else: lists('b', 'c') };
+          createFormComponent({
+            schema: { definitions, type: 'object', properties: { p: { ...p, then: rejects } } },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['b', 'c']);
+        });
         it('offers the enum a custom field gives an option whose own if lists values in one branch', () => {
           const own = (schema: RJSFSchema): RJSFSchema => ({ ...schema, enum: ['m', 'n'] });
           const p: RJSFSchema = { type: 'string', anyOf: [partial, { minLength: 9 }] };
