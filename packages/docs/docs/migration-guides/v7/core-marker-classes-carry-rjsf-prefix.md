@@ -49,7 +49,7 @@ The add buttons of `@rjsf/core` and `@rjsf/daisyui` carry `rjsf-array-item-add` 
 +button.rjsf-array-item-add {
 ```
 
-The button no longer sits in a narrow grid column, so check rules that set its width or alignment.
+The button no longer sits in a narrow grid column, so drop a `width: 100%` from it, which now fills the whole row, and check rules that align it.
 
 The key and the value of an additional property sit in `.rjsf-additional-property-key` and `.rjsf-additional-property-value`, where both were in a `.form-additional`. Core's inputs no longer carry a `label` attribute.
 

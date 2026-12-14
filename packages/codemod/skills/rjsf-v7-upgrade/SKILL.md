@@ -101,7 +101,7 @@ applies.
 ## 5. Setup and defaults
 
 Work through the entries under `## Installation and build` in `llms.txt` first, in order, with each entry's _Detect_,
-_Change_ and _Verify_. They cover the build: ESM only, `rjsf.css`, Tailwind `@source`, the markdown template,
+_Change_ and _Verify_. They cover the build: ESM only, `rjsf.css`, Tailwind's setup, the markdown template,
 regenerating precompiled validators. Leave the build until the type errors are fixed, in step 6, and with it each
 _Verify_ that needs the build, the type checker, the tests or a rendered form. Where an entry's `uses` lists `markup`,
 leave the selectors, test queries and snapshots its _Change_ names to the last loop of step 8.
@@ -131,7 +131,8 @@ snapshot yet: the last loop of step 8 does both.
 
 In the component and form loops, leave out the entries step 5 finished, and those `references/types.md` finished, except
 for code in JavaScript or typed `any`, where the type checker reports nothing. In every loop and search here, where a
-_Change_ edits the app's schemas or data, report that edit and make it only if the user asks.
+_Change_ edits the app's schemas or data, its `uiSchema` aside, ask the user about that edit, such as whether a box must
+be checked, and make it only if they want it.
 
 - Where the app has a field, widget, template or theme of its own, the entries whose `uses` lists `custom-fields`,
   `custom-widgets`, `custom-templates` or `custom-theme`: follow `references/custom-components.md`, which works by

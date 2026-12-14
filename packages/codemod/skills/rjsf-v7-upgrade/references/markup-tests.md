@@ -15,18 +15,28 @@ entry explains.
    - the queries, assertions and snapshots of the tests, including those earlier steps added;
    - end-to-end tests and image snapshots, also where they can't run here;
    - app code that looks up an element, as by `querySelector()` or an analytics script's selector.
+
+   Then see what the selectors the app's own tests don't prove find on v6: those of stylesheets, app code and end-to-end
+   tests, and those of checks that something is absent, such as `.has-error` not being found. For each form, write one
+   temporary test that renders it with each of the elements, opens each picker, list and menu, since some render only
+   while open, and submits it with an error in every field, an additional property's included, with `noValidate` where
+   the browser would stop the submit. It saves the page's HTML and the tag, id and text of each element a selector
+   finds, with each one open and before and after the submit. Put the form inside the app's own elements a selector
+   names, and search without what a test can't match, such as `::after` or `:hover`. Run it with v6's selectors in a git
+   worktree of the commit noted in step 1 of the main skill, in a scratch directory with its own install, removed when
+   done. A selector that finds nothing in any of them was dead before the upgrade, or is for the app's own markup: put
+   back what the codemod renamed in it, change nothing else, whatever an entry or the report says of it, and report it.
+
 2. Match the _Detect_ of each entry this loop covers that step 4 of the main skill kept against all of that code
    together. Read the rest of an entry, and apply its _Change_, only where it matches. Work through the report's entries
    whose `transform` is `css-classes` with them, including the `fixed` ones whose `note` names a class v7 doesn't render.
    - Aim a query at what the user sees, a role and a name, where the test's own style allows it.
-   - Where no entry names the class or id, find which element had it in the v6 snapshots or the v6 package, and aim at
-     what v7 renders there.
-   - Then confirm the new selectors the app's own tests don't prove: those of stylesheets, app code and end-to-end tests,
-     and those of checks that something is absent, such as `.has-error` not being found. Do it for all those of one form
-     in one temporary test, which renders it with each of the elements and submits it with an invalid value.
-   - Where a new selector finds nothing, check the v6 snapshots for what the old one found, or the v6 package where no
-     snapshot shows that part of the form. If that was nothing either, v7 didn't break it: put the old one back, and
-     report it.
+   - Where an entry's _Change_ can keep v6's markup, as `number-fields-render-text-input` can, ask the user which they
+     want before changing a selector for it.
+   - Where no entry names the class or id, find which element had it in v6's HTML, and aim at what v7 renders there.
+   - Then run the temporary tests on v7 and compare, with the new selectors and with those you left alone: one that still
+     finds something may find another element, as `.wrap-if-additional-template .flex` does in `@rjsf/daisyui`. Each has
+     to find the elements it found on v6, less only those an entry says are gone.
 3. Run the tests with `CI=true`, which keeps Vitest and Jest from writing snapshots. Leave out the failures noted in
    step 1 of the main skill. For each other failure but a snapshot's:
    - a query that finds nothing, or more than one element: find the entry by the class, id, role or name it asks for,
@@ -57,8 +67,9 @@ entry explains.
 In the test run that ends step 8 of the main skill, only the failures noted in its step 1 and the snapshots left for the
 user may remain.
 
-Where the app has no tests, or they can't run here, do steps 1 and 2, and confirm the selectors by hand on a page. List
-those you couldn't confirm in the summary.
+Where the app has no tests, or they can't run here, do steps 1 and 2 with a page in place of the temporary tests, for v6
+in the same worktree. Where v6 can't run either, find what had a class or id in the source of the v6 package, and call no
+selector dead that you couldn't check. List the selectors you couldn't confirm in the summary.
 
 ## What the tests don't show
 
