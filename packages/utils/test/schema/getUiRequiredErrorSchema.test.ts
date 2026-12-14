@@ -994,6 +994,71 @@ describe('getUiRequiredErrorSchema()', () => {
     expect(toErrorList(errorSchema)).toEqual([]);
   });
 
+  describe.each<[string, RJSFSchema | boolean]>([
+    ['not: {}', { not: {} }],
+    ['false', false],
+    ['an else that is false', { if: { const: 'q' }, else: false }],
+  ])('an anyOf option that renders nothing, spelled %s, reports no missing ui:required of its own (#6085)', (_, a) => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { x: { anyOf: [a, { title: 'B', type: 'number' }] } },
+    };
+    // The `if` fails for the missing value, so its `else` applies
+    const validator = getTestValidator({ isValid: () => false });
+    const fieldState: FormFieldState = { selectedOption: () => 0, isExpanded: () => false };
+
+    it('under a ui:field', () => {
+      const uiSchema: UiSchema = { x: { anyOf: [{ 'ui:field': 'MyField', 'ui:required': true }, {}] } };
+      const errorSchema = getUiRequiredErrorSchema(
+        { validator },
+        schema,
+        uiSchema,
+        {},
+        undefined,
+        undefined,
+        undefined,
+        fieldState,
+      );
+      expect(toErrorList(errorSchema)).toEqual([]);
+    });
+
+    it('under the fallback UI', () => {
+      const uiSchema: UiSchema = { x: { anyOf: [{ 'ui:required': true }, {}] } };
+      const errorSchema = getUiRequiredErrorSchema(
+        { validator },
+        schema,
+        uiSchema,
+        {},
+        undefined,
+        undefined,
+        undefined,
+        {
+          ...fieldState,
+          fallbackType: () => 'string',
+        },
+      );
+      expect(toErrorList(errorSchema)).toEqual([]);
+    });
+
+    it('while the option beside it that renders a control reports its own', () => {
+      const uiSchema: UiSchema = { x: { anyOf: [{}, { 'ui:required': true }] } };
+      const errorSchema = getUiRequiredErrorSchema(
+        { validator },
+        schema,
+        uiSchema,
+        {},
+        undefined,
+        undefined,
+        undefined,
+        {
+          ...fieldState,
+          selectedOption: () => 1,
+        },
+      );
+      expect(toErrorList(errorSchema).map(({ property }) => property)).toEqual(['.x']);
+    });
+  });
+
   it.each<[string, RJSFSchema]>([
     ['a typed field', { type: 'string', not: {} }],
     ['an object read from its properties', { properties: { a: { type: 'string' } }, not: {} }],

@@ -2936,4 +2936,33 @@ describe('anyOf with a precompiled validator', () => {
       expect(node.querySelector('#root_d')).toHaveValue('x');
     });
   });
+
+  describe.each<[string, RJSFSchema]>([
+    ['an else that is false', { title: 'A', if: { const: 'q' }, else: false }],
+    ['not: {}', { title: 'A', not: {} }],
+  ])('an option that renders nothing, spelled %s, with a ui:required of its own (#6085)', (_, a) => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { x: { anyOf: [a, { title: 'B', type: 'number' }] } },
+    };
+    const MyField = (_props: FieldProps) => <input id='my-field' />;
+
+    it.each<[string, UiSchema, boolean]>([
+      ['under a ui:field', { x: { anyOf: [{ 'ui:field': MyField, 'ui:required': true }, {}] } }, false],
+      ['under the fallback UI', { x: { anyOf: [{ 'ui:required': true }, {}] } }, true],
+    ])('submits with nothing on screen to fill in %s', async (_, uiSchema, useFallbackUiForUnsupportedType) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema,
+        uiSchema,
+        ...(useFallbackUiForUnsupportedType ? { useFallbackUiForUnsupportedType } : {}),
+      });
+
+      expect(getSelectedOptionValue(elementOf(node, 'select#root_x__anyof_select', HTMLSelectElement))).toBe('A');
+      expect(node.querySelector('#my-field')).toBeNull();
+      expect(node.querySelector('#root_x')).toBeNull();
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalled();
+    });
+  });
 });

@@ -9,7 +9,7 @@ affects: [appearance, experience]
 
 ## Detect
 
-A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type keeps its control.
+A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type keeps its control. Where only its options give it one, that control is the option selector: an option with no type of its own that allows no value renders nothing under it, and a `ui:required` on the field still asks for a value.
 
 - In your schema, a field with no type of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
 - In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.
@@ -45,6 +45,6 @@ A schema that allows no value renders nothing, however it is spelled, as `false`
 ## Verify
 
 - The field renders its `ui:field`, or the fallback UI, again.
-- A `ui:required` on a field that renders nothing no longer reports it missing on submit, since there is nothing to fill in.
+- A `ui:required` on a field, or on the `anyOf`/`oneOf` option it shows, that renders nothing no longer reports it missing on submit, since there is nothing to fill in.
 - A field whose own value is what its schema rejects, such as one whose `then` is `false` for the value typed in, keeps its `ui:field` or fallback UI without a change, so the user can correct the value.
 - A value the data holds where nothing renders is still rejected on submit, and its error shows in the error list. See [objects](../../json-schema/objects.md).

@@ -186,8 +186,9 @@ function shownFieldType<T, S extends StrictRJSFSchema, F extends FormContextType
 }
 
 /** Whether the field renders something the user can answer it with: not a `null`, which has no control, nor a schema with
- * no type, which renders the unsupported-field template unless a `ui:field` or the fallback UI renders it. An
- * `anyOf`/`oneOf` of constants with no type is a select, whose type `SchemaField` infers from the constants
+ * no type, which renders the unsupported-field template unless a `ui:field` or the fallback UI renders it, nor one that
+ * allows no value and has no type, which renders nothing whatever its uiSchema says. An `anyOf`/`oneOf` of constants with
+ * no type is a select, whose type `SchemaField` infers from the constants
  */
 function rendersAnswer<T, S extends StrictRJSFSchema, F extends FormContextType>(
   { schemaContext, fieldState }: WalkContext<T, S, F>,
@@ -196,6 +197,9 @@ function rendersAnswer<T, S extends StrictRJSFSchema, F extends FormContextType>
   uiSchema: UiSchema<T, S, F>,
   depth: number,
 ) {
+  if (allowsNoValueUntyped<S>(schema)) {
+    return false;
+  }
   const type = getFieldTypeForUiSchema<T, S, F>(schema, uiSchema, schemaContext.widgets);
   return (
     (type !== undefined && type !== 'null') ||
