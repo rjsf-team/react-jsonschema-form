@@ -17,15 +17,19 @@ entry explains.
    - app code that looks up an element, as by `querySelector()` or an analytics script's selector.
 
    Then see what the selectors the app's own tests don't prove find on v6: those of stylesheets, app code and end-to-end
-   tests, and those of checks that something is absent, such as `.has-error` not being found. For each form, write one
-   temporary test that renders it with each of the elements, opens each picker, list and menu, since some render only
-   while open, and submits it with an error in every field, an additional property's included, with `noValidate` where
-   the browser would stop the submit. It saves the page's HTML and the tag, id and text of each element a selector
-   finds, with each one open and before and after the submit. Put the form inside the app's own elements a selector
-   names, and search without what a test can't match, such as `::after` or `:hover`. Run it with v6's selectors in a git
-   worktree of the commit noted in step 1 of the main skill, in a scratch directory with its own install, removed when
-   done. A selector that finds nothing in any of them was dead before the upgrade, or is for the app's own markup: put
-   back what the codemod renamed in it, change nothing else, whatever an entry or the report says of it, and report it.
+   tests, and those of checks that something is absent, such as `.has-error` not being found. Write one temporary test
+   for each form, and run it with v6's selectors in a git worktree of the commit noted in step 1 of the main skill, in a
+   scratch directory with its own install, removed when done. The test:
+   - renders the form with each of the elements, inside the app's own elements a selector names;
+   - renders it in each state a selector names that the app puts it in, such as disabled or read-only;
+   - opens each picker, list and menu, since some render only while open;
+   - submits it with an error in every field, an additional property's included. Where the browser would stop the submit,
+     set the `Form`'s `noHtml5Validate`, since its `noValidate` turns off RJSF's own validation too;
+   - saves the page's HTML, and the tag, id and text of each element a selector finds, in each of those states, with each
+     one open, and before and after the submit. Search without what a test can't match, such as `::after` or `:hover`.
+
+   A selector that finds nothing in any of them was dead before the upgrade, or is for the app's own markup. Put back
+   what the codemod renamed in it, change nothing else, whatever an entry or the report says of it, and report it.
 
 2. Match the _Detect_ of each entry this loop covers that step 4 of the main skill kept against all of that code
    together. Read the rest of an entry, and apply its _Change_, only where it matches. Work through the report's entries
@@ -36,7 +40,7 @@ entry explains.
    - Where no entry names the class or id, find which element had it in v6's HTML, and aim at what v7 renders there.
    - Then run the temporary tests on v7 and compare, with the new selectors and with those you left alone: one that still
      finds something may find another element, as `.wrap-if-additional-template .flex` does in `@rjsf/daisyui`. Each has
-     to find the elements it found on v6, less only those an entry says are gone.
+     to find the elements it found on v6, less only those an entry says are gone. Then delete the temporary tests.
 3. Run the tests with `CI=true`, which keeps Vitest and Jest from writing snapshots. Leave out the failures noted in
    step 1 of the main skill. For each other failure but a snapshot's:
    - a query that finds nothing, or more than one element: find the entry by the class, id, role or name it asks for,
