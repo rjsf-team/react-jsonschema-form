@@ -22,6 +22,7 @@ import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { withoutConstants } from '../keepsOwnFields.ts';
 import mergeSchemas from '../mergeSchemas.ts';
 import offersClearButton from '../offersClearButton.ts';
 import offsetTimeToLocalTime from '../offsetTimeToLocalTime.ts';
@@ -44,6 +45,7 @@ import { getItemSchema, getPrefixLength } from './getItemSchema.ts';
 import { optionSchemaOf } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import isMultiSelect from './isMultiSelect.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 import retrieveSchema, { ownRefResolves } from './retrieveSchema.ts';
 
@@ -685,6 +687,21 @@ export default function sanitizeDataForNewSchema<
   return sanitizeWithFills<T, S, F>(context, rootSchema, newSchema, oldSchema, data, {}, {});
 }
 
+/** Retrieves `schema` for `value`, without the constants its branch lists for an object or array edited through its own
+ * fields, which holds values they leave out, see `keepsOwnFields()`
+ */
+function retrieveField<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  schema: S,
+  rootSchema: S,
+  value: unknown,
+): S {
+  const retrieved = retrieveSchema<unknown, S, F>(context, schema, rootSchema, value);
+  return isContainerValue(value) && keepsOwnFieldsIn<S, F>(context, retrieved, rootSchema)
+    ? withoutConstants<S>(retrieved)
+    : retrieved;
+}
+
 /** `sanitizeDataForNewSchema()` for a value whose field the defaults reached as `oldFill` says before the change and
  * as `newFill` says after it, see `getFilledDefault()`
  */
@@ -757,14 +774,14 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       const newRawKeyedSchema = getPropertySchema<S>(newSchema, key);
       // Resolve refs, dependencies, if/then/else and allOf against the current data, so a dependency nested
       // inside this key (not just at the root schema) is taken into account when sanitizing its data (#5250)
-      const oldRetrieved = retrieveSchema<unknown, S, F>(context, oldRawKeyedSchema, rootSchema, formValue);
+      const oldRetrieved = retrieveField<S, F>(context, oldRawKeyedSchema, rootSchema, formValue);
       // The old and new raw schema for a key are usually the same object (most keys aren't touched by whatever
       // changed, and a schema `Form` re-resolves keeps the subschemas that did not change), so skip resolving (and
       // re-running any oneOf/dependency validity checks) a second time in that common case.
       const newRetrieved =
         oldRawKeyedSchema === newRawKeyedSchema
           ? oldRetrieved
-          : retrieveSchema<unknown, S, F>(context, newRawKeyedSchema, rootSchema, formValue);
+          : retrieveField<S, F>(context, newRawKeyedSchema, rootSchema, formValue);
       // A new schema dropping the type leaves a container to the option that holds it, whose `items` or `properties`
       // it is judged and walked by, as `Form` shows it
       const isShownByOption =
@@ -1162,7 +1179,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       // Resolve refs, dependencies, if/then/else and allOf against this item's own value, so a conditional nested inside
       // `items` picks the branch that matches this element rather than the whole array (#5250), the `const` and options
       // a scalar item is checked by included
-      const newItemSchema = retrieveSchema<unknown, S, F>(context, newRaw, rootSchema, aValue);
+      const newItemSchema = retrieveField<S, F>(context, newRaw, rootSchema, aValue);
       // The old item schema, resolved only where something reads it
       let oldItemSchema: S | undefined;
       // An item holding its old `default` takes the new one, as a property does, unless it is an object rendered as

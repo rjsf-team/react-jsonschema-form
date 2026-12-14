@@ -1604,11 +1604,14 @@ export function stubExistingAdditionalProperties<
           : keySchema;
       stub = stubSchemaForSubSchema<S>(described, formData[key], typeOf);
       // A stub of a list retrieved for it stands for that retrieval, so the list it renders is traced to the one
-      // written, as `renderedOptionsUiSchema()` traces it, where a copy would be planned afresh. It is handed out as an
+      // written, as `renderedOptionsUiSchema()` traces it, where a copy would be planned afresh. So does one the data
+      // decided, whose copy would lose the `if`s that list the values of the other branches. It is handed out as an
       // extra key, whose view is flagged and typed as the stub is; the view carries no `EXTRA_KEY_OPTION_KEY`, so a
       // stub needing one stays a copy
       const retrieval =
-        described !== keySchema && extraKeyOption === undefined && (described.enum ?? getXxxOfOptions<S>(described))
+        described !== keySchema &&
+        extraKeyOption === undefined &&
+        (planOfView(described)?.readsData || getXxxOfOptions<S>(described))
           ? provenanceOf<S>(described)
           : undefined;
       if (retrieval) {

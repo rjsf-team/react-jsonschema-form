@@ -1618,6 +1618,8 @@ describe('StringField', () => {
           ['a $ref to false', { $ref: '#/definitions/No' }],
           ['a $ref to a $ref to false', { $ref: '#/definitions/AlsoNo' }],
           ['not: {}', { not: {} }],
+          ['not: {} beside a type', { type: 'string', not: {} }],
+          ['an anyOf of false and a $ref to it', { anyOf: [false, { $ref: '#/definitions/No' }] }],
         ])('is a select of the values of one branch where the other is %s', (_, rejects) => {
           const definitions: RJSFSchema['definitions'] = { No: false, AlsoNo: { $ref: '#/definitions/No' } };
           const p: RJSFSchema = { type: 'string', if: { const: 'a' }, else: lists('b', 'c') };
@@ -1822,6 +1824,7 @@ describe('StringField', () => {
           ['an enum of an allOf', { allOf: [listsA] }],
           ['a oneOf', { ...listsA, then: { oneOf: [titled({ k: 'a' }, 'A')] } }],
           ['an enum that also holds null', { type: ['object', 'null'], ...thenLists({ k: 'a' }, null) }],
+          ['an enum that also holds a string', { type: ['object', 'string'], ...thenLists({ k: 'a' }, 'x') }],
         ])('keeps what an object holds beside the key that brings %s in', async (_, branches) => {
           const { onChange } = formOf({ type: 'object', ...ownKM, ...branches }, { k: '', m: 'held' });
           await user.type(screen.getByRole('textbox', { name: 'k' }), 'a');
@@ -1856,6 +1859,21 @@ describe('StringField', () => {
             formData: { key: 'y' },
           });
           expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['', 'a', 'x', 'y']);
+        });
+        it.each<[string, RJSFSchema, UiSchema]>([
+          ['a branch listing none takes, for a named select,', { then: { enum: ['a'] } }, { 'ui:widget': 'select' }],
+          ['a branch rejects', { then: { enum: ['a'] }, else: false }, {}],
+        ])('offers the values listed while a key described by a $ref holds one %s', (_, branches, uiSchema) => {
+          createFormComponent({
+            schema: {
+              type: 'object',
+              definitions: { item: { type: 'string', if: { const: 'a' }, ...branches } },
+              additionalProperties: { $ref: '#/definitions/item' },
+            },
+            formData: { key: 'z' },
+            uiSchema: { additionalProperties: uiSchema },
+          });
+          expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['', 'a']);
         });
         it.each<[string, RJSFSchema]>([
           ['an object', { type: 'object' }],

@@ -16,6 +16,10 @@ const keeping: [string, RJSFSchema][] = [
     'a null beside the listed object',
     { type: ['object', 'null'], ...fields, ...listsA, then: { enum: [{ k: 'a' }, null] } },
   ],
+  [
+    'a string beside the listed object',
+    { type: ['object', 'string'], ...fields, ...listsA, then: { enum: [{ k: 'a' }, 'b'] } },
+  ],
   ['fields only its options have', { type: 'object', ...listsA, anyOf: [fields, { required: ['z'] }] }],
   ['an option it types', { type: 'object', anyOf: [{ ...fields, ...listsA }, { required: ['z'] }] }],
 ];
@@ -53,6 +57,16 @@ describe('keepsOwnFields()', () => {
       { type: 'object', ...listsA, anyOf: [true, { minProperties: 1 }] },
       { k: 'a' },
     ],
+    [
+      'an object whose fields only the branch its data leaves gives',
+      { type: 'object', ...listsA, else: { properties: { k: { type: 'string' } } } },
+      { k: 'a' },
+    ],
+    [
+      'an array with no type, which no field renders',
+      { items: { type: 'string' }, if: { type: 'array', minItems: 1 }, then: { enum: [['a']] } },
+      ['a'],
+    ],
     ['an object listing constants itself', { type: 'object', ...fields, enum: [{ k: 'a' }] }, { k: 'a' }],
     [
       'an object whose empty branch lists them',
@@ -63,11 +77,6 @@ describe('keepsOwnFields()', () => {
       'a listed value that is no object',
       { type: ['object', 'null'], ...fields, if: { type: 'object' }, else: { enum: [null] } },
       null,
-    ],
-    [
-      'a listed string beside the listed object',
-      { type: ['object', 'string'], ...fields, ...listsA, then: { enum: [{ k: 'a' }, 'b'] } },
-      { k: 'a' },
     ],
     ['a string', { type: 'string', if: { const: 'a' }, then: { enum: ['a'] } }, 'a'],
   ])('is false for %s', (_, schema, formData) => {
@@ -92,6 +101,14 @@ describe.each(keeping)('an object that keeps its own fields, with %s, while it h
     expect(schemaUtils.getDefaultFormState({ ...schema, properties: { p: filled } }, data)).toEqual({
       p: { k: 'a', n: 'N' },
     });
+  });
+  it('keeps a value the branch does not list as the schema changes, in a property or an item', () => {
+    const titled: RJSFSchema = { ...schema, properties: { p: { ...p, title: 'New' } } };
+    const data = { p: { k: 'a', m: 'x' } };
+    expect(schemaUtils.sanitizeDataForNewSchema(titled, schema, data)).toEqual(data);
+    const listOf = (items: RJSFSchema): RJSFSchema => ({ type: 'array', items });
+    expect(schemaUtils.sanitizeDataForNewSchema(listOf(titled), listOf(schema), [data])).toEqual([data]);
+    expect(schemaUtils.sanitizeDataForNewSchema(listOf({ ...p, title: 'New' }), listOf(p), [data.p])).toEqual([data.p]);
   });
   it('loses a key no field renders to omitExtraData()', () => {
     expect(schemaUtils.omitExtraData(schema, { p: { k: 'a', extra: 1 } })).toEqual({ p: { k: 'a' } });

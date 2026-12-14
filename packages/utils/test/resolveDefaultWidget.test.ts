@@ -148,8 +148,18 @@ describe('resolveDefaultWidget()', () => {
       expect(resolved(schema)).toEqual(['select', []]);
       expect(resolved(schema, 'a')).toEqual(['select', ['a']]);
     });
-    it('reads a branch that rejects every value as listing none', () => {
-      expect(resolved({ type: 'string', ...both, else: false })).toEqual(['select', []]);
+    it.each<[string, RJSFSchema | boolean]>([
+      ['false', false],
+      ['a typed not: {}', { type: 'string', not: {} }],
+      ['an anyOf whose options all do', { anyOf: [false, { not: {} }] }],
+    ])('reads a branch that rejects every value as listing none, written as %s', (_, rejects) => {
+      expect(resolved({ type: 'string', ...both, else: rejects })).toEqual(['select', []]);
+    });
+    it('reads a branch whose anyOf has an option that takes a value as one that takes any', () => {
+      expect(resolved({ type: 'string', ...both, else: { anyOf: [false, { minLength: 9 }] } })).toEqual([
+        'text',
+        undefined,
+      ]);
     });
     it.each<[string, RJSFSchema]>([
       ['is missing', partial],

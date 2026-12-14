@@ -1,8 +1,9 @@
-import allowsNoValueUntyped from './allowsNoValueUntyped.ts';
+import { allowsNoValue } from './allowsNoValueUntyped.ts';
 import { ANY_OF_KEY, ONE_OF_KEY } from './constants.ts';
 import deepEquals from './deepEquals.ts';
 import { conditionBranches } from './getConditionBranches.ts';
 import getXxxOfKey from './getXxxOfKey.ts';
+import getXxxOfOptions from './getXxxOfOptions.ts';
 import isConstantSelect from './isConstantSelect.ts';
 import { isSchemaObject } from './isObject.ts';
 import { withoutKeys } from './schema/graph/mergePlan.ts';
@@ -58,7 +59,11 @@ export default function listsValues<
     try {
       const resolved = schemaUtils.retrieveSchema(written);
       return (
-        (isBranch && allowsNoValueUntyped<S>(resolved)) ||
+        (isBranch &&
+          (allowsNoValue<S>(resolved) ||
+            getXxxOfOptions<S>(resolved)?.options.every((option) =>
+              allowsNoValue<S>(schemaUtils.retrieveSchema(option)),
+            ))) ||
         listsValues<T, S, F>(resolved, schemaUtils, [...read, written], [...unread, ...alsoUnread])
       );
     } catch {
