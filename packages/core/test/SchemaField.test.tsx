@@ -238,6 +238,85 @@ describe('SchemaField', () => {
 
       expect(node.querySelectorAll('#custom')[0]).toHaveTextContent('Custom UnsupportedField');
     });
+
+    it.each<[string, RJSFSchema]>([
+      ['a $ref to false', { $defs: { Never: false }, $ref: '#/$defs/Never' }],
+      ['an allOf entry that is a $ref to false', { $defs: { Never: false }, allOf: [{ $ref: '#/$defs/Never' }] }],
+    ])('renders nothing for a root beside its $defs that allows no value: %s (#6085)', (_, schema) => {
+      const { node } = createFormComponent({ schema });
+
+      expect(node).not.toHaveTextContent('Unsupported field schema');
+      expect(node.querySelector('[id^="root"]')).toBeNull();
+    });
+
+    it.each<[string, object, RJSFSchema['type']]>([
+      ['typed', {}, 'object'],
+      ['typed', { agree: false }, 'object'],
+      ['untyped', {}, undefined],
+      ['untyped', { agree: false }, undefined],
+    ])('keeps the checkbox of an object root whose else is false: %s, with %j (#6085)', (_, formData, type) => {
+      const { node } = createFormComponent({
+        schema: {
+          type,
+          properties: { agree: { type: 'boolean' } },
+          if: { properties: { agree: { const: true } }, required: ['agree'] },
+          else: false,
+        },
+        formData,
+      });
+
+      expect(node.querySelector('input#root_agree')).not.toBeNull();
+    });
+
+    it.each<[string, RJSFSchema['type']]>([
+      ['typed', 'object'],
+      ['untyped', undefined],
+    ])(
+      'keeps the inputs of an object root whose else becomes false as a value is cleared: %s (#6085)',
+      async (_, type) => {
+        const { node } = createFormComponent({
+          schema: {
+            type,
+            properties: { a: { type: 'string' }, c: { type: 'string' } },
+            if: { required: ['a'] },
+            else: false,
+          },
+          formData: { a: 'x' },
+        });
+
+        await user.clear(elementOf(node, 'input#root_a'));
+
+        expect(node.querySelector('input#root_a')).not.toBeNull();
+        expect(node.querySelector('input#root_c')).not.toBeNull();
+      },
+    );
+
+    describe('an untyped root with oneOf options whose else is false', () => {
+      const schema: RJSFSchema = {
+        oneOf: [
+          { title: 'A', type: 'object', properties: { a: { type: 'string' } } },
+          { title: 'B', type: 'object', properties: { b: { type: 'string' } } },
+        ],
+        if: { required: ['a'] },
+        else: false,
+      };
+
+      it('keeps its option selector and the option shown with no data (#6085)', () => {
+        const { node } = createFormComponent({ schema, formData: {} });
+
+        expect(node.querySelector('select#root__oneof_select')).not.toBeNull();
+        expect(node.querySelector('input#root_a')).not.toBeNull();
+      });
+
+      it('keeps its option selector and the option shown as the user clears the value its if requires (#6085)', async () => {
+        const { node } = createFormComponent({ schema, formData: { a: 'x' } });
+
+        await user.clear(elementOf(node, 'input#root_a'));
+
+        expect(node.querySelector('select#root__oneof_select')).not.toBeNull();
+        expect(node.querySelector('input#root_a')).not.toBeNull();
+      });
+    });
   });
 
   describe("a type list's widget", () => {

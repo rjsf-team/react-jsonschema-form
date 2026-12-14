@@ -1,3 +1,4 @@
+import allowsNoValueUntyped from '../allowsNoValueUntyped.ts';
 import canExpand from '../canExpand.ts';
 import {
   ADDITIONAL_PROPERTIES_KEY,
@@ -49,7 +50,7 @@ import uiBooleanOption from '../uiBooleanOption.ts';
 import fieldShownOption, { renderedOptionsUiSchema, shownOrOutside } from './fieldShownOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import { getPrefixLength } from './getItemSchema.ts';
-import { emptySchema } from './graph/mergePlan.ts';
+import { emptySchema, optionSchemaOf } from './graph/mergePlan.ts';
 import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
@@ -89,9 +90,9 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   const { schemaContext, rootSchema, fieldState } = ctx;
   // Both keywords are dropped, since `MultiSchemaField` renders the option without the one it doesn't read either
   const { [ANY_OF_KEY]: _anyOf, [ONE_OF_KEY]: _oneOf, ...remaining } = schema;
-  // A boolean option is rendered as an empty schema, as `SchemaField` retrieves it
+  // A boolean option is rendered as `SchemaField` retrieves it
   const empty = emptySchema<S>();
-  const shownOptions = options.map((option) => (isObject(option) ? option : empty));
+  const shownOptions = options.map((option) => optionSchemaOf<S>(option));
   const shown = shownOrOutside<S, F>(schemaContext, fieldState, path, schema, options, rootSchema, formData);
   // An index past the options says the field shows one outside them, see `FormFieldState`. The form leaves that
   // field's data to it but still checks the data, so the walk follows the listed option the data matches, as validation
@@ -187,8 +188,9 @@ function shownFieldType<T, S extends StrictRJSFSchema, F extends FormContextType
 }
 
 /** Whether the field renders something the user can answer it with: not a `null`, which has no control, nor a schema with
- * no type, which renders the unsupported-field template unless a `ui:field` or the fallback UI renders it. An
- * `anyOf`/`oneOf` of constants with no type is a select, whose type `SchemaField` infers from the constants
+ * no type, which renders the unsupported-field template unless a `ui:field` or the fallback UI renders it, nor one that
+ * allows no value and has no type, which renders nothing whatever its uiSchema says. An `anyOf`/`oneOf` of constants with
+ * no type is a select, whose type `SchemaField` infers from the constants
  */
 function rendersAnswer<T, S extends StrictRJSFSchema, F extends FormContextType>(
   { schemaContext, fieldState }: WalkContext<T, S, F>,
@@ -197,6 +199,9 @@ function rendersAnswer<T, S extends StrictRJSFSchema, F extends FormContextType>
   uiSchema: UiSchema<T, S, F>,
   depth: number,
 ) {
+  if (allowsNoValueUntyped<S>(schema)) {
+    return false;
+  }
   const type = getFieldTypeForUiSchema<T, S, F>(schema, uiSchema, schemaContext.widgets);
   return (
     (type !== undefined && type !== 'null') ||
@@ -305,7 +310,14 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const reportsEmpty = showingField ? showingField.uiRequired : fieldUiRequired === true;
   const typeSelectorsAbove = showingField?.typeSelectorsAbove ?? 0;
   const reportMissing = () => builder.addErrors(`must have required property '${path[path.length - 1]}'`, path);
-  if (!showingField && reportsEmpty && path.length > 0 && formData === undefined && !(required && parentPresent)) {
+  if (
+    !showingField &&
+    reportsEmpty &&
+    path.length > 0 &&
+    formData === undefined &&
+    !(required && parentPresent) &&
+    !allowsNoValueUntyped<S>(retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true))
+  ) {
     // Worded exactly as AJV words its own `required` failures, so a ui:required error is indistinguishable from a
     // schema-required one in the error list and in any `ui:help`/ErrorList rendering built around that text. Skipped
     // only when AJV will raise this exact message itself: the field is in its parent's schema `required` list AND
@@ -322,6 +334,9 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // each for the data as `SchemaField` retrieves them, gives `resolveSelectedBranch()` an option's `properties` rather
   // than its `$ref`
   const retrievedSchema = retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true);
+  if (path.length > 0 && formData === undefined && allowsNoValueUntyped<S>(retrievedSchema)) {
+    return;
+  }
   const resolvedSchema = keepsOwnFieldsIn<S, F>(schemaContext, retrievedSchema, rootSchema)
     ? withoutConstants<S>(retrievedSchema)
     : retrievedSchema;

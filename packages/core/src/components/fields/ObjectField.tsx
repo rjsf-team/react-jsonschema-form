@@ -70,6 +70,7 @@ import {
   getContainerErrorProps,
   getContainerHeading,
   namesSelectOrRadio,
+  ownValueRejectedAt,
   resolveStringFieldWidget,
   showsOwnHeadingWithoutPlan,
   storedValue,
@@ -77,6 +78,7 @@ import {
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
 import OptionalControlsBesideContext from './OptionalControlsBesideContext.ts';
+import OwnValueKeptContext from './OwnValueKeptContext.ts';
 import { createIsSchemaFieldHidden, createSchemaFieldRenderedAs } from './SchemaField.tsx';
 import { useShownOptionBeside } from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { templateWarnEntry } from './TemplateWarnEntryContext.ts';
@@ -306,6 +308,8 @@ interface ObjectFieldPropertyProps<
   propertyNamesEnum?: string[];
   /** Whether the parent schema forbids this additional property's key, which its row then says */
   keyNotAllowed?: boolean;
+  /** Whether the property's own value is what leaves its schema allowing no value, see `ownValueRejectedAt()` */
+  ownValueRejected?: boolean;
 }
 
 /** The `ObjectFieldProperty` component is used to render the `SchemaField` for a child property of an object
@@ -333,6 +337,7 @@ function ObjectFieldPropertyFn<
     handleKeyRename,
     handleRemoveProperty,
     addedByAdditionalProperties,
+    ownValueRejected,
     propertyNamesEnum,
     keyNotAllowed,
   } = props;
@@ -406,28 +411,30 @@ function ObjectFieldPropertyFn<
 
   return (
     <AdditionalEntryContext value={addedByAdditionalProperties ? fieldPath : undefined}>
-      <SchemaField
-        name={propertyName}
-        required={required}
-        schema={schema}
-        uiSchema={entryUiSchema}
-        errorSchema={shownErrorSchema}
-        fieldPath={fieldPath}
-        id={innerFieldId}
-        formData={formData}
-        onKeyRename={onKeyRename}
-        onKeyRenameBlur={onKeyRenameBlur}
-        onRemoveProperty={onRemoveProperty}
-        propertyNamesEnum={propertyNamesEnum}
-        keyNotAllowed={keyNotAllowed}
-        onChange={onPropertyChange}
-        onBlur={onBlur}
-        onFocus={onFocus}
-        registry={registry}
-        disabled={disabled}
-        readonly={readonly}
-        hideError={hideError}
-      />
+      <OwnValueKeptContext value={ownValueRejected ? fieldPath : undefined}>
+        <SchemaField
+          name={propertyName}
+          required={required}
+          schema={schema}
+          uiSchema={entryUiSchema}
+          errorSchema={shownErrorSchema}
+          fieldPath={fieldPath}
+          id={innerFieldId}
+          formData={formData}
+          onKeyRename={onKeyRename}
+          onKeyRenameBlur={onKeyRenameBlur}
+          onRemoveProperty={onRemoveProperty}
+          propertyNamesEnum={propertyNamesEnum}
+          keyNotAllowed={keyNotAllowed}
+          onChange={onPropertyChange}
+          onBlur={onBlur}
+          onFocus={onFocus}
+          registry={registry}
+          disabled={disabled}
+          readonly={readonly}
+          hideError={hideError}
+        />
+      </OwnValueKeptContext>
     </AdditionalEntryContext>
   );
 }
@@ -1113,6 +1120,10 @@ export default function ObjectField<
           // Derived from the schema rather than raised on rename, so the error can't follow the property to a name that
           // is allowed, and shows without waiting for validation, which ajv8 and ata report on the object, not the key
           keyNotAllowed={addedByAdditionalProperties && getAdditionalPropertySchema<S>(schema, propertyName) === false}
+          ownValueRejected={
+            !addedByAdditionalProperties &&
+            ownValueRejectedAt<T, S, F>(registry.schemaUtils, schema, formData, propertyName)
+          }
           fieldPath={propertyFieldPath}
           formData={propertyFormData}
           handleKeyRename={handleKeyRename}

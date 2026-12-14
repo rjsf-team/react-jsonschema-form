@@ -707,6 +707,22 @@ export function emptySchema(): StrictRJSFSchema {
   return EMPTY_SCHEMA;
 }
 
+const NO_VALUE_SCHEMA: StrictRJSFSchema = Object.freeze({ not: Object.freeze({}) });
+
+/** The schema a field renders the `anyOf`/`oneOf` option `option` as: a schema object as it is, `false` as the
+ * `{ not: {} }` `retrieveSchema()` reads it as, and any other as `emptySchema()`, one object each for every call
+ *
+ * @param option - The option, as listed
+ * @returns - The option's schema object
+ */
+export function optionSchemaOf<S extends StrictRJSFSchema>(option: unknown): S;
+export function optionSchemaOf(option: unknown): StrictRJSFSchema {
+  if (isSchemaObject(option)) {
+    return option;
+  }
+  return option === false ? NO_VALUE_SCHEMA : EMPTY_SCHEMA;
+}
+
 /** Returns `chain` with `step` put before the scope of each of its providers, see `Scope`, but for those of a chosen
  * option, which stay where they are
  */
@@ -1129,6 +1145,23 @@ function flattenRef<S extends StrictRJSFSchema>(
     keywords.set(key, provider);
   }
   return keywords;
+}
+
+/** Whether the chain of references from `node` ends at a `false`, which allows no value whatever the keywords along
+ * the chain declare. `flattenRef()` reads a boolean target as declaring no keyword, which is what a `true` means
+ */
+function refReachesFalse<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, node: ObjectNode<S>): boolean {
+  const seen = new Set<NodeId>();
+  let current = node;
+  while (current.ref !== undefined && !seen.has(current.ref)) {
+    seen.add(current.ref);
+    const target = graph.node(current.ref);
+    if (target.kind !== 'schema') {
+      return target.kind === 'boolean' && !target.value;
+    }
+    current = asTarget(graph, target);
+  }
+  return false;
 }
 
 /** Returns the keywords `node` declares itself, its `$ref` aside, each provided by the node under `refPath` */
@@ -1754,6 +1787,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       this.noValue = holdsNoValue(this.declared);
     }
     const schema = keywordSchema(node.raw, keywords);
+    if (refReachesFalse(this.graph, asTarget(this.graph, node))) {
+      // Read as the `{ not: {} }` a `false` met directly reads as, see `booleanSchema()`; it rejects what any other
+      // `not` beside it would
+      Reflect.set(schema, NOT_KEY, {});
+    }
     const ref: unknown = Reflect.get(node.raw, REF_KEY);
     if (typeof ref === 'string') {
       Reflect.set(schema, RJSF_REF_KEY, ref);

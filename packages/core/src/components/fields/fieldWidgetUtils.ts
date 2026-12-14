@@ -2,9 +2,11 @@ import { useState } from 'react';
 import {
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
+  ALL_OF_KEY,
   ANY_OF_KEY,
   enumOptionsIsSelected,
   fieldPathEndsWithIndex,
+  getByPath,
   getDescribedControlAttributes,
   getSchemaType,
   getSelectFieldType,
@@ -19,6 +21,7 @@ import {
   isConstantSelect,
   isCustomWidget,
   isObject,
+  isSchemaObject,
   isTupleSchema,
   ITEMS_KEY,
   mergeOptionDefinitions,
@@ -26,6 +29,7 @@ import {
   renderedOptionsUiSchema,
   resolveUiSchema,
   resolveDefaultWidget,
+  REF_KEY,
   RJSF_REF_KEY,
   toConstant,
   UI_GLOBAL_OPTIONS_KEY,
@@ -46,6 +50,7 @@ import type {
   PartPresentation,
   Registry,
   RJSFSchema,
+  SchemaUtilsType,
   StrictRJSFSchema,
   UiSchema,
   UIOptionsType,
@@ -101,6 +106,86 @@ export function getArrayFieldMode<
     return 'files';
   }
   return 'normal';
+}
+
+/** Whether the retrieved `schema` allows no value, as `retrieveSchema()` reads every spelling of one: with a `not: {}`
+ *
+ * @param schema - The retrieved schema
+ * @returns - True when no value is valid against it
+ */
+export function allowsNoValue<S extends StrictRJSFSchema>(schema: S): boolean {
+  const { not } = schema;
+  return isObject(not) && Object.keys(not).length === 0;
+}
+
+/** Whether `written`, the schema a field is handed, allows some value once its own value is removed, which is when the
+ * field's own value is what leaves it allowing none
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param written - The schema the field is handed, as written
+ * @returns - True when the schema retrieved without a value allows some
+ */
+export function allowsValueWithoutOwn<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  written: S,
+): boolean {
+  return !allowsNoValue<S>(schemaUtils.retrieveSchema(written));
+}
+
+/** Whether the value `data` holds at the property `key` of `parent` is what leaves the property's schema allowing no
+ * value, so the property keeps its control: it allows none for that value, and `parent` retrieved with the value
+ * removed declares a schema for it that allows some. That counts a condition of `parent` reading the value, which the
+ * property's own field can't see, and not one reading a sibling. Only a property `false` or a keyword that can make it
+ * allow none (`$ref`, `allOf`, `not`, `if`) is retrieved, so most properties cost nothing
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param parent - The parent's retrieved schema
+ * @param data - The parent's data
+ * @param key - The property's name
+ * @returns - True when the property's own value is what its schema rejects
+ */
+export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  parent: S,
+  data: T | undefined,
+  key: string,
+): boolean {
+  const declared: unknown = getByPath(parent.properties, key);
+  const mayAllowNone =
+    declared === false ||
+    (isSchemaObject<S>(declared) && [REF_KEY, ALL_OF_KEY, 'not', 'if'].some((keyword) => keyword in declared));
+  if (
+    !mayAllowNone ||
+    !allowsNoValue<S>(schemaUtils.retrieveSchema(subschemaOf<S>(declared), getByPath<T>(data, key)))
+  ) {
+    return false;
+  }
+  const without = schemaUtils.retrieveSchema(parent, withoutKey<T>(data, key));
+  return allowsValueWithoutOwn<T, S, F>(schemaUtils, subschemaOf<S>(getByPath(without.properties, key)));
+}
+
+/** `data` without its own `key`, an object copied without it and any other value as it is */
+function withoutKey<T>(data: T | undefined, key: string): T | undefined {
+  if (!isObject(data)) {
+    return data;
+  }
+  const copy = { ...data };
+  Reflect.deleteProperty(copy, key);
+  return copy;
+}
+
+/** The schema object a subschema `declared` where a schema may be a boolean renders with: a schema object as it is,
+ * `false` as the `{ not: {} }` `retrieveSchema()` reads it as, and `true` or none as `{}`
+ *
+ * @param declared - The subschema, as declared
+ * @returns - The schema object
+ */
+export function subschemaOf<S extends StrictRJSFSchema = RJSFSchema>(declared: unknown): S {
+  if (isSchemaObject<S>(declared)) {
+    return declared;
+  }
+  // `{}` and `{ not: {} }` are valid `S`es, whose every keyword is optional, but a generic `S` can't be built from them
+  return (declared === false ? { not: {} } : {}) as S;
 }
 
 /** Whether the array `schema` declares its items, through `items` or `prefixItems` */

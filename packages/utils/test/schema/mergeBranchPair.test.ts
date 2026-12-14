@@ -366,7 +366,7 @@ describe('a then, else, dependencies schema or chosen option met with the field 
   describe("a field's own not and a branch that rejects (#6085)", () => {
     it("keeps the field's not beside a then that is false", () => {
       const schema: RJSFSchema = { enum: ['a', 'b', 'c'], not: { const: 'c' }, if: { const: 'b' }, then: false };
-      expect(plain(retrieved(schema, 'b'))).toMatchObject({ not: { anyOf: [{ const: 'c' }, {}] } });
+      expect(plain(retrieved(schema, 'b'))).toEqual(expect.objectContaining({ not: { anyOf: [{ const: 'c' }, {}] } }));
     });
 
     it("keeps the field's not beside a then's", () => {
@@ -377,6 +377,42 @@ describe('a then, else, dependencies schema or chosen option met with the field 
         then: { not: { const: 'b' } },
       };
       expect(plain(retrieved(schema, 'c'))).toMatchObject({ not: { anyOf: [{ const: 'c' }, { const: 'b' }] } });
+    });
+
+    it('rejects every value where a then is a $ref to false, as a then that is false does', () => {
+      const schema: RJSFSchema = {
+        $defs: { Never: false },
+        enum: ['a', 'b'],
+        if: { const: 'b' },
+        then: { $ref: '#/$defs/Never' },
+      };
+      expect(plain(retrieved(schema, 'b'))).toEqual({ $defs: { Never: false }, enum: ['a', 'b'], not: {} });
+    });
+
+    it("keeps the field's not beside a then that is a $ref to false, through a chain of $refs", () => {
+      const schema: RJSFSchema = {
+        $defs: { Never: false, Alias: { $ref: '#/$defs/Never' } },
+        enum: ['a', 'b', 'c'],
+        not: { const: 'c' },
+        if: { const: 'b' },
+        then: { $ref: '#/$defs/Alias' },
+      };
+      expect(plain(retrieved(schema, 'b'))).toEqual(expect.objectContaining({ not: { anyOf: [{ const: 'c' }, {}] } }));
+    });
+
+    it('rejects every value where a then is a $ref to false beside a not of its own, both kept', () => {
+      const schema: RJSFSchema = {
+        $defs: { Never: false },
+        enum: ['a', 'b'],
+        if: { const: 'b' },
+        then: { $ref: '#/$defs/Never', not: { const: 'a' }, title: 'Never' },
+      };
+      expect(plain(retrieved(schema, 'b'))).toEqual({
+        $defs: { Never: false },
+        enum: ['a', 'b'],
+        title: 'Never',
+        not: { anyOf: [{ const: 'a' }, {}] },
+      });
     });
   });
 

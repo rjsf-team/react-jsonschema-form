@@ -11,13 +11,13 @@ export default function ArrayFieldItemTemplate<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(props: ArrayFieldItemTemplateProps<T, S, F>) {
-  const { buttonsProps, className, hasToolbar, index, uiSchema, registry, children } = props;
+  const { buttonsProps, className, hasDisclosure, hasToolbar, index, uiSchema, registry, children } = props;
   const uiOptions = getUiOptions<T, S, F>(uiSchema);
   const { ArrayFieldItemButtonsTemplate } = getTemplates<T, S, F>(registry, uiOptions);
 
   return (
     <Box key={`array-item-${index}`} className={className || 'rjsf-array-item'} mb='xs'>
-      <Flex gap='xs' align='end' justify='center'>
+      <Flex gap='xs' align={hasDisclosure ? 'start' : 'end'} justify='center'>
         <Box w='100%'>{children}</Box>
         {hasToolbar && (
           <Group wrap='nowrap' gap={2} mb={7}>

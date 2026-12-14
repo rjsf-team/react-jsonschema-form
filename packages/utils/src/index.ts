@@ -3,6 +3,7 @@ import { getAdditionalPropertySchema, getMatchingPatternProperties } from './add
 import AdditionalPropertyKeySelect from './AdditionalPropertyKeySelect.tsx';
 import type { AdditionalPropertyKeySelectProps } from './AdditionalPropertyKeySelect.tsx';
 import allowAdditionalItems from './allowAdditionalItems.ts';
+import allowsNoValueUntyped from './allowsNoValueUntyped.ts';
 import applyValidatorErrorTitles from './applyValidatorErrorTitles.ts';
 import type { ValidatorErrorTitleSource } from './applyValidatorErrorTitles.ts';
 import asNumber from './asNumber.ts';
@@ -397,6 +398,7 @@ export {
   additionalKeyId,
   AdditionalPropertyKeySelect,
   acceptAttribute,
+  allowsNoValueUntyped,
   applyValidatorErrorTitles,
   asNumber,
   besideOptionsId,

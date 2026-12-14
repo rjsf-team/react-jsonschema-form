@@ -41,6 +41,7 @@ import { ownValue } from './getDefaultFormState.ts';
 import getFilledDefault, { childFillOf, getFieldDefault } from './getFilledDefault.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { getItemSchema, getPrefixLength } from './getItemSchema.ts';
+import { optionSchemaOf } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
@@ -378,7 +379,7 @@ function shownSchema<S extends StrictRJSFSchema, F extends FormContextType>(
   above: ReadonlySet<object> = new Set(),
 ): S {
   const listed: unknown[] = isConstantSelect<S>(schema) ? [] : (getXxxOfOptions<S>(schema)?.options ?? []);
-  const options = listed.map((option) => (isSchemaObject<S>(option) ? option : (ANY_ITEM as S)));
+  const options = listed.map((option) => optionSchemaOf<S>(option));
   if (options.length === 0 || !options.every((option) => ownRefResolves<S>(option, rootSchema))) {
     return schema;
   }

@@ -44,7 +44,7 @@ export default function ArrayFieldItemTemplate<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(props: ArrayFieldItemTemplateProps<T, S, F>) {
-  const { children, buttonsProps, hasDescription, hasToolbar, uiSchema, registry } = props;
+  const { children, buttonsProps, hasDescription, hasDisclosure, hasToolbar, uiSchema, registry } = props;
   const uiOptions = getUiOptions<T, S, F>(uiSchema, registry.globalUiOptions);
   const { ArrayFieldItemButtonsTemplate } = getTemplates<T, S, F>(registry, uiOptions);
   const btnStyle: CSSProperties = {
@@ -54,6 +54,9 @@ export default function ArrayFieldItemTemplate<
     fontWeight: 'bold',
     minWidth: 0,
   };
+  const contentPadding = 2;
+  const itemGap = 2;
+  const labelledFieldOffset = hasDescription ? -5 : -1.5;
 
   const {
     rjsfSlotProps: {
@@ -70,16 +73,35 @@ export default function ArrayFieldItemTemplate<
     <Grid
       container
       {...arrayItemGridContainer}
-      sx={computeSxProps<GridProps>({ alignItems: 'center' }, arrayItemGridContainer)}
+      sx={computeSxProps<GridProps>(
+        hasDisclosure ? { alignItems: 'flex-start', mb: itemGap } : { alignItems: 'center' },
+        arrayItemGridContainer,
+      )}
     >
       <Grid
-        size={{ xs: 8, sm: 9, md: 10, lg: 11, xl: 11.25 }}
+        size={hasDisclosure ? 'grow' : { xs: 8, sm: 9, md: 10, lg: 11, xl: 11.25 }}
         {...arrayItemGridItem}
-        sx={computeSxProps({ overflow: 'auto' }, arrayItemGridItem)}
+        sx={computeSxProps(
+          hasDisclosure
+            ? {
+                overflow: 'auto',
+                minWidth: 'min(100%, 200px)',
+                // Room inside the scroll box for the card's shadow, taken back by the margin
+                pb: 1,
+                mb: -1,
+                // A percentage basis is the content's height in a column, where the basis of 0 from 'grow' collapses the item
+                ...(arrayItemGridItem?.size === undefined && { flexBasis: 'min(100%, 200px)', width: '100%' }),
+              }
+            : { overflow: 'auto' },
+          arrayItemGridItem,
+        )}
       >
-        <Box {...arrayItemOuterBox} sx={computeSxProps<BoxProps>({ mb: 2 }, arrayItemOuterBox)}>
+        <Box
+          {...arrayItemOuterBox}
+          sx={computeSxProps<BoxProps>(hasDisclosure ? {} : { mb: itemGap }, arrayItemOuterBox)}
+        >
           <Paper elevation={2} {...arrayItemPaper}>
-            <Box {...arrayItemInnerBox} sx={computeSxProps<BoxProps>({ p: 2 }, arrayItemInnerBox)}>
+            <Box {...arrayItemInnerBox} sx={computeSxProps<BoxProps>({ p: contentPadding }, arrayItemInnerBox)}>
               {children}
             </Box>
           </Paper>
@@ -88,7 +110,10 @@ export default function ArrayFieldItemTemplate<
       {hasToolbar && (
         <Grid
           {...arrayItemToolbarGrid}
-          sx={computeSxProps<GridProps>({ mt: hasDescription ? -5 : -1.5 }, arrayItemToolbarGrid)}
+          sx={computeSxProps<GridProps>(
+            hasDisclosure ? { mt: contentPadding } : { mt: labelledFieldOffset },
+            arrayItemToolbarGrid,
+          )}
         >
           <ArrayFieldItemButtonsTemplate {...buttonsProps} style={btnStyle} />
         </Grid>
