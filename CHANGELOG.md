@@ -83,6 +83,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` showing the titles and widgets of another option where two merged `anyOf`/`oneOf` options each hold an `anyOf`/`oneOf` of their own: each `uiSchema` and `ui:definitions` entry describes the option of the list it was written for ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Fix a select of constants listed by two `allOf` entries, or by the field and one, offering constants only one of them lists ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Change the label of an `anyOf`/`oneOf` option merged from the field's and that of its `allOf` entry, `then`, `else` or `dependencies` to name the latter by the `ui:title` of the `ui:definitions` entry its `$ref` names, instead of always by its `title` ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
+- Fix a `ui:widget` of `select` or `radio` offering no Yes and No on a field whose `type` list names `boolean` after another type, where it rendered no option or only the values a branch of its `if` lists ([#0000](https://github.com/rjsf-team/react-jsonschema-form/pull/0000), [#6201](https://github.com/rjsf-team/react-jsonschema-form/issues/6201))
 
 ## @rjsf/daisyui
 

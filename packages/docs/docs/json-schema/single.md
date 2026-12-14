@@ -262,6 +262,8 @@ No single field can render every type, so a field whose schema allows more than 
 
 A select, an `enum` or constant `oneOf`/`anyOf` options, is the exception: its options fix its values, so one whose type list names several types other than `null` renders as a string select, which keeps each option's value as it is.
 
+A `ui:widget` of `select` or `radio` on a field that lists no values of its own offers Yes and No wherever its type list names `boolean`, first or not.
+
 By default the other types can't be entered.
 Turning on the [`useFallbackUiForUnsupportedType`](../api-reference/form-props.md#usefallbackuiforunsupportedtype) prop renders such a field with a selector of exactly the types the schema allows, alongside the field for the type currently selected.
 
