@@ -34,6 +34,25 @@ describe('SchemaUtils.retrieveSchema() for data alternating between the branches
     expect(comparisons.count).toBe(0);
   });
 
+  it('hands back each result of a field four conditions decide 16 ways without comparing it again (#6108)', () => {
+    const values = Array.from({ length: 16 }, (_, value) => value);
+    const thens: RJSFSchema[] = [{ minimum: 0 }, { maximum: 15 }, { title: 'Titled' }, { description: 'Described' }];
+    const decided: RJSFSchema = {
+      type: 'number',
+      allOf: thens.map((then, bit) => ({
+        if: { enum: values.filter((value) => Math.floor(value / 2 ** bit) % 2 === 1) },
+        then,
+      })),
+    };
+    const utils = createSchemaUtils({ validator: miniValidator() }, decided);
+    const results = values.map((value) => utils.retrieveSchema(decided, value));
+    expect(new Set(results.map((result) => JSON.stringify(result))).size).toBe(16);
+    comparisons.count = 0;
+
+    values.forEach((value, index) => expect(utils.retrieveSchema(decided, value)).toBe(results[index]));
+    expect(comparisons.count).toBe(0);
+  });
+
   it('compares a result afresh for another SchemaUtils', () => {
     createSchemaUtils({ validator: miniValidator() }, branched).retrieveSchema(branched, 'a');
     comparisons.count = 0;
