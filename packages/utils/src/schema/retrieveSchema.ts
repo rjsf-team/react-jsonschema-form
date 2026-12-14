@@ -248,10 +248,11 @@ function stubOf<S extends StrictRJSFSchema>(value: S, provenance: Provenance<S>)
 
 /** A view, the plan it was built from, and the checks that say whether it still holds for other data: one per property
  * whose own plan read its data, one per property built for its data, one for a selected option, which is retrieved for
- * the data, and one for an object whose data held no extra key
+ * the data, and one for an object taking extra keys, whose data held some or none. One whose extra keys or type are read
+ * from the data is kept as what builds it for other data, the rest of it being the same
  */
 interface MemoizedView {
-  readonly view: object;
+  readonly view: object | ((data: unknown) => object);
   readonly plan: MergePlan;
   readonly holds: readonly ((data: unknown) => boolean)[];
 }
@@ -910,6 +911,82 @@ function resolvedConstantOptions<S extends StrictRJSFSchema>(
   return isConstantOptionList<S>(options) ? { key: xxxOf.key, options } : undefined;
 }
 
+/** The check that a memoized view still holds for data whether it holds an extra key as the data the view was built for
+ * did. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
+ *
+ * @param holdsNoExtraKey - Whether data holds no extra key, see `holdsNoExtraKeyOf()`
+ * @param heldNone - Whether the data the view was built for held none
+ * @returns - The check, which takes the object's data
+ */
+function extraKeysAsBefore(holdsNoExtraKey: (data: unknown) => boolean, heldNone: boolean): (data: unknown) => boolean {
+  return (data) => holdsNoExtraKey(data) === heldNone;
+}
+
+/** Returns what finishes a field's view for its data, from what `buildView()` merged: it stubs the extra keys the data
+ * holds, and types an extra key by its data. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
+ *
+ * @param context - The context the view is built in
+ * @param field - The field
+ * @param plan - The plan the view is built from
+ * @param merged - The field's schema without the stubs
+ * @param fieldSchema - `merged` with the option's extra-key keywords joined to its own
+ * @param [holdsNoExtraKey] - For a field that stubs its extra keys, whether data holds none, see `holdsNoExtraKeyOf()`
+ * @param [option] - The option selected beside the schema
+ * @param [optionPath] - Where that option is listed, as `oneOf[0]`
+ * @returns - The function, which takes the field's data and returns its view
+ */
+function viewFinisher<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  field: Provenance<S>,
+  plan: MergePlan<S>,
+  merged: S,
+  fieldSchema: S,
+  holdsNoExtraKey?: (data: unknown) => boolean,
+  option?: S,
+  optionPath?: string,
+): (data: unknown) => S {
+  const { graph } = field;
+  const describesExtraKeys = (schema: S) => EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(schema, keyword));
+  const optionDescribesKeys = option !== undefined && describesExtraKeys(option);
+  // Where the field declares no extra-key keyword and the selected option does, only the option's describe the keys the
+  // field renders
+  const extraKeyOption = optionDescribesKeys && !describesExtraKeys(merged) ? optionPath : undefined;
+  return (data) => {
+    const stubbed = holdsNoExtraKey
+      ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
+      : fieldSchema;
+    if (holdsNoExtraKey && !optionDescribesKeys && !holdsNoExtraKey(data)) {
+      const extraKeyword = additionalPropertiesKeywordName<S>(merged);
+      // `stubExistingAdditionalProperties()` always sets the stubs' `properties`
+      const keyStubs = stubbed.properties as GenericObjectType;
+      for (const [key, stub] of Object.entries(keyStubs)) {
+        const keySeeds =
+          isSchemaObject<S>(stub) &&
+          hasSchemaMarker(stub, ADDITIONAL_PROPERTY_FLAG) &&
+          extraKeySeeds(plan, key, extraKeyword);
+        // An extra key a parent's `then`, `else` or `dependencies` describes too is merged from its declarations, as a
+        // property is, rather than from the parent's merge of them, which reads a `$ref` as written. It is handed out
+        // with their provenance, as a property is, so it is merged only when it is retrieved
+        if (keySeeds && keySeeds.seeds.some(({ scope }) => scope?.some((step) => step.startsWith('b')))) {
+          // The data drives a field at an extra key, so its guard chain starts anew, see `childField()`
+          const seeds = restartSeeds(keySeeds.seeds);
+          setOwn(keyStubs, key, handOut(stub, childProvenance(field, { seeds, extraKey: true })));
+        }
+      }
+    }
+    // An extra key retrieved from its declarations is typed and flagged as its stub is
+    const keyView = field.extraKey
+      ? stubSchemaForSubSchema<S>(stubbed, data, additionalTypeOf<S, F>(context, graph.rawRoot))
+      : stubbed;
+    if (field.extraKey) {
+      Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
+    }
+    const view = handOut(keyView, field);
+    viewPlans.set(view, plan);
+    return view;
+  };
+}
+
 function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   root: SchemaGraph<S>,
@@ -954,9 +1031,11 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     (entry) =>
       (callerPlan !== undefined || holdsFor(entry.plan, data, data)) && entry.holds.every((holdsToo) => holdsToo(data)),
   );
-  if (memoized && isSchemaObject<S>(memoized.view)) {
-    onBuilt?.(memoized.holds, true);
-    return memoized.view;
+  if (memoized) {
+    const { view, holds } = memoized;
+    const rebuilt = typeof view === 'function';
+    onBuilt?.(holds, !rebuilt);
+    return (rebuilt ? view(data) : view) as S;
   }
   const plan = planned ?? buildPlan({ context, graph, seeds, data, policy: ownPolicy(context, root, field) });
   const holds: ((dataToCheck: unknown) => boolean)[] = [];
@@ -984,11 +1063,11 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     extended ??= extendChain(graph, field.chain, plan.setKey);
     return extended;
   };
-  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean, extraKey?: boolean) => {
+  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean) => {
     const next = childField(extendedChain, { seeds: seedsOfChild, edge, inData });
     return {
       next,
-      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain, extraKey }),
+      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain }),
     };
   };
   // A subschema already handed out was decided where it was handed out, and a stub for an extra key is a field of its
@@ -1162,60 +1241,31 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   const takesExtraKeys =
     (field.stubsOwnExtraKeys ?? field.optionOf === undefined) && allowsAdditionalProperties<S, F>(context, fieldSchema);
   // An object taking extra keys whose data holds none stubs nothing, so its view holds for any data holding none:
-  // under `additionalPropertiesWhenAbsent: 'allow'` that is most objects on most edits
-  const holdsNoExtraKey = holdsNoExtraKeyOf<S>(merged, fieldSchema, option);
-  const stubsExtraKeys = takesExtraKeys && !holdsNoExtraKey(data);
-  if (takesExtraKeys && !stubsExtraKeys) {
-    holds.push(holdsNoExtraKey);
+  // under `additionalPropertiesWhenAbsent: 'allow'` that is most objects on most edits. One holding some is kept as what
+  // stubs them, so a long list of constants isn't handed out again for each option's value
+  const holdsNoExtraKey = takesExtraKeys ? holdsNoExtraKeyOf<S>(merged, fieldSchema, option) : undefined;
+  const stubsExtraKeys = holdsNoExtraKey?.(data) === false;
+  if (holdsNoExtraKey) {
+    holds.push(extraKeysAsBefore(holdsNoExtraKey, !stubsExtraKeys));
   }
-  // Where the field declares no extra-key keyword and the selected option does, only the option's describe the keys the
-  // field renders
-  const extraKeyOption =
-    stubsExtraKeys &&
-    option !== undefined &&
-    xxxOf &&
-    !EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(merged, keyword)) &&
-    EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(option, keyword))
-      ? `${xxxOf.key}[${selectedOption}]`
-      : undefined;
-  const stubbed = takesExtraKeys
-    ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
-    : fieldSchema;
-  if (
-    stubsExtraKeys &&
-    (option === undefined || !EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(option, keyword)))
-  ) {
-    const extraKeyword = additionalPropertiesKeywordName<S>(merged);
-    // `stubExistingAdditionalProperties()` always sets the stubs' `properties`
-    const keyStubs = stubbed.properties as GenericObjectType;
-    for (const [key, stub] of Object.entries(keyStubs)) {
-      const keySeeds =
-        isSchemaObject<S>(stub) &&
-        hasSchemaMarker(stub, ADDITIONAL_PROPERTY_FLAG) &&
-        extraKeySeeds(plan, key, extraKeyword);
-      // An extra key a parent's `then`, `else` or `dependencies` describes too is merged from its declarations, as a
-      // property is, rather than from the parent's merge of them, which reads a `$ref` as written. It is handed out with
-      // their provenance, as a property is, so it is merged only when it is retrieved
-      if (keySeeds && keySeeds.seeds.some(({ scope }) => scope?.some((step) => step.startsWith('b')))) {
-        setOwn(keyStubs, key, handOut(stub, child(keySeeds.seeds, keySeeds.edge, true, true).provenance));
-      }
-    }
-  }
-  // An extra key retrieved from its declarations is typed and flagged as its stub is, by its data where they name no type
-  const typedAsKey = field.extraKey === true && stubbed.type === undefined;
-  const keyView = field.extraKey
-    ? stubSchemaForSubSchema<S>(stubbed, data, additionalTypeOf<S, F>(context, graph.rawRoot))
-    : stubbed;
-  if (field.extraKey) {
-    Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
-  }
-  const view = handOut(keyView, field);
-  viewPlans.set(view, plan);
+  const finish = viewFinisher<S, F>(
+    context,
+    field,
+    plan,
+    merged,
+    fieldSchema,
+    holdsNoExtraKey,
+    option,
+    xxxOf && `${xxxOf.key}[${selectedOption}]`,
+  );
+  const view = finish(data);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
-  // A view whose options or extra keys were resolved for the data, or typed by it, holds for that data alone
-  const keeps = keepsProperties && keepsOption && !resolvedOptions && !stubsExtraKeys && !typedAsKey;
-  if (keeps) {
-    views.set(viewKey, [{ view, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
+  // A view whose options were resolved for the data holds for that data alone
+  const reusable = keepsProperties && keepsOption && !resolvedOptions;
+  // One whose extra keys were stubbed for the data, or an extra key's typed by it, is finished again for other data
+  const keeps = reusable && !stubsExtraKeys && !(field.extraKey && fieldSchema.type === undefined);
+  if (reusable) {
+    views.set(viewKey, [{ view: keeps ? view : finish, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
   }
   onBuilt?.(holds, keeps);
   return view;
