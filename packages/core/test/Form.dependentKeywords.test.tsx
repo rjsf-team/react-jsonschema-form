@@ -543,4 +543,30 @@ describe('an object const over the oneOf option a draft-07 dependencies entry pi
 
     expect(elementOf(node, 'input#root_p_k')).toHaveValue('b');
   });
+
+  it("takes the own const of a then the data picks for a key the picked option doesn't declare", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          type: 'object',
+          const: { t: 'x', m: '1', j: 'jj' },
+          properties: { t: { type: 'string', enum: ['x', 'y'] }, m: { type: 'string' }, j: { type: 'string' } },
+          dependencies: {
+            t: { oneOf: [{ properties: { t: { const: 'x' } } }, { properties: { t: { const: 'y' } } }] },
+          },
+          if: { required: ['m'], properties: { m: { const: '2' } } },
+          then: { properties: { j: { const: 'j2' } } },
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({ schema });
+    const m = elementOf(node, 'input#root_p_m');
+
+    await user.clear(m);
+    await user.type(m, '2');
+
+    expect(onChange.mock.lastCall?.[0].formData.p).toMatchObject({ m: '2', j: 'j2' });
+  });
 });

@@ -163,6 +163,8 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * other options share
    */
   readonly options?: NodeId;
+  /** For the condition of a dependency's `oneOf` option, the option */
+  readonly option?: NodeId;
 }
 
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
@@ -2170,9 +2172,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     property?: string,
     entry?: string,
     options?: NodeId,
+    option?: NodeId,
   ): boolean | undefined {
     this.readsData = true;
-    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property, entry, options };
+    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property, entry, options, option };
     const outcome = this.read(conditionRead(this.context, this.graph, checked));
     const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
@@ -2439,6 +2442,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
             ownValue ? key : undefined,
             key,
             provider.node.id,
+            option,
           )
         );
       });

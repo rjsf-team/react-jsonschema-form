@@ -647,6 +647,124 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
                 ).toHaveProperty(['p', 'k'], 'b');
               }
             });
+            it('keeps the own const of the option the data picks where the data meets two options of another oneOf of the entry, on every pass', () => {
+              const schema = placed(
+                { t: 'x', k: 'a' },
+                {
+                  ...keyed,
+                  dependencies: {
+                    t: {
+                      allOf: [
+                        {
+                          oneOf: [{ properties: { t: { enum: ['x', 'y'] } } }, { properties: { t: { const: 'y' } } }],
+                        },
+                        {
+                          oneOf: [
+                            { properties: { t: { const: 'x' }, k: { const: 'b' } } },
+                            { properties: { t: { const: 'y' }, k: { const: 'c' } } },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+              );
+              const formData = { p: { t: 'y' } };
+              for (const initialDefaultsGenerated of [false, true]) {
+                expect(
+                  getDefaultFormState({ validator: testValidator }, { schema, formData, initialDefaultsGenerated }),
+                ).toHaveProperty(['p', 'k'], 'c');
+              }
+            });
+            describe("a key the picked option doesn't declare", () => {
+              const pickedBy: RJSFSchema = {
+                type: 'object',
+                properties: {
+                  t: { type: 'string', enum: ['x', 'y'] },
+                  u: { type: 'string' },
+                  j: { type: 'string' },
+                  n: { type: 'object', properties: { s: { type: 'string' }, w: { type: 'string' } } },
+                },
+                dependencies: {
+                  t: {
+                    oneOf: [
+                      { properties: { t: { const: 'x' }, k: { const: 'b' } } },
+                      { properties: { t: { const: 'y' } } },
+                    ],
+                  },
+                },
+              };
+              it.each<[string, RJSFSchema, unknown, string[], string]>([
+                [
+                  'a then the data picks',
+                  {
+                    ...pickedBy,
+                    if: { required: ['u'], properties: { u: { const: '2' } } },
+                    then: { properties: { j: { const: 'j2' } } },
+                  },
+                  { u: '2' },
+                  ['p', 'j'],
+                  'j2',
+                ],
+                [
+                  "an option the data picks of another dependencies entry's oneOf",
+                  {
+                    ...pickedBy,
+                    dependencies: {
+                      ...pickedBy.dependencies,
+                      u: {
+                        oneOf: [
+                          { properties: { u: { const: '1' } } },
+                          { properties: { u: { const: '2' }, j: { const: 'j2' } } },
+                        ],
+                      },
+                    },
+                  },
+                  { u: '2' },
+                  ['p', 'j'],
+                  'j2',
+                ],
+                [
+                  "an option the data picks of a dependencies entry's oneOf of a nested object",
+                  {
+                    ...pickedBy,
+                    properties: {
+                      ...pickedBy.properties,
+                      n: {
+                        type: 'object',
+                        properties: { s: { type: 'string' }, w: { type: 'string' } },
+                        dependencies: {
+                          s: {
+                            oneOf: [
+                              { properties: { s: { const: '1' } } },
+                              { properties: { s: { const: '2' }, w: { const: 'w2' } } },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  },
+                  { n: { s: '2' } },
+                  ['p', 'n', 'w'],
+                  'w2',
+                ],
+                [
+                  'a property declaring a const of its own',
+                  { ...pickedBy, properties: { ...pickedBy.properties, j: { type: 'string', const: 'own' } } },
+                  undefined,
+                  ['p', 'j'],
+                  'own',
+                ],
+              ])('keeps the own const of %s, on every pass', (_source, p, data, path, expected) => {
+                const schema = placed({ t: 'x', u: '1', j: 'jj', n: { s: '1', w: 'ww' } }, p);
+                const formData = data === undefined ? undefined : { p: data };
+                for (const initialDefaultsGenerated of [false, true]) {
+                  expect(
+                    getDefaultFormState({ validator: testValidator }, { schema, formData, initialDefaultsGenerated }),
+                  ).toHaveProperty(path, expected);
+                }
+              });
+            });
             describe.each<[string, RJSFSchema]>([
               ['a $ref', { $ref: '#/definitions/X' }],
               ['an allOf holding a $ref', { allOf: [{ $ref: '#/definitions/X' }] }],
