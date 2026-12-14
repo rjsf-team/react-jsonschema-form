@@ -166,6 +166,53 @@ describe('the cost of an edit to a wide object', () => {
     expect(retrieveSchema(context, root, root, { kind: 'c', other: 'v' }).properties).toHaveProperty('c');
     expect(validator.calls).toBe(first + 3);
   });
+  it('does not plan a property for its data again for each of the many ways that data decides it (#6108)', () => {
+    const validator = miniValidator();
+    const bits = [0, 1, 2, 3, 4, 5];
+    // The pattern has `child` built for its data, and the `minProperties` has each `if` checked against all of it
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        child: {
+          type: 'object',
+          allOf: bits.map((bit) => ({
+            if: { minProperties: 1, properties: { [`p${bit}`]: { const: 1 } } },
+            then: { properties: { [`q${bit}`]: { type: 'string' } } },
+          })),
+        },
+      },
+      patternProperties: { '^child$': { title: 'Child' } },
+    };
+    const retrieve = (way: number) =>
+      retrieveSchema({ validator }, root, root, {
+        child: Object.fromEntries(bits.map((bit) => [`p${bit}`, Math.floor(way / 2 ** bit) % 2])),
+      });
+    Array.from({ length: 64 }, (_, way) => retrieve(way));
+    const first = validator.calls;
+    retrieve(0);
+    expect(validator.calls - first).toBeLessThan(100);
+  });
+  it("does not match the options of a field's `dependencies` again for each of the many it took (#6108)", () => {
+    const validator = miniValidator();
+    const kinds = Array.from({ length: 80 }, (_, kind) => kind);
+    const root: RJSFSchema = {
+      type: 'object',
+      dependencies: {
+        kind: {
+          anyOf: kinds.map((kind) => ({
+            properties: { kind: { const: kind }, other: { type: 'string' }, [`q${kind}`]: { type: 'string' } },
+            required: ['kind', 'other'],
+          })),
+        },
+      },
+    };
+    const retrieve = (kind: number) => retrieveSchema({ validator }, root, root, { kind, other: 'a' });
+    kinds.forEach(retrieve);
+    const first = validator.calls;
+    expect(retrieve(0).properties).toHaveProperty('q0');
+    // The first option matches, so each kept view asks the validator once
+    expect(validator.calls - first).toBeLessThan(20);
+  });
   it('checks a condition a default decides once for each value of the key it reads the first fill plans for', () => {
     const validator = miniValidator();
     const root: RJSFSchema = {
