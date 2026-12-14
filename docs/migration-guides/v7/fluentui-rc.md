@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/fluentui-rc
 
-> Every v7 breaking change that applies to a user of `@rjsf/fluentui-rc`: the entries for `@rjsf/fluentui-rc` and for `*`, `@rjsf/core` and `@rjsf/utils`. 322 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/fluentui-rc`: the entries for `@rjsf/fluentui-rc` and for `*`, `@rjsf/core` and `@rjsf/utils`. 323 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -11380,6 +11380,58 @@ Core's label component is now exported as `FieldLabel`, see [FieldLabel](https:/
 #### Verify
 
 - With `rjsf.css` loaded (see [core layout stylesheet](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-layout-needs-rjsf-css.md)), array item buttons and additional-property controls sit level with the field's control in your template.
+
+### A field whose schema allows no value renders nothing, with a ui:field too
+
+- packages: `@rjsf/core`
+- uses: `custom-fields`, `ui-schema`, `form-props`
+- schema: `type-lists`, `defaults`, `refs`
+- affects: `appearance`, `experience`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-that-allows-no-value-renders-nothing.md
+
+An untyped field that is `not: {}`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a typed schema that allows a value to keep its control.
+
+#### Detect
+
+A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type keeps its control. Where only its options give it one, that control is the option selector: an option with no type of its own that allows no value renders nothing under it, and a `ui:required` on the field still asks for a value.
+
+- In your schema, a field with no type of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
+- In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.
+- In your `uiSchema`, a `ui:field` on such a field, or a `Form` that sets [useFallbackUiForUnsupportedType](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#usefallbackuiforunsupportedtype).
+- On the rendered page, the field's custom field or fallback editor no longer shows. v6 rendered it, as long as the data held no value there.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "notes": { "not": {} },
+    "code": { "if": { "const": "b" }, "else": false }
+  }
+}
+```
+
+#### Change
+
+A schema that allows no value renders nothing, however it is spelled, as `false` already did. To keep the control, give the field a typed schema that allows the values it should hold. An empty schema (`{}`) renders nothing either:
+
+```diff
+ {
+   "type": "object",
+   "properties": {
+-    "notes": { "not": {} },
+-    "code": { "if": { "const": "b" }, "else": false }
++    "notes": { "type": "string" },
++    "code": { "type": "string" }
+   }
+ }
+```
+
+#### Verify
+
+- The field renders its `ui:field`, or the fallback UI, again.
+- A `ui:required` on a field, or on the `anyOf`/`oneOf` option it shows, that renders nothing no longer reports it missing on submit, since there is nothing to fill in.
+- A field whose own value is what its schema rejects, such as one whose `then` is `false` for the value typed in, keeps its `ui:field` or fallback UI without a change, so the user can correct the value.
+- A value the data holds where nothing renders is still rejected on submit, and its error shows in the error list. See [objects](https://rjsf-team.github.io/react-jsonschema-form/docs/json-schema/objects).
 
 ### File information and built-in messages render as plain text
 
