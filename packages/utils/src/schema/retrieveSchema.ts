@@ -257,8 +257,16 @@ interface MemoizedView {
  */
 type OnBuilt = (holds: MemoizedView['holds'], kept: boolean) => void;
 
-/** How many views a field keeps, one per way the data decides it: the rows of a list are mostly decided alike */
-const KEPT_VIEWS = 8;
+/** How many views a field keeps, one per way the data decides it. The rows of a list are mostly decided alike, but a
+ * select retrieves its field once per option, and six independent `if`s can decide those 64 ways. A view dropped for
+ * another is built again, and its whole list of options compared again, which is slow for a long list
+ */
+const KEPT_VIEWS = 64;
+
+/** How many views a field keeps where checking one plans its properties, retrieves its option or matches the options of
+ * its `dependencies` again for the data: with more, checking them costs more than building the view again does
+ */
+const KEPT_REPLANNED_VIEWS = 8;
 
 /** The views each field was retrieved as last, by field, the plan a caller passed where it read data, context, whether
  * options are resolved, whether there is data, the option selected and what an absent `additionalProperties` means:
@@ -1240,6 +1248,9 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   // stubs them, so a long list of constants isn't handed out again for each option's value
   const holdsNoExtraKey = takesExtraKeys ? holdsNoExtraKeyOf<S>(merged, fieldSchema, option) : undefined;
   const stubsExtraKeys = holdsNoExtraKey?.(data) === false;
+  // The checks so far are those of the properties and the option
+  const replans = holds.length > 0 || plan.choices.some(({ dependencies }) => dependencies);
+  const keptViews = replans ? KEPT_REPLANNED_VIEWS : KEPT_VIEWS;
   if (holdsNoExtraKey) {
     holds.push(extraKeysAsBefore(holdsNoExtraKey, !stubsExtraKeys));
   }
@@ -1260,7 +1271,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   // One whose extra keys were stubbed for the data, or an extra key's typed by it, is finished again for other data
   const keeps = reusable && !stubsExtraKeys && !(field.extraKey && fieldSchema.type === undefined);
   if (reusable) {
-    views.set(viewKey, [{ view: keeps ? view : finish, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
+    views.set(viewKey, [{ view: keeps ? view : finish, plan, holds }, ...kept.slice(0, keptViews - 1)]);
   }
   onBuilt?.(holds, keeps);
   return view;
