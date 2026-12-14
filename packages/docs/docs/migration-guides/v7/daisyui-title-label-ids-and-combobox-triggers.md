@@ -17,7 +17,7 @@ related: [label-and-title-ids-move-to-spans]
 
 ## Change
 
-- `TitleField` puts the title id on a `<span>` around the title's text inside its `<h2>`, and `ArrayFieldTitleTemplate` on one inside its `<h3>`, each followed by a `*` for a required object or array:
+- `TitleField` puts the title id on a `<span>` around the title's text inside its `<h2>`, and `ArrayFieldTitleTemplate` on one inside its `<h3>`, each followed by a `*` for a required object or array, and for each object in an array unless it may be `null`:
 
   ```diff
   - div#root__title, h3#root_tags__title

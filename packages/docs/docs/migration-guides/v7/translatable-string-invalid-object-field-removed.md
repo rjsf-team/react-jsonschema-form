@@ -4,7 +4,7 @@ description: "`TranslatableString.InvalidObjectField` named the error an incompl
 packages: ['@rjsf/utils']
 uses: [typescript, form-props]
 affects: [code]
-related: [file-info-is-plain-text, translate-string-table-needs-new-keys]
+related: [incomplete-ui-order-renders-the-object, file-info-is-plain-text, translate-string-table-needs-new-keys]
 codemod: renames
 ---
 
