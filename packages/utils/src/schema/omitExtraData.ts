@@ -43,16 +43,21 @@ import type {
   StrictRJSFSchema,
 } from '../types.ts';
 import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
+import { copyOfData } from './getClosestMatchingOption.ts';
+import { isPlacedInRoot, matchesAsWritten, optionNodeOf } from './getFirstMatchingOption.ts';
+import type { OptionNode } from './getFirstMatchingOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import type { MergePlan } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, ObjectNode, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { provenanceOf } from './graph/provenance.ts';
+import { provenanceOf, readProvenance } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
-import { declaresNoKey, declaresUnconditionally, scopeOf } from './graph/validationTargets.ts';
+import { declaresNoKey, declaresUnconditionally, pointerTo, scopeOf } from './graph/validationTargets.ts';
 import retrieveSchema, {
   expandRefCycle,
+  fieldOf,
   getValidationTarget,
   joinOptionExtraKeys,
   planOfView,
@@ -159,6 +164,89 @@ function keptByEither(first: unknown, second: unknown): unknown {
     return Array.from({ length: Math.max(first.length, second.length) }, (_, i) => keptByEither(first[i], second[i]));
   }
   return first === undefined ? second : first;
+}
+
+/** An option list a field of an object shows, see `PlaceCheck` */
+interface ShownList<S extends StrictRJSFSchema> {
+  /** The field showing the list, retrieved for the data */
+  readonly retrieved: S;
+  readonly list: readonly unknown[];
+  /** The option of the list it shows */
+  readonly index: number;
+}
+
+/** An object or a list the walk of `omitExtraData()` reached at the place `path`, which every field there keeps part
+ * of
+ */
+interface PlaceCheck<S extends StrictRJSFSchema> {
+  readonly path: FieldPathList;
+  readonly data: GenericObjectType | readonly unknown[];
+  /** The fields of the object at the place, which are no option or entry beside a field of it; none for a list */
+  readonly fields: S[];
+  /** The option lists shown at the place */
+  readonly shown: ShownList<S>[];
+}
+
+/** Whether a value matches a schema */
+type Matcher = (value: unknown) => boolean;
+
+/** A place whose object lost a key its data holds, see `PlaceCheck`, with a check of each option of each `oneOf` the
+ * object applies whatever the data
+ */
+interface Restorable<S extends StrictRJSFSchema> {
+  readonly data: GenericObjectType;
+  readonly shown: readonly ShownList<S>[];
+  readonly lists: readonly (readonly Matcher[])[];
+}
+
+/** The keys `data` holds a value at that `kept`, what is kept of it, doesn't hold */
+function droppedKeys(data: GenericObjectType, kept: GenericObjectType): string[] {
+  return Object.keys(data).filter((key) => !Object.hasOwn(kept, key) && data[key] !== undefined);
+}
+
+/** Returns what `value` holds at `path`, or undefined where it holds nothing there */
+function valueAt(value: unknown, path: FieldPathList): unknown {
+  let at = value;
+  for (const key of path) {
+    if (!(isObject(at) || Array.isArray(at)) || !Object.hasOwn(at, key)) {
+      return undefined;
+    }
+    at = Reflect.get(at, key);
+  }
+  return at;
+}
+
+/** The places to restore keys at, by their path: the restore of the place reached by none of the keys, if any, and
+ * the places below it, by the next key of their path
+ */
+interface PathTrie<P> {
+  restore?: P;
+  readonly below: Map<string | number, PathTrie<P>>;
+}
+
+/** Returns `value` with the object at each place of `trie` replaced by what `restore` makes of it, the places below an
+ * object first, copying only the containers on the way to a place whose object `restore` changed, so the data the value
+ * shares with the form's is left as it is and a value nothing changes in comes back as it is
+ */
+function restoredIn<P>(
+  value: unknown,
+  trie: PathTrie<P>,
+  restore: (place: P, kept: GenericObjectType) => GenericObjectType,
+): unknown {
+  let copy: GenericObjectType | unknown[] | undefined;
+  for (const [key, below] of trie.below) {
+    /* v8 ignore next -- a place is listed only where the value holds an object, so each container on its way holds the next key */
+    if ((isObject(value) || Array.isArray(value)) && Object.hasOwn(value, key)) {
+      const child: unknown = Reflect.get(value, key);
+      const next = restoredIn(child, below, restore);
+      if (next !== child) {
+        copy ??= Array.isArray(value) ? [...value] : { ...value };
+        setOwn(copy, key, next);
+      }
+    }
+  }
+  const current = copy ?? value;
+  return trie.restore !== undefined && isObject(current) ? restore(trie.restore, current) : current;
 }
 
 /** Returns the nodes holding a `oneOf` the dependency entry `entry` applies to the data: the entry, what its `$ref`
@@ -393,6 +481,16 @@ export default function omitExtraData<
     }
     const shownIndex = shown ? shown.index : -1;
     const shownOption: unknown = written?.[shownIndex];
+    // The list shown on a list is recorded too, so no key put back below makes the list match an option not shown
+    if (isObject(data) || Array.isArray(data)) {
+      const check = checkAt(place, data);
+      if (!above && isObject(data)) {
+        check.fields.push(field);
+      }
+      if (written && shownIndex >= 0 && !above?.entry) {
+        check.shown.push({ retrieved, list: written, index: shownIndex });
+      }
+    }
     if (shownOption !== undefined && shownOption !== false) {
       optionIndex = shownIndex;
       option = retrieveSchema<unknown, S, F>(
@@ -864,5 +962,173 @@ export default function omitExtraData<
       .map((item, i) => omit(i < tuple.length ? tuple[i] : rest, item, { parent: place, key: i }, true));
   }
 
-  return dataOf<T>(omit(schema, formData, undefined, true));
+  /** The objects the walk reached, by their path: the data there, the fields declaring it there that no field above
+   * renders a copy of, and the selections of option lists shown there
+   */
+  const checks = new Map<string, PlaceCheck<S>>();
+
+  /** Returns the record of the place `place`, which holds `data` */
+  function checkAt(place: Place, data: GenericObjectType | readonly unknown[]): PlaceCheck<S> {
+    const path = pathOf(place);
+    const key = JSON.stringify(path);
+    let check = checks.get(key);
+    if (check === undefined) {
+      check = { path, data, fields: [], shown: [] };
+      checks.set(key, check);
+    }
+    return check;
+  }
+
+  /** Returns, for each `oneOf` the object of `fields` applies whatever the data, a check of each of its options. The
+   * lists are read from the declarations of the object in the root, and each option is checked as the subschema of the
+   * root it is, so a precompiled validator holds a function for it; a list with an option the root holds nowhere is left
+   * out
+   */
+  function oneOfListsOf(fields: readonly S[]): Matcher[][] {
+    const rootGraph = parseSchemaGraph<S>(rootSchema);
+    return fields.flatMap((field) => {
+      const { graph, seeds } = readProvenance<S>(field, rootGraph) ?? fieldOf<S>(rootGraph, field);
+      const holders = new Set(seeds.flatMap(({ node }) => scopeOf<S>(graph, node, 'unconditional')));
+      return [...holders].flatMap(({ id, raw }) => {
+        if (!Array.isArray(raw.oneOf)) {
+          return [];
+        }
+        const options = graph.subschemas(id, ONE_OF_KEY);
+        const list = options.flatMap(([, option]) => optionMatcher(graph, option) ?? []);
+        return list.length === options.length ? [list] : [];
+      });
+    });
+  }
+
+  /** Returns `kept`, what every field at the place of `check` kept of its data together, once optional objects left
+   * empty are dropped, with keys of the data they dropped put back where the data meets each of `lists`, the `oneOf`s
+   * the object applies whatever the data, and `kept` doesn't: a key one option rejects can be what keeps the data from
+   * matching it, and dropping it leaves the data matching two options (#6096). A dropped key is put back only where it
+   * brings the data closer to meeting each `oneOf` and to leaving each list shown at the place showing the option it
+   * shows to a field holding no pick, so a key neither needs is still dropped; where no key does that alone, every
+   * dropped key is, if that meets them
+   */
+  function keptMeetingOneOf({ data, shown, lists }: Restorable<S>, kept: GenericObjectType): GenericObjectType {
+    const dropped = droppedKeys(data, kept);
+    // How far `value` is from matching exactly one option of each list
+    const missBy = (value: unknown) =>
+      lists.reduce((sum, list) => sum + Math.abs(list.filter((matches) => matches(value)).length - 1), 0);
+    // How far `value` is from that, and from each list shown at the place showing the option it shows
+    const offBy = (value: unknown) =>
+      missBy(value) +
+      shown.filter(
+        ({ retrieved, list, index }) =>
+          fieldShownOption<S, F>(context, undefined, [], retrieved, list, rootSchema, value, list) !== index,
+      ).length;
+    if (missBy(kept) === 0) {
+      return kept;
+    }
+    let restored = kept;
+    let off = offBy(kept);
+    for (const key of dropped) {
+      const candidate = { ...restored };
+      setOwn(candidate, key, data[key]);
+      const candidateOff = offBy(candidate);
+      if (candidateOff < off) {
+        restored = candidate;
+        off = candidateOff;
+      }
+      if (off === 0) {
+        return restored;
+      }
+    }
+    restored = { ...kept, ...Object.fromEntries(dropped.map((key) => [key, data[key]])) };
+    return offBy(restored) === 0 ? restored : kept;
+  }
+
+  /** Returns whether data matches the option `option` of a list, checked as the subschema of the root it is, so a
+   * precompiled validator holds a function for it. Undefined for an option with no place in the root, such as one of a
+   * list a merge built for a property two declarations of it offer lists for, whose list is then not checked
+   */
+  function optionMatcher(graph: SchemaGraph<S>, node: NodeId): Matcher | undefined {
+    const pointer = pointerTo<S>(graph, node);
+    if (pointer !== undefined) {
+      return (value) => context.validator.isValid(pointer, copyOfData(value).data, graph.rawRoot);
+    }
+    const option = graph.node(node);
+    return option.kind === 'boolean' ? () => option.value : undefined;
+  }
+
+  const omitted = omit(schema, formData, undefined, true);
+  // The places whose object lost a key it holds while applying a `oneOf` whatever the data
+  const trie: PathTrie<Restorable<S>> = { below: new Map() };
+  let anyRestorable = false;
+  for (const { path, data, fields, shown } of checks.values()) {
+    const kept = valueAt(omitted, path);
+    const lists = isObject(data) && isObject(kept) && droppedKeys(data, kept).length > 0 ? oneOfListsOf(fields) : [];
+    if (isObject(data) && lists.length > 0) {
+      let at = trie;
+      for (const key of path) {
+        const below = at.below.get(key) ?? { below: new Map() };
+        at.below.set(key, below);
+        at = below;
+      }
+      at.restore = { data, shown, lists };
+      anyRestorable = true;
+    }
+  }
+  if (!anyRestorable) {
+    return dataOf<T>(omitted);
+  }
+  // Keys a `oneOf` dropped are put back only where the omitted data has an error the form reports that the data as
+  // loaded doesn't, and only where the result then has none, short of data of an option a field doesn't show. So the
+  // form blocks no submit the omit alone lets through. Only the root is checked, as the form validates it: a precompiled validator holds no
+  // function for an ordinary subschema
+  const { reportedErrors } = fieldState ?? {};
+  const { graph, node } = nodeOfSchema<S>(schema, rootSchema);
+  if (!reportedErrors && node !== graph.root) {
+    return dataOf<T>(omitted);
+  }
+  // The data is validated as a copy of its arrays and plain objects, so a validator that writes to them, such as with
+  // Ajv's `useDefaults`, changes neither the caller's data nor the result. Any other value, such as a function, which
+  // `structuredClone()` throws on, is handed over as it is
+  const errorsOf = (value: unknown) =>
+    new Set(
+      (reportedErrors
+        ? reportedErrors(copyOfData(value).data)
+        : context.validator.validateFormData(
+            copyOfData(value).data,
+            rootSchema,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            // The titles name no error here, so none are looked up
+            () => undefined,
+          ).errors
+      ).map(({ property, name, schemaPath, message }) => JSON.stringify([property, name, schemaPath ?? message])),
+    );
+  const omittedErrors = errorsOf(omitted);
+  if (omittedErrors.size === 0) {
+    return dataOf<T>(omitted);
+  }
+  const loadedErrors = errorsOf(formData);
+  const addsNoError = (errors: ReadonlySet<string>) => [...errors].every((error) => loadedErrors.has(error));
+  if (addsNoError(omittedErrors)) {
+    return dataOf<T>(omitted);
+  }
+  const restored = restoredIn(omitted, trie, keptMeetingOneOf);
+  // A restore is refused where it leaves the data at a place it changes matching an option a list there doesn't show
+  // but not the one it shows: data of an option the form doesn't submit
+  const showsNoOtherOption = [...checks.values()].every(({ path, shown }) => {
+    const value = valueAt(restored, path);
+    const matches = (option: OptionNode<S>) => matchesAsWritten<S, F>(context, copyOfData(value).data, option);
+    return (
+      value === valueAt(omitted, path) ||
+      shown.every(({ list, index }) => {
+        const options = list.map((option) => optionNodeOf<S>(option, rootSchema));
+        // An option with no place in the root, as one a merge of lists built, is left unchecked
+        return (
+          matches(options[index]) ||
+          !options.some((option, at) => at !== index && isPlacedInRoot<S>(option) && matches(option))
+        );
+      })
+    );
+  });
+  return dataOf<T>(restored !== omitted && showsNoOtherOption && addsNoError(errorsOf(restored)) ? restored : omitted);
 }

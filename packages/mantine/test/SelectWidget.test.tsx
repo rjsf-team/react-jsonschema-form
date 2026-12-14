@@ -314,3 +314,21 @@ test('mantine SelectWidget names its select by its ui:options aria-label over th
 
   expect(document.getElementById('root')).toHaveAccessibleName('Fruit');
 });
+
+describe('mantine SelectWidget with errors', () => {
+  test.each([
+    ['a select', schema],
+    ['a multiple select', { type: 'array', items: schema, uniqueItems: true } satisfies RJSFSchema],
+  ])("marks %s's chevron invalid as its input is", (_name, fieldSchema) => {
+    const { container } = render(
+      <WrappedForm
+        schema={fieldSchema}
+        validator={validator}
+        extraErrors={{ __errors: ['first error', 'second error'] }}
+      />,
+    );
+
+    expect(container.querySelector('.mantine-ComboboxChevron-chevron')).toHaveAttribute('data-error', 'true');
+    expect(document.getElementById('root__error')).toHaveTextContent('first error second error');
+  });
+});

@@ -26,7 +26,7 @@ A `type` list counts as a numeric field when exactly one entry isn't `"null"`, s
 
 The text input gets no `step`, `min` or `max`, so the browser no longer range- or step-checks before submit. RJSF's validation still enforces `minimum`, `maximum` and `multipleOf` and reports them as form errors. The input is a `textbox`, and `inputMode` is a keyboard hint that assistive technology doesn't see, so the range is no longer announced. RJSF adds no `role="spinbutton"` or `aria-valuemin`/`aria-valuemax`, since the role promises arrow-key stepping a text input lacks and those attributes aren't valid on a `textbox`. On iOS the numeric keyboards have no minus key, and RJSF doesn't switch `inputMode` by `minimum` because most fields have none and would lose the numeric keyboard.
 
-To keep a native number input for a field, for its spinner, its minus key on iOS or its announced range, set `ui:options.inputType: 'number'` or use the `updown` widget. It still gets `step`, `min` and `max`, plus `step="any"` for a `number` with no `multipleOf` so it accepts decimals (the `updown` widget didn't get that `step` before):
+To keep a native number input for a field, for its spinner, its minus key on iOS or its announced range, set `ui:options.inputType: 'number'` or use the `updown` widget. It still gets `min` and `max`, a `step` where the schema has a `multipleOf`, and `step="any"` for a `number` with no `multipleOf` so it accepts decimals (the `updown` widget didn't get that `step` before):
 
 ```diff
  const uiSchema = {
