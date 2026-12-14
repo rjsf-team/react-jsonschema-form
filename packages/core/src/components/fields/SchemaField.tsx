@@ -27,6 +27,7 @@ import {
   hasWidget,
   isComponentType,
   isConstant,
+  isDecidedByData,
   isConstantOptionList,
   isFormDataAvailable,
   isLabelledByTemplate,
@@ -832,11 +833,12 @@ function getFieldComponent<
   const hasGuessedType = hasSchemaMarker(schema, GUESSED_TYPE_FLAG);
   const isNamedWidget = !widget || typeof widget === 'string';
   // A select or radios named for a list offer the values of one branch too, which the value field for a pinned type,
-  // whose schema holds no `if`, can't read
+  // whose schema holds no `if`, can't read. A schema no data decides has no branch to list any
   const offersListed = () =>
     isUnion &&
     namesSelectOrRadio(widget) &&
     (componentName === 'StringField' || componentName === 'BooleanField') &&
+    isDecidedByData<S>(schema) &&
     readListedOptions<T, S, F>(
       schema,
       undefined,

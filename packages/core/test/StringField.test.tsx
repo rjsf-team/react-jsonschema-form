@@ -2698,15 +2698,92 @@ describe('StringField', () => {
         formOf({ ...field, then: { title: 'Z' } }, value);
         expect(offered()).toEqual(['a', 'x']);
       });
-      it.each<[string, RJSFSchema]>([
-        ['an option', { anyOf: [{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }, { type: 'number' }] }],
+      it.each<[string, RJSFSchema, string[]]>([
+        [
+          'an option',
+          { anyOf: [{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }, { type: 'number' }] },
+          ['a', 'x'],
+        ],
         [
           'an option whose parent declares its type',
           { type: ['string', 'number'], anyOf: [{ enum: ['a', 'b', 'x'], const: 'a' }, { type: 'number' }] },
+          ['a'],
         ],
-      ])('offers every option of %s with no if, as a field of its own does (#6189)', (_, p) => {
+      ])('leaves out what %s rejects with no if, as a field of its own does (#6189, #6192)', (_, p, accepted) => {
         formOf(p, 'a');
-        expect(optionsOf(ownSelect())).toEqual(['a', 'b', 'x']);
+        expect(optionsOf(ownSelect())).toEqual(accepted);
+      });
+      describe('whether or not an if decides its options (#6192)', () => {
+        const values = ['a', 'b', 'x'];
+        const untaken: RJSFSchema = { if: { const: 'zz' }, then: { title: 'Z' } };
+        const radios = () => screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent);
+        describe.each<[string, RJSFSchema, string[], string]>([
+          ['a not rejects one of', { type: 'string', enum: values, not: { const: 'b' } }, ['a', 'x'], 'b'],
+          ['a const allows one of', { type: 'string', enum: values, const: 'a' }, ['a'], 'x'],
+          [
+            'a oneOf of constants lists part of',
+            { type: 'string', enum: values, oneOf: [{ const: 'a' }, { const: 'b' }] },
+            ['a', 'b'],
+            'x',
+          ],
+          [
+            'an allOf entry rejects one of',
+            { type: 'string', enum: values, allOf: [{ not: { const: 'b' } }] },
+            ['a', 'x'],
+            'b',
+          ],
+        ])('for an enum %s', (_, field, accepted, rejected) => {
+          it.each<[string, RJSFSchema, UiSchema]>([
+            ['a select with no if', field, {}],
+            ['a select with an if no option meets', { ...field, ...untaken }, {}],
+            ['a multi-select of it', { type: 'array', uniqueItems: true, items: field }, {}],
+          ])('offers the values it accepts in %s', (__, p, uiSchema) => {
+            formOf(p, undefined, uiSchema);
+            expect(offered()).toEqual(accepted);
+          });
+          it.each([
+            ['no if', field],
+            ['an if no option meets', { ...field, ...untaken }],
+          ])('offers the values it accepts in radios with %s', (__, p) => {
+            formOf(p, undefined, { 'ui:widget': 'radio' });
+            expect(radios()).toEqual(accepted);
+          });
+          it.each([
+            ['no if', field],
+            ['an if no option meets', { ...field, ...untaken }],
+          ])('keeps the option of a value it rejects while it is held with %s', async (__, p) => {
+            const { onChange } = formOf(p, rejected);
+            expect(offered()).toEqual(values.filter((value) => value === rejected || accepted.includes(value)));
+            expect(screen.getByRole('option', { selected: true })).toHaveTextContent(rejected);
+            await user.selectOptions(screen.getByRole('combobox'), 'a');
+            expectToHaveBeenCalledWithFormData(onChange, { p: 'a' }, 'root_p');
+            expect(offered()).toContain(rejected);
+          });
+        });
+        it('leaves out the value a not beside an allOf $ref to its enum rejects', () => {
+          createFormComponent({
+            schema: {
+              definitions: { Color: { type: 'string', enum: ['red', 'green', 'blue'] } },
+              allOf: [{ $ref: '#/definitions/Color' }, { not: { const: 'red' } }],
+            },
+          });
+          expect(offered()).toEqual(['green', 'blue']);
+        });
+        it('offers the values an anyOf and a oneOf of constants both list', () => {
+          formOf({ type: 'string', oneOf: constants('a', 'b').oneOf, anyOf: constants('b', 'c').oneOf });
+          expect(offered()).toEqual(['b']);
+        });
+        it('labels and orders the values it accepts as its uiSchema names all of them', () => {
+          formOf({ type: 'string', enum: values, not: { const: 'b' } }, undefined, {
+            ...names,
+            'ui:enumOrder': ['x', '*'],
+          });
+          expect(offered()).toEqual(['X', 'A']);
+        });
+        it('offers every value a keyword that lists none rejects, which is left to validation', () => {
+          formOf({ type: 'string', enum: ['a', 'bb'], minLength: 2 });
+          expect(offered()).toEqual(['a', 'bb']);
+        });
       });
       it('offers an undefined its enum holds beside an if (#6189)', () => {
         formOf({ type: 'string', enum: [undefined, 'a'], if: { const: 'a' }, then: { title: 'A' } } as RJSFSchema, 'a');
