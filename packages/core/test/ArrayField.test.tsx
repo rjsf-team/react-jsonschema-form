@@ -293,6 +293,26 @@ describe('ArrayField', () => {
       expect(node.querySelector('#root_0__internalTypeSelector')).not.toBeNull();
       expect(node.querySelector('input#root_0')).toHaveValue('b');
     });
+
+    it('keeps the option selector of an untyped item with oneOf options whose else is false', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'array',
+          items: {
+            oneOf: [
+              { title: 'A', type: 'object', properties: { a: { type: 'string' } } },
+              { title: 'B', type: 'object', properties: { b: { type: 'string' } } },
+            ],
+            if: { required: ['a'] },
+            else: false,
+          },
+        },
+        formData: [{}],
+      });
+
+      expect(node.querySelector('select#root_0__oneof_select')).not.toBeNull();
+      expect(node.querySelector('input#root_0_a')).not.toBeNull();
+    });
   });
 
   describe('Unsupported array schema', () => {

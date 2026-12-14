@@ -290,6 +290,33 @@ describe('SchemaField', () => {
         expect(node.querySelector('input#root_c')).not.toBeNull();
       },
     );
+
+    describe('an untyped root with oneOf options whose else is false', () => {
+      const schema: RJSFSchema = {
+        oneOf: [
+          { title: 'A', type: 'object', properties: { a: { type: 'string' } } },
+          { title: 'B', type: 'object', properties: { b: { type: 'string' } } },
+        ],
+        if: { required: ['a'] },
+        else: false,
+      };
+
+      it('keeps its option selector and the option shown with no data (#6085)', () => {
+        const { node } = createFormComponent({ schema, formData: {} });
+
+        expect(node.querySelector('select#root__oneof_select')).not.toBeNull();
+        expect(node.querySelector('input#root_a')).not.toBeNull();
+      });
+
+      it('keeps its option selector and the option shown as the user clears the value its if requires (#6085)', async () => {
+        const { node } = createFormComponent({ schema, formData: { a: 'x' } });
+
+        await user.clear(elementOf(node, 'input#root_a'));
+
+        expect(node.querySelector('select#root__oneof_select')).not.toBeNull();
+        expect(node.querySelector('input#root_a')).not.toBeNull();
+      });
+    });
   });
 
   describe("a type list's widget", () => {

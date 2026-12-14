@@ -1,6 +1,7 @@
 import { use, useCallback, useMemo, memo } from 'react';
 import type { ReactElement } from 'react';
 import {
+  allowsNoValueUntyped,
   ANY_OF_KEY,
   besideOptionsId,
   expandRefCycle,
@@ -84,7 +85,6 @@ import getFieldWidget, {
   getFieldErrorProps,
   getSelectSchemaInfo,
   getTemplateParts,
-  allowsNoValue,
   allowsValueWithoutOwn,
   withoutAdditionalFlag,
   withoutDescribers,
@@ -1041,9 +1041,10 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
 }
 
 /** Whether `SchemaField` renders nothing for the retrieved `schema` it would render with `field`: one declaring no
- * keyword, which allows any value, whatever the field; and one that allows no value, whatever spells it, unless the
- * field's own value is what leaves it allowing none, where its `ui:field`, the fallback UI or a form's own
- * `FallbackField` keeps rendering for the user to correct the value. The built-in `FallbackField` without the fallback
+ * keyword, which allows any value, whatever the field; and one that allows no value and has no type of its own, as
+ * `allowsNoValueUntyped()` reads it, whatever spells it, unless the field's own value is what leaves it allowing none,
+ * where its `ui:field`, the fallback UI or a form's own `FallbackField` keeps rendering for the user to correct the
+ * value. The built-in `FallbackField` without the fallback
  * UI only shows the unsupported-field message, which never fits such a field
  *
  * @param schema - The retrieved schema of the field
@@ -1064,9 +1065,9 @@ function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType
   if (Object.keys(schema).length === 0) {
     return true;
   }
-  // A field with a type of its own, written or read from its keywords as an object's `properties`, keeps its control, so
-  // a value that leaves it, or the root, allowing none can still be changed back
-  if (getSchemaType<S>(schema) !== undefined || !allowsNoValue<S>(schema)) {
+  // A field with a type of its own keeps its control, so a value that leaves it, or the root, allowing none can still be
+  // changed back
+  if (!allowsNoValueUntyped<S>(schema)) {
     return false;
   }
   if (field === FallbackField && !registry.globalFormOptions.useFallbackUiForUnsupportedType) {

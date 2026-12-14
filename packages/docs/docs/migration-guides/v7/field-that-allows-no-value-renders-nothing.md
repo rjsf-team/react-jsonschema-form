@@ -9,7 +9,7 @@ affects: [appearance, experience]
 
 ## Detect
 
-A field's type is the `type` it names, or the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`. A field with a type keeps its control.
+A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type keeps its control.
 
 - In your schema, a field with no type of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
 - In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.

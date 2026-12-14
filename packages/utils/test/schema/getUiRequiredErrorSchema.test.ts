@@ -997,6 +997,11 @@ describe('getUiRequiredErrorSchema()', () => {
   it.each<[string, RJSFSchema]>([
     ['a typed field', { type: 'string', not: {} }],
     ['an object read from its properties', { properties: { a: { type: 'string' } }, not: {} }],
+    ['a select of untyped constants', { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} }],
+    [
+      'an untyped field with object options',
+      { anyOf: [{ type: 'object', properties: { a: { type: 'string' } } }], not: {} },
+    ],
   ])('reports a missing ui:required field that allows no value but keeps its control: %s (#6085)', (_, x) => {
     const schema: RJSFSchema = { type: 'object', properties: { x } };
     const uiSchema: UiSchema = { x: { 'ui:required': true } };

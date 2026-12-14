@@ -1261,6 +1261,100 @@ describe('ObjectField', () => {
           expect(node.querySelector('#root_gone__internalTypeSelector')).toBeNull();
         },
       );
+
+      describe('an untyped property with anyOf/oneOf options', () => {
+        const options: RJSFSchema = {
+          oneOf: [
+            { title: 'A', type: 'object', properties: { a: str } },
+            { title: 'B', type: 'object', properties: { b: str } },
+          ],
+        };
+
+        it.each<[string, Record<string, unknown>]>([
+          ['with no data', {}],
+          ['holding the value its if requires', { x: { a: 'v' } }],
+        ])('keeps its option selector where its own else is false, %s', (_, formData) => {
+          const { node } = createFormComponent({
+            schema: { type: 'object', properties: { x: { ...options, if: { required: ['a'] }, else: false } } },
+            formData,
+          });
+          expect(node.querySelector('select#root_x__oneof_select')).not.toBeNull();
+          expect(node.querySelector('input#root_x_a')).not.toBeNull();
+        });
+
+        it('keeps its option selector as the user clears the value its own if requires', async () => {
+          const { node } = createFormComponent({
+            schema: { type: 'object', properties: { x: { ...options, if: { required: ['a'] }, else: false } } },
+            formData: { x: { a: 'v' } },
+          });
+
+          await user.clear(elementOf(node, 'input#root_x_a'));
+
+          expect(node.querySelector('select#root_x__oneof_select')).not.toBeNull();
+          expect(node.querySelector('input#root_x_a')).not.toBeNull();
+        });
+
+        it.each<[string, RJSFSchema]>([
+          ['not: {}', { not: {} }],
+          ['a $ref to false', { $ref: '#/$defs/Never' }],
+        ])("keeps its option selector where a sibling's then gives it %s", (_, branch) => {
+          const { node } = createFormComponent({
+            schema: {
+              $defs: { Never: false },
+              type: 'object',
+              properties: { m: str, x: options },
+              if: { properties: { m: { const: 'on' } }, required: ['m'] },
+              then: { properties: { x: branch } },
+            },
+            formData: { m: 'on' },
+          });
+          expect(node.querySelector('select#root_x__oneof_select')).not.toBeNull();
+        });
+
+        it("renders nothing where a sibling's then sets it to false", () => {
+          const { node } = createFormComponent({
+            schema: {
+              type: 'object',
+              properties: { m: str, x: options },
+              if: { properties: { m: { const: 'on' } }, required: ['m'] },
+              then: { properties: { x: false } },
+            },
+            formData: { m: 'on' },
+          });
+          expect(node.querySelector('select#root_x__oneof_select')).toBeNull();
+          expect(node.querySelector('#root_m')).not.toBeNull();
+        });
+
+        it('reports a missing ui:required select of untyped constants on submit', async () => {
+          const { node, onError, onSubmit } = createFormComponent({
+            schema: {
+              type: 'object',
+              properties: {
+                x: {
+                  oneOf: [
+                    { const: 'a', title: 'A' },
+                    { const: 'b', title: 'B' },
+                  ],
+                },
+                k: str,
+              },
+              if: { required: ['k'] },
+              else: { properties: { x: { not: {} } } },
+            },
+            uiSchema: { x: { 'ui:required': true } },
+            formData: {},
+            noHtml5Validate: true,
+          });
+          expect(node.querySelector('select#root_x')).not.toBeNull();
+
+          await submitForm(node, user);
+
+          expect(onSubmit).not.toHaveBeenCalled();
+          expect(onError).toHaveBeenCalledWith([
+            expect.objectContaining({ property: '.x', message: "must have required property 'x'" }),
+          ]);
+        });
+      });
     });
   });
 

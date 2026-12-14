@@ -295,6 +295,30 @@ describe('a cell of a layout grid', () => {
       { x: { kind: 'a' } },
       'input#root_x_y',
     ],
+    [
+      'an untyped property with oneOf options whose else is false',
+      {
+        type: 'object',
+        properties: {
+          x: {
+            oneOf: [
+              { title: 'A', type: 'object', properties: { y: { type: 'string' } } },
+              { title: 'B', type: 'object', properties: { z: { type: 'string' } } },
+            ],
+            if: { required: ['y'] },
+            else: false,
+          },
+        },
+      },
+      { x: {} },
+      'select#root_x__oneof_select',
+    ],
+    [
+      'an untyped select of constants that is not: {}',
+      { type: 'object', properties: { x: { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} } } },
+      {},
+      'select#root_x',
+    ],
   ])('renders the field of a cell whose value is valid: %s (#6085)', (_, schema, formData, selector) => {
     const { node } = createFormComponent({ schema, uiSchema: grid({ name: 'x', render: Placeholder }), formData });
 
