@@ -20,7 +20,7 @@ const DAISYUI_SLUG = 'daisyui-renders-core-components';
 const DAISYUI_FIELD_SLUG = 'daisyui-field-label-and-widget-markup-changed';
 const DAISYUI_WRAPPER_SLUG = 'daisyui-ui-class-names-and-style-on-field-wrapper';
 const BOOTSTRAP_SLUG = 'bootstrap-3-markup-moved-to-bootstrap3';
-const GUIDE = 'https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/';
+const guideUrl = (slug: string) => `https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/${slug}`;
 /** Core's v6 marker classes that v7 renders with the `rjsf-` prefix and nothing else changed */
 export const RENAMED = [
   'field-description',
@@ -961,7 +961,7 @@ function run(
             own === DAISYUI_SLUG && !theme ? 'possible' : 'flagged',
             node,
             0,
-            `a CSS module isn’t rewritten; in its \`:global\` selectors, ${advice}, see ${GUIDE}${own}`,
+            `a CSS module isn’t rewritten; in its \`:global\` selectors, ${advice}, see ${guideUrl(own)}`,
             own,
           );
           renamed.push(...entries.splice(0));
