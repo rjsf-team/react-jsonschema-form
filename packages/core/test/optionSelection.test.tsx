@@ -4714,6 +4714,34 @@ describe('option selection as form state', () => {
     expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a', x: 'xx' } });
   });
 
+  describe('two lists whose options each name a definition by $ref (#6033)', () => {
+    const string: RJSFSchema = { type: 'string' };
+    const definitions: RJSFSchema['definitions'] = {
+      A: { title: 'A', properties: { kind: { const: 'a' }, aa: string }, required: ['kind'] },
+      B: { title: 'B', properties: { kind: { const: 'b' }, bb: string }, required: ['kind'] },
+      X: { title: 'X', properties: { x: { type: 'string', default: 'dx' } }, required: ['x'] },
+      Y: { title: 'Y', properties: { y: string }, required: ['y'] },
+    };
+    const named = (...names: string[]) => names.map((name) => ({ $ref: `#/definitions/${name}` }));
+    const schema: RJSFSchema = {
+      definitions,
+      type: 'object',
+      properties: {
+        p: { type: 'object', oneOf: named('A', 'B'), if: true, then: { oneOf: named('X', 'Y') } },
+      },
+    };
+
+    it('offers each pair, fills the defaults of both and submits', async () => {
+      const { node, onSubmit } = createFormComponent({ schema });
+      const select = selectOf(node, 'root_p__oneof_select');
+      expect([...select.options].map(({ text }) => text)).toEqual(['A, X', 'A, Y', 'B, X', 'B, Y']);
+
+      await submitForm(node, user);
+
+      expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a', x: 'dx' } });
+    });
+  });
+
   it('offers each pair of the lists both options of a merged pair hold, labelled after both (#5979)', () => {
     const atLeastOne = (pinned: RJSFSchema, ...keys: string[]): RJSFSchema => ({
       ...pinned,

@@ -277,6 +277,54 @@ export default function precompiledCoverageTests(buildValidator: BuildPrecompile
       expect(inner).toHaveLength(4);
       expect(schemaUtils.getClosestMatchingOption(formData, inner, 0, undefined, pair)).toBe(3);
     });
+    it.each(['then', 'allOf'])(
+      'scores the options of a list both options of a pair under %s declare below it (#6033)',
+      (key) => {
+        const atLeastOne = (...keys: string[]): RJSFSchema => ({
+          type: 'object',
+          properties: Object.fromEntries(keys.map((name) => [name, { type: 'string' }])),
+          anyOf: keys.map((name) => ({ required: [name] })),
+        });
+        const oneOf: RJSFSchema[] = [
+          { properties: { kind: { const: 'a' }, q: atLeastOne('a1', 'a2') }, required: ['kind'] },
+          { properties: { kind: { const: 'b' } }, required: ['kind'] },
+        ];
+        const branch: RJSFSchema = { oneOf: [{ properties: { q: atLeastOne('x1', 'x2') } }, Y_OPTION] };
+        const declared: RJSFSchema = {
+          type: 'object',
+          oneOf,
+          ...(key === 'then' ? { if: true, then: branch } : { allOf: [branch] }),
+        };
+        const rootSchema: RJSFSchema = { type: 'object', properties: { p: declared } };
+        const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+        const formData = { kind: 'a', q: { a2: 'v', x2: 'v' } };
+        const options = (schemaUtils.retrieveSchema(declared, formData).oneOf ?? []) as RJSFSchema[];
+        expect(schemaUtils.getClosestMatchingOption(formData, options, 0)).toBe(0);
+        const q = schemaUtils.retrieveSchema(options[0].properties?.q as RJSFSchema, formData.q);
+        expect(q.anyOf).toHaveLength(4);
+        expect(schemaUtils.getClosestMatchingOption(formData.q, q.anyOf as RJSFSchema[], 0)).toBe(3);
+      },
+    );
+    it('scores a merged option by each definition its options name (#6033)', () => {
+      const has = (key: string): RJSFSchema => ({ required: [key] });
+      const named = (...names: string[]) => names.map((name) => ({ $ref: `#/definitions/${name}` }));
+      const p: RJSFSchema = {
+        type: 'object',
+        properties: Object.fromEntries(['a1', 'a2', 'x1', 'x2'].map((key) => [key, { type: 'string' }])),
+        oneOf: named('a1', 'a2'),
+        allOf: [{ oneOf: named('x1', 'x2') }],
+      };
+      const rootSchema: RJSFSchema = {
+        definitions: { a1: has('a1'), a2: has('a2'), x1: has('x1'), x2: has('x2') },
+        type: 'object',
+        properties: { p },
+      };
+      const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);
+      const indexFor = (formData: Record<string, string>) =>
+        schemaUtils.getFirstMatchingOption(formData, schemaUtils.retrieveSchema(p, formData).oneOf as RJSFSchema[]);
+      expect(indexFor({ a2: 'q', x1: 'q' })).toBe(2);
+      expect(indexFor({ a2: 'q', x2: 'q' })).toBe(3);
+    });
     it('scores an option merged with one stating only a required, its required loosened', () => {
       const rootSchema = SCHEMA_REQUIRED_ONLY_PAIR;
       const schemaUtils = createSchemaUtils({ validator: buildValidator(rootSchema) }, rootSchema);

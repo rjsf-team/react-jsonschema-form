@@ -6,13 +6,11 @@ import {
   ADDITIONAL_PROPERTIES_KEY,
   ALL_OF_KEY,
   ANY_OF_KEY,
-  CONST_KEY,
   DEPENDENCIES_KEY,
   DEPENDENT_REQUIRED_KEY,
   DEPENDENT_SCHEMAS_KEY,
   DISCRIMINATOR_PATH,
   ELSE_KEY,
-  ENUM_KEY,
   IF_KEY,
   ITEMS_KEY,
   NOT_KEY,
@@ -39,7 +37,9 @@ import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeyword
 import shallowAllOfMerge, {
   mergeBranchPair,
   ANNOTATION_KEYS,
+  alongRefs,
   closeOver,
+  forEachMet,
   isRefPair,
   mergedPair,
   mergeOptionLists,
@@ -48,7 +48,7 @@ import shallowAllOfMerge, {
   takesKey,
   withoutInPlaceKeys,
 } from '../shallowAllOfMerge.ts';
-import type { KeepsOpen } from '../shallowAllOfMerge.ts';
+import type { KeepsOpen, ResolveRef } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
@@ -1309,7 +1309,7 @@ function besideLists<S extends StrictRJSFSchema>(
   keyword: string,
   schemas: readonly object[],
   enclosing: readonly object[],
-): [JSONSchema7[], (schema: object) => JSONSchema7 | undefined] {
+): [JSONSchema7[], ResolveRef] {
   const originals = new Map<object, object>();
   const withoutLists = (schema: object): object => {
     const allOf: unknown = Reflect.get(schema, ALL_OF_KEY);
@@ -1340,14 +1340,16 @@ function besideLists<S extends StrictRJSFSchema>(
       .find((id) => id !== undefined);
   const resolve = (schema: object) => {
     const id = nodeOf(schema);
-    /* v8 ignore next -- a schema holding a `$ref`, beside the lists or among their options, is one the graph parsed, a
-     * copy of one, or an option a merge built from one: `inPlaceResolved()` passes the schemas beside the lists, a
-     * pair's `withoutClosedAdditionalProperties()` the subschemas describing a value, and `namedDefinition()` the
-     * lists' written options, for `optionLeaves()` and the exact-match test; the plan's own copies leave `$ref` out */
-    const ref = id === undefined ? undefined : (graph.node(id) as ObjectNode<S>).ref;
-    /* v8 ignore next -- a `$ref` the graph parsed records what it resolves to, an invalid node for nothing, for each of
-     * the callers above */
-    const definition = ref === undefined ? undefined : graph.node(ref);
+    // A subschema of an option a merge built, such as a property two options declare, is a copy that records no source,
+    // so its `$ref` is read against the root, as retrieval reads it
+    const { graph: holder, node } =
+      id === undefined ? graph.adopt({ [REF_KEY]: Reflect.get(schema, REF_KEY) } as S) : { graph, node: id };
+    const { ref } = holder.node(node) as ObjectNode<S>;
+    /* v8 ignore next -- a `$ref` the graph parsed records what it resolves to, an invalid node for nothing */
+    const definition = ref === undefined ? undefined : holder.node(ref);
+    if (definition?.kind === 'boolean') {
+      return definition.value;
+    }
     return definition?.kind === 'schema' ? (definition.raw as JSONSchema7) : undefined;
   };
   const beside = [
@@ -1359,79 +1361,58 @@ function besideLists<S extends StrictRJSFSchema>(
 
 /** Returns the option a field's `left` and a branch's `right` merge to: the data meets both, so the pair keeps both's
  * constraints, merged as an `allOf` pair is with the field's keys first, and the branch's annotations, so a `then`
- * still relabels the field's options. A pair no data can meet, which the merge rejects or whose `$ref`s or `const`s
- * differ, is undefined, as is one holding `false`
+ * still relabels the field's options. A pair no data can meet, which the merge rejects or whose `const`s differ, is
+ * undefined, as is one holding `false`
  */
 function branchPair(
   left: JSONSchema7Definition,
   right: JSONSchema7Definition,
   outside: readonly JSONSchema7[],
   unchecked: readonly JSONSchema7[],
-  resolve?: (schema: JSONSchema7) => JSONSchema7 | undefined,
+  resolve?: ResolveRef,
 ): JSONSchema7Definition | undefined {
-  if (isObject(left) && isObject(right) && pairConflicts(left, right)) {
+  if ([left, right].some((option) => alongRefs(option, resolve) === false) || pairConflicts(left, right, resolve)) {
     return undefined;
   }
-  const merged = mergedPair(left, right, outside, unchecked, resolve, branchPair);
-  return merged === undefined || merged === false ? undefined : withAnnotationsOf(merged, right);
+  return mergedPair(left, right, outside, unchecked, resolve, branchPair, true);
 }
 
-/** Returns whether `left` and `right`, or two properties they both declare, name different `$ref`s or `const`s, which
- * the merge would keep the first of, or a `const` the other's `enum` leaves out, which it keeps beside it. shortcut:
- * two `$ref`s are compared by name, not by what they resolve to; upgrade if a branch's options reference definitions
- * the field's own options also meet
+/** Returns whether `left` and `right`, or two properties they both declare, name different `const`s, which the merge
+ * would keep the first of, a `const` the other's `enum` leaves out, which it keeps beside it, or `type`s no value meets
+ * both of, each read along its `$ref`s. `seen` holds the pairs compared so far, which recursive
+ * definitions meet again: one that conflicts ends the whole comparison, so a pair met again adds nothing
  */
-function pairConflicts(left: object, right: object): boolean {
-  const [ref, otherRef] = [left, right].map((schema): unknown => Reflect.get(schema, REF_KEY));
-  const [value, other] = [left, right].map((schema): unknown => Reflect.get(schema, CONST_KEY));
-  const [values, otherValues] = [left, right].map((schema): unknown => Reflect.get(schema, ENUM_KEY));
-  if (
-    (typeof ref === 'string' && typeof otherRef === 'string' && ref !== otherRef) ||
-    (value !== undefined && other !== undefined && !deepEquals(value, other)) ||
-    outsideEnum(value, otherValues) ||
-    outsideEnum(other, values)
-  ) {
-    return true;
+function pairConflicts(
+  left: JSONSchema7Definition,
+  right: JSONSchema7Definition,
+  resolve?: ResolveRef,
+  seen: (readonly [unknown, unknown])[] = [],
+): boolean {
+  if (seen.some(([one, other]) => one === left && other === right)) {
+    return false;
   }
-  const [properties, others] = [left, right].map((schema): unknown => Reflect.get(schema, PROPERTIES_KEY));
-  return (
-    isObject(properties) &&
-    isObject(others) &&
-    Object.keys(others).some((key) => {
-      const [one, another]: unknown[] = [Reflect.get(properties, key), Reflect.get(others, key)];
-      return Object.hasOwn(properties, key) && isObject(one) && isObject(another) && pairConflicts(one, another);
-    })
+  seen.push([left, right]);
+  const [parts, others] = [left, right].map((option) => alongRefs(option, resolve) || []);
+  return parts.some(({ properties = {}, ...part }) =>
+    others.some(
+      (other) =>
+        (part.const !== undefined && other.const !== undefined && !deepEquals(part.const, other.const)) ||
+        outsideEnum(part.const, other.enum) ||
+        outsideEnum(other.const, part.enum) ||
+        (part.type !== undefined &&
+          other.type !== undefined &&
+          narrowedTypes([part.type].flat(), [other.type].flat()).length === 0) ||
+        Object.entries(other.properties ?? {}).some(
+          ([key, property]) =>
+            Object.hasOwn(properties, key) && pairConflicts(properties[key], property, resolve, seen),
+        ),
+    ),
   );
 }
 
 /** Returns whether `values` is an `enum` leaving out `value`, a `const` */
 function outsideEnum(value: unknown, values: unknown): boolean {
   return value !== undefined && Array.isArray(values) && !values.some((one) => deepEquals(one, value));
-}
-
-/** Returns `merged` with the annotations of `branch` laid over it, its properties' too. shortcut: annotations in the
- * branch option's `$ref` definition or in its subschemas other than `properties`, such as `items`, don't win; upgrade
- * if a `then` relabels those
- */
-function withAnnotationsOf(merged: JSONSchema7Definition, branch: unknown): JSONSchema7Definition {
-  if (typeof merged === 'boolean' || !isObject(branch)) {
-    return merged;
-  }
-  const result: Record<string, unknown> = { ...merged };
-  for (const key of ANNOTATION_KEYS.filter((annotation) => Object.hasOwn(branch, annotation))) {
-    result[key] = Reflect.get(branch, key);
-  }
-  const { properties } = merged;
-  const others: unknown = Reflect.get(branch, PROPERTIES_KEY);
-  if (properties !== undefined && isObject(others)) {
-    result[PROPERTIES_KEY] = Object.fromEntries(
-      Object.entries(properties).map(([key, property]) => [
-        key,
-        Object.hasOwn(others, key) ? withAnnotationsOf(property, Reflect.get(others, key)) : property,
-      ]),
-    );
-  }
-  return result;
 }
 
 /** Returns the `allOf` entries `schemas` hold themselves, which merging the schemas as the `allOf` of them leaves as they
@@ -2091,8 +2072,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
   }
 
   /** Sets on `merged`, the merge of `branch` over `own`, the options `mergeBranchOver()` offers for each list both hold
-   * under a keyword, and does so for each property, pattern, extra key, item and tuple position both declare, as a
-   * parent's `then` declaring a property's list, which `mergeBranchPair()` leaves the branch's, is met alike
+   * under a keyword, and does so for each subschema both declare, see `forEachMet()`, as a parent's `then` declaring a
+   * property's list, which `mergeBranchPair()` leaves the branch's, is met alike
    */
   private mergeListsOver(
     own: object,
@@ -2136,59 +2117,14 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         }
       }
     }
-    // `mergeBranchPair()` built each subschema holding a list both declare anew, so it is set on in place. A
-    // pattern, an `additionalProperties` or `unevaluatedProperties`, an `items` describing every item and an
-    // `additionalItems` or `unevaluatedItems` describing those past a tuple are met as a property is, since an extra key
-    // or an item is rendered from what this merge leaves under them
     // shortcut: a subschema's own `allOf` entries close a pair as written, so a `$ref` among them isn't followed to a
     // closing definition, which the field's own plan, retrieving it again, follows; upgrade if this merge's result has to
     // close such a pair itself
-    const pair = (subschema: unknown, declared: unknown, mergedSubschema: unknown) => {
-      // A subschema that is one side's own, where the other's describes nothing, was built from no pair to set a list on
-      if (
-        isObject(subschema) &&
-        isObject(declared) &&
-        isObject(mergedSubschema) &&
-        mergedSubschema !== subschema &&
-        mergedSubschema !== declared
-      ) {
-        this.mergeListsOver(subschema, declared, mergedSubschema, () => [
-          declared,
-          ...ownAllOf([subschema, declared]).filter(isObject),
-        ]);
-      }
-    };
-    const meet = (holder: object, other: object, mergedHolder: object, key: string) =>
-      pair(Reflect.get(holder, key), Reflect.get(other, key), Reflect.get(mergedHolder, key));
-    for (const keyword of [PROPERTIES_KEY, PATTERN_PROPERTIES_KEY]) {
-      const [holders, others, mergedHolders] = [own, branch, merged].map((schema): unknown =>
-        Reflect.get(schema, keyword),
-      );
-      if (isObject(holders) && isObject(others) && isObject(mergedHolders)) {
-        for (const key of Object.keys(others).filter((name) => Object.hasOwn(holders, name))) {
-          meet(holders, others, mergedHolders, key);
-        }
-      }
-    }
-    for (const keyword of [ADDITIONAL_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY, UNEVALUATED_ITEMS_KEY]) {
-      meet(own, branch, merged, keyword);
-    }
-    // The schema each has for the items past its tuple, or for every item, is under a keyword its draft names
-    const [ownRest, branchRest, rest] = [own, branch, merged].map((schema): unknown => {
-      const items: unknown = Reflect.get(schema, ITEMS_KEY);
-      const single = Array.isArray(Reflect.get(schema, PREFIX_ITEMS_KEY)) || isObject(items);
-      return single ? items : Reflect.get(schema, ADDITIONAL_ITEMS_KEY);
-    });
-    pair(ownRest, branchRest, rest);
-    // The tuple of each, under either keyword, as one declaring `items` meets one declaring `prefixItems`
-    const [ownTuple, branchTuple, tuple] = [own, branch, merged].map((schema) =>
-      [PREFIX_ITEMS_KEY, ITEMS_KEY].map((keyword): unknown => Reflect.get(schema, keyword)).find(Array.isArray),
-    );
-    // A position one side's tuple doesn't reach is met with what that side has for the items past it, or for every item,
-    // its `unevaluatedItems` where it declares no other. A position the merge left one side's own is paired with nothing
-    const past = (schema: object, declared: unknown): unknown => declared ?? Reflect.get(schema, UNEVALUATED_ITEMS_KEY);
-    tuple?.forEach((position: unknown, at) =>
-      pair(ownTuple?.[at] ?? past(own, ownRest), branchTuple?.[at] ?? past(branch, branchRest), position),
+    forEachMet(own, branch, merged, (subschema, declared, met) =>
+      this.mergeListsOver(subschema, declared, met, () => [
+        declared,
+        ...ownAllOf([subschema, declared]).filter(isObject),
+      ]),
     );
   }
 

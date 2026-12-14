@@ -2133,6 +2133,146 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       });
     });
   });
+  describe('two lists whose options each name a definition by $ref (#6033)', () => {
+    const string: RJSFSchema = { type: 'string' };
+    const definitions: Record<string, RJSFSchema | boolean> = {
+      A: { title: 'A', properties: { kind: { const: 'a' }, a: string }, required: ['kind'] },
+      B: { title: 'B', properties: { kind: { const: 'b' }, b: string }, required: ['kind'] },
+      X: { title: 'X', properties: { x: string }, required: ['x'] },
+      Y: { title: 'Y', properties: { y: string }, required: ['y'] },
+      A2: { title: 'A2', properties: { kind: { const: 'a' }, a2: string }, required: ['kind'] },
+      B2: { title: 'B2', properties: { kind: { const: 'b' }, b2: string }, required: ['kind'] },
+      Alias: { $ref: '#/definitions/X' },
+      Text: { title: 'Text', type: 'string' },
+      Code: { title: 'Code', type: 'string', maxLength: 3 },
+      Size: { title: 'Size', type: 'object', properties: { size: string } },
+      Never: false,
+      Anything: true,
+      Tree: { title: 'Tree', properties: { next: { $ref: '#/definitions/Tree' }, leaf: string } },
+      Chain: { title: 'Chain', properties: { next: { $ref: '#/definitions/Chain' }, link: string } },
+    };
+    const named = (...names: string[]): RJSFSchema[] => names.map((name) => ({ $ref: `#/definitions/${name}` }));
+    const under = {
+      then: (own: RJSFSchema[], other: RJSFSchema[]): RJSFSchema => ({
+        oneOf: own,
+        if: true,
+        then: { oneOf: other },
+      }),
+      allOf: (own: RJSFSchema[], other: RJSFSchema[]): RJSFSchema => ({ oneOf: own, allOf: [{ oneOf: other }] }),
+    };
+    // Compared without the markers the form's own readers follow
+    const optionsOf = (field: RJSFSchema) => {
+      const retrieved = retrieveSchema({ validator: testValidator }, field, { definitions, properties: { p: field } });
+      return (JSON.parse(JSON.stringify(retrieved)) as RJSFSchema).oneOf;
+    };
+
+    it("offers each pair, keeping the field's $ref beside the keywords of the branch's definition", () => {
+      expect(optionsOf(under.then(named('A', 'B'), named('X', 'Y')))).toEqual([
+        { $ref: '#/definitions/A', title: 'X', properties: { x: string }, required: ['x'] },
+        { $ref: '#/definitions/A', title: 'Y', properties: { y: string }, required: ['y'] },
+        { $ref: '#/definitions/B', title: 'X', properties: { x: string }, required: ['x'] },
+        { $ref: '#/definitions/B', title: 'Y', properties: { y: string }, required: ['y'] },
+      ]);
+    });
+    it("lays the annotations of a then's definition over those beside the field's $ref (#6033)", () => {
+      const beside = { ...named('A')[0], title: 'Own', properties: { x: { title: 'Own x' } } };
+      const X: RJSFSchema = { title: 'X', properties: { x: { title: 'X x' } } };
+      const field = under.then([beside], named('X'));
+      const root: RJSFSchema = { definitions: { ...definitions, X }, properties: { p: field } };
+      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toMatchObject([
+        { $ref: '#/definitions/A', title: 'X', properties: { x: { title: 'X x' } } },
+      ]);
+    });
+    it("leaves the annotations of an allOf entry's definition to those of the field's", () => {
+      expect(optionsOf(under.allOf(named('A'), named('X', 'Y')))).toEqual([
+        { $ref: '#/definitions/A', properties: { x: string }, required: ['x'] },
+        { $ref: '#/definitions/A', properties: { y: string }, required: ['y'] },
+      ]);
+    });
+    it.each(['then'] as const)('leaves out a pair whose definitions no data meets both of, under %s', (key) => {
+      const pairs = (own: RJSFSchema[], other: RJSFSchema[]) =>
+        optionsOf({ type: 'object', ...under[key](own, other) })?.map((option) => (option as RJSFSchema).$ref);
+      expect(pairs(named('A', 'B'), named('A2', 'B2'))).toEqual(['#/definitions/A', '#/definitions/B']);
+      expect(pairs(named('Text', 'Size'), named('Code'))).toEqual(['#/definitions/Text']);
+    });
+    it.each(['then', 'allOf'] as const)('leaves out a pair whose definitions the merge rejects, under %s', (key) => {
+      const kind = (value: string, name: string): RJSFSchema => ({
+        properties: { kind: { enum: [value] }, [name]: string },
+        required: ['kind'],
+      });
+      const field: RJSFSchema = { type: 'object', ...under[key](named('A', 'B'), named('X', 'Y')) };
+      const root: RJSFSchema = {
+        definitions: { A: kind('a', 'a1'), B: kind('b', 'b1'), X: kind('a', 'a2'), Y: kind('b', 'b2') },
+        properties: { p: field },
+      };
+      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toMatchObject([
+        { $ref: '#/definitions/A', properties: { a2: string } },
+        { $ref: '#/definitions/B', properties: { b2: string } },
+      ]);
+    });
+    it("leaves out a then's pair naming a definition that is false, and keeps the branch's list where each does", () => {
+      expect(optionsOf(under.then(named('Never', 'A'), named('X')))).toHaveLength(1);
+      expect(optionsOf(under.then(named('A'), named('Never')))).toEqual(named('Never'));
+    });
+    it("keeps the false an allOf entry's pair merges to, as for an option that is false", () => {
+      expect(optionsOf(under.allOf(named('A'), named('Never')))).toEqual([false]);
+      expect(optionsOf(under.allOf(named('Never'), named('X')))).toEqual([
+        { $ref: '#/definitions/Never', title: 'X', properties: { x: string }, required: ['x'] },
+      ]);
+    });
+    it('reads a chain of $refs, the keywords beside each before its definition, and a definition that is true', () => {
+      const beside = { ...named('Alias')[0], title: 'Own', properties: { z: string }, required: ['z'] };
+      expect(optionsOf(under.then(named('A'), [beside]))).toEqual([
+        { $ref: '#/definitions/A', title: 'Own', properties: { z: string, x: string }, required: ['z', 'x'] },
+      ]);
+      expect(optionsOf(under.then(named('A'), named('Anything')))).toEqual(named('A'));
+    });
+    it("keeps the branch's list where the merge rejects each pair, and a property one option of a pair forbids", () => {
+      const disjoint: RJSFSchema[] = [{ enum: [2] }];
+      expect(optionsOf(under.then([{ enum: [1] }], disjoint))).toEqual(disjoint);
+      expect(optionsOf(under.then([{ properties: { a: false } }], [{ properties: { a: string } }]))).toEqual([
+        { properties: { a: false } },
+      ]);
+    });
+    it('reads two definitions each naming itself one level deep', () => {
+      expect(optionsOf(under.then(named('Tree'), named('Chain')))).toEqual([
+        {
+          $ref: '#/definitions/Tree',
+          title: 'Chain',
+          properties: { next: { $ref: '#/definitions/Chain' }, link: string },
+        },
+      ]);
+    });
+    it('keeps both definitions of a property two options name different ones for', () => {
+      const own: RJSFSchema = { properties: { p: { $ref: '#/definitions/Text' }, q: string } };
+      const other: RJSFSchema = { properties: { p: { $ref: '#/definitions/Code' }, q: string } };
+      expect(optionsOf(under.then([own], [other]))).toEqual([
+        {
+          properties: {
+            p: { $ref: '#/definitions/Text', title: 'Code', type: 'string', maxLength: 3 },
+            q: string,
+          },
+        },
+      ]);
+    });
+    it("reads the definition a property names that a branch's own lists merged first", () => {
+      const declaring = (name: string): RJSFSchema[] => [{ properties: { p: named(name)[0] } }];
+      const then: RJSFSchema = { oneOf: declaring('X'), allOf: [{ oneOf: declaring('Y') }] };
+      expect(optionsOf({ oneOf: declaring('Size'), if: true, then })).toMatchObject([
+        { properties: { p: { $ref: '#/definitions/Size', properties: { x: string, y: string } } } },
+      ]);
+    });
+    it('compares two definitions naming themselves under many properties without trying each order of them', () => {
+      const naming = (name: string): RJSFSchema => ({
+        properties: Object.fromEntries(
+          Array.from({ length: 14 }, (_, at) => [`k${at}`, { $ref: `#/definitions/${name}` }]),
+        ),
+      });
+      const field: RJSFSchema = under.then(named('L'), named('R'));
+      const root: RJSFSchema = { definitions: { L: naming('L'), R: naming('R') }, properties: { p: field } };
+      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(1);
+    });
+  });
   describe("the options a then, else or dependencies schema holding a list beside the field's own offers (#5930)", () => {
     const A: RJSFSchema = { properties: { a: { type: 'string' } } };
     const B: RJSFSchema = { properties: { b: { type: 'string' } } };

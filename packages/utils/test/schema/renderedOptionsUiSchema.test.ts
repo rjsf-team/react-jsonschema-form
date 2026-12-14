@@ -81,7 +81,7 @@ describe('renderedOptionsUiSchema()', () => {
     },
   );
 
-  it("hands back the entries as they stand where every pair of a then's list with the field's names different $refs", () => {
+  it("gives each option built from two $refs the entry of the field's option, under a then (#6033)", () => {
     const field: RJSFSchema = {
       definitions: { A, B, C, D },
       type: 'object',
@@ -89,7 +89,7 @@ describe('renderedOptionsUiSchema()', () => {
       if: true,
       then: { oneOf: [{ $ref: '#/definitions/C' }, { $ref: '#/definitions/D' }] },
     };
-    expect(entriesOf(field)).toEqual([uiA, uiB]);
+    expect(entriesOf(field)).toEqual([uiA, uiA, uiB, uiB]);
   });
 
   it("gives each option a then's list rebuilds over an allOf entry's the entry of the field's option it was built from", () => {
@@ -1428,8 +1428,8 @@ describe('renderedOptionTitles()', () => {
     const root: RJSFSchema = {
       type: 'object',
       definitions: {
-        X: titled('X', { properties: { x: { type: 'string' } } }),
-        Y: titled('Y', { properties: { y: { type: 'string' } } }),
+        X: titled('X', { properties: { x: { const: 1 } } }),
+        Y: titled('Y', { properties: { x: { const: 2 } } }),
       },
       oneOf: [option({ $ref: '#/definitions/X' })],
       if: true,
