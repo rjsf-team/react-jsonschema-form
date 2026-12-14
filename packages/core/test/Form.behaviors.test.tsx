@@ -749,6 +749,65 @@ describe('omitExtraData on submit', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { kind: 'simple' } }), expect.anything());
   });
 
+  describe.each<[string, RJSFSchema | false]>([
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+  ])('a loaded value that a schema that is %s rejects (#6167)', (_, never) => {
+    it('is kept and reported where its own then rejects it, until the user corrects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { type: 'string', if: { const: 'b' }, then: never }, t: { type: 'string' } },
+        },
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+      expect(fieldErrorsById(node).root_s).not.toHaveLength(0);
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      expect(input).toHaveValue('b');
+
+      await user.clear(input);
+      await user.type(input, 'a');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { s: 'a', t: 'y' } }),
+        expect.anything(),
+      );
+    });
+
+    it('is kept with the rest of its object and reported where a dependencies entry rejects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { name: { type: 'string' }, legacy: { type: 'string' } },
+          dependencies: { legacy: never },
+        },
+        initialFormData: { name: 'n', legacy: 'x' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith([expect.objectContaining({ name: 'false schema', property: '' })]);
+      expect(errorListMessages(node)).not.toHaveLength(0);
+      expect(elementOf(node, '#root_name', HTMLInputElement)).toHaveValue('n');
+
+      await user.clear(elementOf(node, '#root_legacy', HTMLInputElement));
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { name: 'n' } }), expect.anything());
+    });
+  });
+
   const keyedOptions: RJSFSchema[] = [
     { properties: { a: { const: '1' } }, unevaluatedProperties: false },
     { properties: { a: { const: '2' }, extra: {} } },

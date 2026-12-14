@@ -44,6 +44,7 @@ import {
   TranslatableString,
   templateMarksRequired,
   withoutFieldOptions,
+  ownValueRejectedAt,
 } from '@rjsf/utils';
 import type {
   EnumOptionsType,
@@ -68,7 +69,6 @@ import {
   declaresProperty,
   getContainerErrorProps,
   getContainerHeading,
-  ownValueRejectedAt,
   showsOwnHeadingWithoutPlan,
   storedValue,
   withGlobalUiOptions,

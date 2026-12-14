@@ -1678,59 +1678,118 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({});
       });
 
-      // Pinned as both spellings drop today: a branch that rejects the value drops it, and a dependency entry the whole
-      // object, rather than keeping it for the validator to reject, which is left to a follow-up (#6085, #6167)
-      it.each<[string, RJSFSchema | false]>([
+      // A value its own schema rejects is kept for the validator to report, as 6.11.1 keeps it; a field that allows no
+      // value whatever it holds is dropped (#6167)
+      describe.each<[string, RJSFSchema | false]>([
         ['false', false],
         ['a $ref to false', { $ref: '#/$defs/Never' }],
-      ])('drops what a branch that is %s rejects, as both spellings do', (_, never) => {
-        const ifThen: RJSFSchema = {
+      ])('a schema that is %s', (_, never) => {
+        const omit = (schema: RJSFSchema, data: unknown) =>
+          omitExtraData({ validator: miniValidator() }, schema, schema, data);
+        const within = (properties: RJSFSchema['properties'], rest: RJSFSchema = {}): RJSFSchema => ({
           $defs: { Never: false },
           type: 'object',
-          properties: { s: { type: 'string', if: { const: 'b' }, then: never }, t: { type: 'string' } },
-        };
-        expect(omitExtraData({ validator: miniValidator() }, ifThen, ifThen, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
-        const dependency: RJSFSchema = {
-          $defs: { Never: false },
-          type: 'object',
-          properties: { name: { type: 'string' }, legacy: { type: 'string' } },
-          dependencies: { legacy: never },
-        };
-        expect(
-          omitExtraData({ validator: miniValidator() }, dependency, dependency, { name: 'n', legacy: 'x' }),
-        ).toBeUndefined();
+          properties,
+          ...rest,
+        });
+
+        it.each<[string, RJSFSchema]>([
+          ['the then of its own if', { type: 'string', if: { const: 'b' }, then: never }],
+          ['the then of its own if, with no type', { if: { const: 'b' }, then: never }],
+          ['the else of its own if', { type: 'string', if: { const: 'ok' }, else: never }],
+        ])('keeps a value that makes %s reject it', (__, s) => {
+          const data = { s: 'b', t: 'y' };
+          expect(omit(within({ s, t: { type: 'string' } }), data)).toEqual(data);
+        });
+
+        it('keeps an object a dependencies entry rejects, without its extra keys', () => {
+          const properties: RJSFSchema['properties'] = { name: { type: 'string' }, legacy: { type: 'string' } };
+          const root = within(properties, { dependencies: { legacy: never } });
+          expect(omit(root, { name: 'n', legacy: 'x', extra: 1 })).toEqual({ name: 'n', legacy: 'x' });
+          const nested = within({
+            o: { type: 'object', properties, dependencies: { legacy: never } },
+            t: { type: 'string' },
+          });
+          expect(omit(nested, { o: { name: 'n', legacy: 'x', extra: 1 }, t: 'y' })).toEqual({
+            o: { name: 'n', legacy: 'x' },
+            t: 'y',
+          });
+        });
+
+        it.each(['anyOf', 'oneOf'] as const)(
+          'keeps an object meeting no option of an %s beside or inside a dependencies entry',
+          (key) => {
+            const options = [never, { properties: { z: { type: 'string' } }, required: ['z'] }];
+            const properties: RJSFSchema['properties'] = { s: { type: 'string' }, k: { type: 'string' } };
+            const beside = within(properties, { dependencies: { k: ['s'] }, [key]: options });
+            const inside = within(properties, { dependencies: { k: { [key]: options } } });
+            for (const schema of [beside, inside]) {
+              expect(omit(schema, { s: 'x', k: 'y' })).toEqual({ s: 'x', k: 'y' });
+            }
+          },
+        );
+
+        it('keeps an array item its own then rejects', () => {
+          const schema = within({ a: { type: 'array', items: { type: 'string', if: { const: 'b' }, then: never } } });
+          expect(omit(schema, { a: ['a', 'b', 'c'] })).toEqual({ a: ['a', 'b', 'c'] });
+        });
+
+        it('keeps an object its own then rejects, whether or not the if holds for an empty object too', () => {
+          const sIsB: RJSFSchema = { properties: { s: { const: 'b' } } };
+          for (const condition of [sIsB, { ...sIsB, required: ['s'] }]) {
+            const object: RJSFSchema = {
+              type: 'object',
+              properties: { s: { type: 'string' } },
+              if: condition,
+              then: never,
+            };
+            expect(omit({ $defs: { Never: false }, ...object }, { s: 'b', extra: 1 })).toEqual({ s: 'b' });
+            const nested = within({ o: object, t: { type: 'string' } });
+            expect(omit(nested, { o: { s: 'b', extra: 1 }, t: 'y' })).toEqual({ o: { s: 'b' }, t: 'y' });
+          }
+        });
+
+        it('keeps a property whose own value makes a condition of its parent reject it', () => {
+          const schema = within(
+            { s: { type: 'string' }, t: { type: 'string' } },
+            { if: { properties: { s: { const: 'b' } }, required: ['s'] }, then: { properties: { s: never } } },
+          );
+          expect(omit(schema, { s: 'b', t: 'y' })).toEqual({ s: 'b', t: 'y' });
+          expect(omit(schema, { s: 'c', t: 'y' })).toEqual({ s: 'c', t: 'y' });
+        });
+
+        it('drops a property a condition of its parent reading another property rejects', () => {
+          const schema = within(
+            { s: { type: 'string' }, t: { type: 'string' } },
+            { if: { properties: { t: { const: 'y' } }, required: ['t'] }, then: { properties: { s: never } } },
+          );
+          expect(omit(schema, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+          expect(omit(schema, { s: 'b', t: 'n' })).toEqual({ s: 'b', t: 'n' });
+        });
+
+        it.each<[string, RJSFSchema | false]>([
+          ['itself', never],
+          ['in an allOf', { allOf: [never] }],
+          ['in an allOf beside a type', { allOf: [{ type: 'string' }, never] }],
+          ['in an allOf beside an if of its own', { allOf: [never], if: { const: 'b' }, then: { minLength: 1 } }],
+          [
+            'in an allOf beside a dependencies entry and options no data meets',
+            { type: 'object', allOf: [never], dependencies: { k: ['s'] }, anyOf: [never, { required: ['z'] }] },
+          ],
+        ])('drops a property declared %s, whatever it holds', (__, s) => {
+          const schema = within({ s, t: { type: 'string' } });
+          expect(omit(schema, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+          expect(omit(schema, { s: { k: 'y' }, t: 'y' })).toEqual({ t: 'y' });
+        });
       });
 
-      // Pinned with the branch case above: an option that is false, met beside or inside a `dependencies` entry the data
-      // turns on, loses the whole object when the data meets no option (#6167)
-      it.each<[string, 'anyOf' | 'oneOf', RJSFSchema | false]>([
-        ['false', 'anyOf', false],
-        ['a $ref to false', 'anyOf', { $ref: '#/$defs/Never' }],
-        ['false', 'oneOf', false],
-        ['a $ref to false', 'oneOf', { $ref: '#/$defs/Never' }],
-      ])(
-        'drops the object when an option that is %s in %s meets a dependency, as both spellings do',
-        (_, key, never) => {
-          const options = [never, { properties: { z: { type: 'string' } }, required: ['z'] }];
-          const properties: RJSFSchema['properties'] = { s: { type: 'string' }, k: { type: 'string' } };
-          const beside: RJSFSchema = {
-            $defs: { Never: false },
-            type: 'object',
-            properties,
-            dependencies: { k: ['s'] },
-            [key]: options,
-          };
-          const inside: RJSFSchema = {
-            $defs: { Never: false },
-            type: 'object',
-            properties,
-            dependencies: { k: { [key]: options } },
-          };
-          for (const schema of [beside, inside]) {
-            expect(omitExtraData({ validator: miniValidator() }, schema, schema, { s: 'x', k: 'y' })).toBeUndefined();
-          }
-        },
-      );
+      it.each<[string, RJSFSchema]>([
+        ['not: {}', { not: {} }],
+        ['not: {} beside a type', { type: 'string', not: {} }],
+      ])('drops a property declared %s', (_, s) => {
+        const schema: RJSFSchema = { type: 'object', properties: { s, t: { type: 'string' } } };
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+      });
 
       it('treats every key as optional when a property schema is boolean true (no required list)', () => {
         // boolean true is a JSON Schema shorthand for "allow anything". It carries no required list,

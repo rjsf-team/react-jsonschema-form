@@ -977,6 +977,7 @@ describe('ObjectField', () => {
         },
       ],
       ['only an empty not', { type: 'object', properties: { gone: { not: {} }, k: { type: 'string' } } }],
+      ['only a not that is true', { type: 'object', properties: { gone: { not: true }, k: { type: 'string' } } }],
       [
         'a $ref to false with a title beside it',
         {

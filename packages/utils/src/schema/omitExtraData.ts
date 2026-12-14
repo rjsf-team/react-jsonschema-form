@@ -4,6 +4,7 @@ import {
   getMatchingPatternProperties,
   patternRegExp,
 } from '../additionalPropertiesUtils.ts';
+import allowsNoValue from '../allowsNoValue.ts';
 import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
@@ -31,6 +32,7 @@ import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import ownValueRejectedAt from '../ownValueRejectedAt.ts';
 import rendersOwnFieldBesideOption from '../rendersOwnFieldBesideOption.ts';
 import setOwn from '../setOwn.ts';
 import type {
@@ -48,7 +50,8 @@ import { isPlacedInRoot, matchesAsWritten, optionNodeOf } from './getFirstMatchi
 import type { OptionNode } from './getFirstMatchingOption.ts';
 import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
-import type { MergePlan } from './graph/mergePlan.ts';
+import buildPlan from './graph/mergePlan.ts';
+import type { MergePlan, PlanPolicy } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, ObjectNode, SchemaGraph } from './graph/parseSchemaGraph.ts';
@@ -90,6 +93,11 @@ function dataOf<T>(value: unknown): T | undefined;
 function dataOf(value: unknown): unknown {
   return value;
 }
+
+/** Plans a field with none of the parts its data decides: no `if` applies a branch, and with no data no `dependencies`
+ * entry qualifies and no option is chosen
+ */
+const UNCONDITIONAL: PlanPolicy = { allOf: true, conditions: false };
 
 /** The keywords whose presence makes `retrieveSchema()` merge other schemas into a field or stub its data's extra keys */
 const MERGING_KEYWORDS = new Set([
@@ -327,6 +335,11 @@ export default function omitExtraData<
     inPlace?: boolean;
   }
 
+  const retriever = {
+    retrieveSchema: (toRetrieve: S, data?: unknown) =>
+      retrieveSchema<unknown, S, F>(context, toRetrieve, rootSchema, data),
+  };
+
   /** The names the field that kept each object requires of it, for the objects an optional field kept */
   const requiredOfKept = new WeakMap<object, readonly string[]>();
 
@@ -368,6 +381,14 @@ export default function omitExtraData<
     const own = graph.node(node);
     const target = own.kind === 'schema' && own.ref !== undefined ? graph.node(own.ref) : undefined;
     return target?.kind === 'boolean' && !target.value;
+  }
+
+  /** Whether the field of `fieldSchema` allows no value whatever it holds: read with none of its `if` branches,
+   * `dependencies` entries or options applied, which are what the value it holds decides
+   */
+  function allowsNoValueOfAny(fieldSchema: S): boolean {
+    const { graph, seeds } = fieldOf<S>(parseSchemaGraph<S>(rootSchema), fieldSchema);
+    return allowsNoValue<S>(buildPlan<S, F>({ context, graph, seeds, policy: UNCONDITIONAL }).schema);
   }
 
   /** Whether the field of `fieldSchema` renders it as written, so retrieving it would hand it back unchanged: it has one
@@ -440,8 +461,8 @@ export default function omitExtraData<
     if (guessed && hasSchemaMarker(retrieved, GUESSED_TYPE_FLAG)) {
       return data;
     }
-    const { not } = retrieved;
-    if (not === true || (isObject(not) && Object.keys(not).length === 0)) {
+    // A value the field's own `if`, `dependencies` or options make it reject is kept, for the validator to report
+    if (allowsNoValue<S>(retrieved) && allowsNoValueOfAny(field)) {
       return undefined;
     }
     if (
@@ -927,8 +948,12 @@ export default function omitExtraData<
     for (const [key, property] of Object.entries(own.properties ?? {})) {
       if (Object.hasOwn(data, key) && takes(key, property)) {
         const value = omit(property, data[key], { parent: place, key }, required.includes(key));
-        if (value !== undefined) {
-          setOwn(kept, key, value);
+        // A value a condition of the object reads to leave its property allowing none is kept whole, as the form keeps
+        // its control: the validator reports it, where dropping it would submit the form without it
+        const isKept =
+          value !== undefined || (data[key] !== undefined && ownValueRejectedAt(retriever, own, data, key));
+        if (isKept) {
+          setOwn(kept, key, value ?? data[key]);
         }
       }
     }
