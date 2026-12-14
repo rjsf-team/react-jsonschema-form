@@ -15,6 +15,7 @@ export const STYLESHEET = new RegExp(`\\.(${Object.keys(PARSERS).join('|')})$`);
 const NAME = 'css-classes';
 const SLUG = 'core-marker-classes-carry-rjsf-prefix';
 const ALT_DATE_SLUG = 'alt-date-parts-render-in-a-row';
+const UI_ORDER_SLUG = 'incomplete-ui-order-renders-the-object';
 const BOOTSTRAP_SLUG = 'bootstrap-3-markup-moved-to-bootstrap3';
 const GUIDE = `https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/${SLUG}`;
 /** Core's v6 marker classes that v7 renders with the `rjsf-` prefix and nothing else changed */
@@ -128,6 +129,11 @@ export const DROPPED = [
   'text-right',
 ];
 const DROPPED_CLASS = wholeClass(DROPPED.join('|'));
+/** The classes v7 core moved from the `<p>` around an add button to the button */
+const ADD_BUTTON_CLASSES = ['rjsf-array-item-add', 'rjsf-object-property-expand'];
+/** A `*=`, `^=` or `$=` value that is part of one of those, and not only of `rjsf-` or `array-item-`, which others share */
+const addButtonClass = (value: string) =>
+  /add|expand|property/.test(value) ? ADD_BUTTON_CLASSES.find((name) => name.includes(value)) : undefined;
 /** The marker classes a theme still renders without the prefix in v7, so a stylesheet for that theme keeps them */
 export const THEME_UNPREFIXED: Record<string, readonly string[]> = {
   antd: ['errors', 'btn-now', 'btn-clear', 'array-item-list'],
@@ -190,6 +196,13 @@ const FLAGS: {
     note: 'v7’s buttons draw an inline SVG icon, not a glyphicon',
   },
   {
+    pattern: wholeClass('rjsf-config-error'),
+    status: 'flagged',
+    keptBy: [],
+    slug: UI_ORDER_SLUG,
+    note: 'v7 renders no `.rjsf-config-error`, since an object with an incomplete `ui:order` now renders its fields; remove the rule for it',
+  },
+  {
     pattern: wholeClass('form-additional'),
     status: 'flagged',
     keptBy: ['antd', 'bootstrap3', 'mantine'],
@@ -197,7 +210,7 @@ const FLAGS: {
     note: 'v7 core renders an additional property’s key in `.rjsf-additional-property-key` and its value in `.rjsf-additional-property-value`',
   },
   {
-    pattern: wholeClass('rjsf-(?:array-item-add|object-property-expand)'),
+    pattern: wholeClass(ADD_BUTTON_CLASSES.join('|')),
     status: 'possible',
     keptBy: ['bootstrap3'],
     changedBy: ['core', 'daisyui'],
@@ -296,6 +309,56 @@ function parentClasses(node: Node): string[] {
     }
   }
   return [];
+}
+
+/** An `@at-root` query that keeps the rules around it, as `(without: media)` does and `(without: rule)` doesn't */
+const KEEPS_RULES = /^\(\s*(?:without\s*:(?!.*\b(?:all|rule)\b)|with\s*:.*\b(?:all|rule)\b)/;
+
+/**
+ * A node's selectors once the rules around it complete them, as `.btn .errors` is in `.btn { .errors {} }`, and
+ * `.btn-mine .errors`, whose class is the app's own, in `.btn { &-mine .errors {} }`
+ */
+function completed(selector: string, node: Node): string[] {
+  // Each selector apart, since one of a list may append to a class, as `&-mine` does, or name no `&` where another does
+  let nested = cssList.comma(plainParent(selector));
+  const complete: string[] = [];
+  // What an `@extend` or a mixin call names is no part of the selector around it
+  const isNested = node.type === 'rule' || atRootSelector(node) !== undefined;
+  for (let at: Node | undefined = isNested ? node : undefined; at; at = at.parent) {
+    const around = at.type === 'rule' ? (at as Rule).selector : atRootSelector(at);
+    if (at !== node && around !== undefined && !LESS_MIXIN.test(around)) {
+      const inners = nested;
+      nested = cssList
+        .comma(plainParent(masked(around)))
+        .flatMap((outer) =>
+          inners.map((inner) => (inner.includes('&') ? inner.replaceAll('&', () => outer) : `${outer} ${inner}`)),
+        );
+    }
+    // `@at-root` leaves out the rules around it, unless the selector names them with `&`
+    if (at.type === 'atrule' && (at as AtRule).name === 'at-root' && !KEEPS_RULES.test((at as AtRule).params)) {
+      complete.push(...nested.filter((inner) => !inner.includes('&')));
+      nested = nested.filter((inner) => inner.includes('&'));
+    }
+  }
+  // A Less `:extend` names another rule
+  return [...complete, ...nested].map((full) => full.replace(EXTEND, ''));
+}
+
+/**
+ * The Bootstrap classes v7 core dropped that a node's selector of the class `name` names once completed, or that a rule
+ * nested in it names with that class, as `.btn` is in `.errors { .btn {} }`
+ */
+function droppedWith(name: string, selector: string, node: Node): string[] {
+  const selectors = completed(selector, node);
+  if (node.type === 'rule' || atRootSelector(node) !== undefined) {
+    (node as Rule | AtRule).walk((child) => {
+      const inner = child.type === 'rule' ? child.selector : atRootSelector(child);
+      if (inner !== undefined) {
+        selectors.push(...completed(masked(inner), child).filter((full) => wholeClass(name).test(full)));
+      }
+    });
+  }
+  return selectors.flatMap((full) => full.match(DROPPED_CLASS) ?? []);
 }
 
 /** The selector a node nests in its parent's, with where it starts in the node: a rule's, an at-rule's or a Less `:extend`'s */
@@ -606,21 +669,22 @@ function run(
       index,
       `where the app’s own markup uses \`${name}\` too, keep a rule for the old name beside this one${
         dropped.length > 0
-          ? `; v7 core renders no ${dropped.map((other) => `\`${other}\``).join(' or ')}, which this selector also names, see \`${BOOTSTRAP_SLUG}\` for what to aim at instead`
+          ? `; v7 core renders no ${dropped.map((other) => `\`${other}\``).join(' or ')}, which this selector or one nested in it also names, see \`${BOOTSTRAP_SLUG}\` for what to aim at instead${theme === null ? ', unless `@rjsf/bootstrap3` renders it' : ''}`
           : ''
       }`,
     );
   };
   /** Reports each flag in text, whose index in `node` `at` gives */
   const reportFlags = (text: string, node: Node, at: (index: number) => number, from = flags) => {
-    for (const { pattern, status, note, keptBy, slug } of from) {
+    for (const { pattern, status, note, keptBy, changedBy, slug } of from) {
       const isUnknown = keptBy.length > 0 && theme === null;
+      const themes = (changedBy ?? keptBy).map((owner) => `\`@rjsf/${owner}\``).join(' or ');
       for (const { index } of text.matchAll(pattern)) {
         report(
           isUnknown ? 'possible' : status,
           node,
           at(index),
-          isUnknown ? `${note}, unless ${keptBy.map((owner) => `\`@rjsf/${owner}\``).join(' or ')} renders it` : note,
+          isUnknown ? `${note}, ${changedBy ? 'where' : 'unless'} ${themes} renders it` : note,
           slug,
         );
       }
@@ -670,10 +734,11 @@ function run(
       // `*=` and `$=` still match a class v7 only prefixes, as `[class*="errors"]` does `rjsf-errors`, but not one after a
       // space, as in `[class*=" errors"]`
       const unmatched = /[*$]/.test(groups?.operator ?? '') ? names.slice(1) : names;
+      const isPart = /[*^$]/.test(groups?.operator ?? '');
       const reportNames = (list: string[], from: typeof flags) =>
         reportFlags(list.map((name) => `.${name}`).join(' '), node, () => start + index, from);
       reportNames(
-        names,
+        isPart ? names.map((name) => addButtonClass(name) ?? name) : names,
         flags.filter(({ isPrefixed }) => !isPrefixed),
       );
       reportNames(
@@ -719,9 +784,10 @@ function run(
       if (note) {
         report('possible', node, start + index, note);
       } else {
-        // The one selector of the list that holds the class
+        // The one selector of the list that holds the class, under core or a theme that isn't known
         const own = selectors[cssList.comma(selector.slice(0, index)).length - 1];
-        prefix(name, node, start + index, [...new Set(own?.match(DROPPED_CLASS))]);
+        const dropped = own === undefined ? [] : droppedWith(name, own, node);
+        prefix(name, node, start + index, [...new Set(dropped)]);
       }
     }
   };
@@ -753,6 +819,11 @@ function run(
     return { output: source, entries: [...core, ...others].sort((a, b) => a.line - b.line), exportedForms: [] };
   }
   root.walk((node) => {
+    const { selector, start } = nestedSelector(node, isLess) ?? { selector: '', start: 0 };
+    // A flagged class it builds, as `.rjsf-array-item { &-add button {} }` builds `.rjsf-array-item-add`
+    for (const { index, 1: suffix } of plainParent(selector).matchAll(APPENDS)) {
+      new Set(parentClasses(node)).forEach((end) => reportFlags(`.${end}${suffix}`, node, () => start + index));
+    }
     // One it builds, as `.field { &-description {} }` builds `.field-description`, is core's class under its v6 name
     for (const { name, index } of builtClasses(node, isLess, words)) {
       if (!rendersUnprefixed(name)) {
@@ -841,4 +912,4 @@ function run(
 }
 
 /** `slugs` is every entry it reports, where only `SLUG` has a block to be tested against */
-export const cssClasses = { name: NAME, guideFixtures: [SLUG], slugs: [SLUG, ALT_DATE_SLUG], run };
+export const cssClasses = { name: NAME, guideFixtures: [SLUG], slugs: [SLUG, ALT_DATE_SLUG, UI_ORDER_SLUG], run };

@@ -684,6 +684,7 @@
     "closest-matching-option-scores-extra-keys"
   ],
   "an-incomplete-uiorder-renders-the-object-instead-of-an-error-breaking-change": [
+    "incomplete-ui-order-renders-the-object",
     "translatable-string-invalid-object-field-removed"
   ],
   "add-buttons-are-titled-add-item-or-after-their-object-breaking-change": [

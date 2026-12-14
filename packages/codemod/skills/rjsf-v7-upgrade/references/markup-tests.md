@@ -24,9 +24,11 @@ entry explains.
    - renders it in each state a selector names that the app puts it in, such as disabled or read-only;
    - opens each picker, list and menu, since some render only while open;
    - submits it with an error in every field, an additional property's included. Where the browser would stop the submit,
-     set the `Form`'s `noHtml5Validate`, since its `noValidate` turns off RJSF's own validation too;
+     set the `Form`'s `noHtml5Validate`, since its `noValidate` turns off RJSF's own validation too. Where the app's
+     component passes it no such prop, set `noValidate` on the rendered `<form>` element instead, in this test alone;
    - saves the page's HTML, and the tag, id and text of each element a selector finds, in each of those states, with each
-     one open, and before and after the submit. Search without what a test can't match, such as `::after` or `:hover`.
+     one open, and before and after the submit, and what app code that reads an element returns.
+     Search without what a test can't match, such as `::after` or `:hover`.
 
    A selector that finds nothing in any of them was dead before the upgrade, or is for the app's own markup. Put back
    what the codemod renamed in it, change nothing else, whatever an entry or the report says of it, and report it.
@@ -38,9 +40,14 @@ entry explains.
    - Where an entry's _Change_ can keep v6's markup, as `number-fields-render-text-input` can, ask the user which they
      want before changing a selector for it.
    - Where no entry names the class or id, find which element had it in v6's HTML, and aim at what v7 renders there.
+   - Where this upgrade moved the app from `@rjsf/core` to `@rjsf/bootstrap3`, the Bootstrap classes still render, except
+     `hidden`, which is the `hidden` attribute. Leave the selectors for the others alone, whatever the report says, and
+     rename only the marker classes.
    - Then run the temporary tests on v7 and compare, with the new selectors and with those you left alone: one that still
      finds something may find another element, as `.wrap-if-additional-template .flex` does in `@rjsf/daisyui`. Each has
-     to find the elements it found on v6, less only those an entry says are gone. Then delete the temporary tests.
+     to find the elements it found on v6, less only those an entry says are gone, and no others. Narrow one that finds
+     more, inside `:where()` in a stylesheet so that the rule keeps its weight against others, or report it where v7
+     gives the same class to more elements on purpose. Then delete the temporary tests.
 3. Run the tests with `CI=true`, which keeps Vitest and Jest from writing snapshots. Leave out the failures noted in
    step 1 of the main skill. For each other failure but a snapshot's:
    - a query that finds nothing, or more than one element: find the entry by the class, id, role or name it asks for,

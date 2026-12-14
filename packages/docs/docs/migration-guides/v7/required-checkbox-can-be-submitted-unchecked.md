@@ -33,6 +33,8 @@ Where the user may leave the box unchecked, change nothing. Where they have to c
  };
 ```
 
+The box's label then ends with a `*`, which is part of its accessible name in some themes, so a test that finds it by its exact label, such as `getByLabelText('I agree to the terms')`, needs the new name or a pattern.
+
 Don't use `const: true` for this. The form fills a `const` in as the field's default, so the box starts checked and the user agrees without doing anything.
 
 ## Verify

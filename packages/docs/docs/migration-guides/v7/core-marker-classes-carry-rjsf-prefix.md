@@ -40,7 +40,9 @@ A field's state is now an attribute. `data-invalid` sits on the field's wrapper,
 
 The controls carry no `data-invalid`, so aim `.has-error` by itself or around a control at the wrapper's class, such as `.rjsf-field-error input`.
 
-Buttons render as `<button class="rjsf-button rjsf-button-{kind}">` with an inline SVG icon in place of a glyphicon. A hidden field uses the `hidden` attribute.
+`@rjsf/bootstrap3` keeps the Bootstrap classes, `has-error`, `glyphicon`, `checkbox`, `radio` and `form-additional` among them, and the `<p>` around its add buttons. In an app that moves to it, rename the marker classes alone and leave selectors for those as they are. Only `hidden` is gone there too: aim `.hidden` at `[hidden]`.
+
+Under `@rjsf/core`, buttons render as `<button class="rjsf-button rjsf-button-{kind}">` with an inline SVG icon in place of a glyphicon. A hidden field uses the `hidden` attribute under both packages.
 
 The add buttons of `@rjsf/core` and `@rjsf/daisyui` carry `rjsf-array-item-add` or `rjsf-object-property-expand` themselves, where the `<p>` around each button did:
 

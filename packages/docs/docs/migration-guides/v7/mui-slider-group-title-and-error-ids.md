@@ -40,6 +40,8 @@ related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its
   + #root__title
   ```
 
+  A `*` now follows the title of a required object or array, and of each object in an array unless it may be `null`.
+
 - `FieldErrorTemplate`'s messages no longer carry ids of their own, so aim at the items of `#root_x__error`:
 
   ```diff
@@ -47,7 +49,7 @@ related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its
   + #root_x__error li:nth-child(1)
   ```
 
-- A text input, select, checkbox or radio carries its `aria-describedby` itself, where MUI's wrapper did. Read it from the element the user focuses:
+- A text input, select, checkbox or radio carries its `aria-describedby` itself, where MUI's wrapper did, and it names only the error, description and help that render. Read it from the element the user focuses:
 
   ```diff
   - container.querySelector('.MuiTextField-root[aria-describedby]')
