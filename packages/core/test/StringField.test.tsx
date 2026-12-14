@@ -1597,6 +1597,29 @@ describe('StringField', () => {
             expect(optionsOf(ownSelect())).toEqual(options);
             expect(ownSelect()).toHaveDisplayValue(options[1]);
           });
+          const x: RJSFSchema = { enum: [{ k: 'x' }] };
+          it.each<[string, RJSFSchema]>([
+            ['beside the $ref', { $ref: $id, ...x }],
+            ['beside an allOf holding it', { allOf: [{ $ref: $id }], ...x }],
+            ['in a definition holding it', { $ref: '#/$defs/Listed' }],
+          ])('counts the names of the values that branch lists %s, which are left out', (_, then) => {
+            const p: RJSFSchema = {
+              type: 'object',
+              if: isK('a'),
+              then: { enum: [{ k: 'a' }] },
+              else: { ...inner, then },
+            };
+            createFormComponent(
+              {
+                schema: { type: 'object', $defs: { Listed: { $ref: $id, ...x } }, properties: { p } },
+                uiSchema: { p: { 'ui:enumNames': ['1', '2', '3'] } },
+                formData: { p: { k: 'y' } },
+              },
+              validator,
+            );
+            expect(optionsOf(ownSelect())).toEqual(['1', '3']);
+            expect(ownSelect()).toHaveDisplayValue('3');
+          });
         });
         it('labels an option that is a $ref by its ui:definitions entry under the entry at its position', () => {
           createFormComponent({

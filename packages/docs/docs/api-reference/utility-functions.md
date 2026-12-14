@@ -1086,7 +1086,7 @@ It leaves out the `if` of a field that takes neither branch while it has no data
 
 #### Returns
 
-- S[]: The branches as written, or an empty list for any other schema
+- S[]: The branches as written, but without a `$ref` to a schema the root schema doesn't hold, which only the validator may have been given, or an empty list for any other schema
 
 ### getContainerAttributes()
 

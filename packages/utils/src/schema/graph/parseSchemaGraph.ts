@@ -48,6 +48,8 @@ interface InvalidNode {
   readonly ref: string;
   readonly reason: InvalidReason;
   readonly message: string;
+  /** The node the `$ref` itself names, where it is the chain of `$ref`s from there that loops or ends at nothing */
+  readonly target?: NodeId;
 }
 
 /** An object subschema. `raw` is the subschema itself, never a copy; the nodes its subschema-valued keywords parsed to
@@ -609,9 +611,9 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     const resolved = this.pendingRefs.splice(0);
     for (const node of resolved) {
       const ref = refOf(node.raw);
+      const hop = hops.get(node.id);
       const failure = this.chainFailure(ref, node, hops);
       if (failure === undefined) {
-        const hop = hops.get(node.id);
         node.ref = hop?.id;
         node.refPointer = hop?.pointer;
         if (Object.keys(node.raw).some((key) => !NON_CONSTRAINING_KEYS.has(key))) {
@@ -623,6 +625,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
           id: this.nextId(),
           pointer: `${node.pointer}/$ref`,
           ref,
+          target: hop?.id,
           ...failure,
         };
         this.add(invalid);

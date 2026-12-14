@@ -40,6 +40,46 @@ describe('getConditionBranches()', () => {
     const retrieved = createSchemaUtils({ validator: miniValidator() }, root).retrieveSchema(root);
     expect(getConditionBranches(retrieved, true)).toEqual([root.then, root.else]);
   });
+  describe('where a branch holds a $ref to a schema the root does not hold', () => {
+    const unknown = { $ref: 'https://example.com/then.json' };
+    const $defs: RJSFSchema['$defs'] = {
+      Beside: { ...unknown, ...then },
+      Loop: { ...then, allOf: [unknown, { $ref: '#/$defs/Loop' }] },
+      Then: then,
+      Inner: {
+        $id: 'https://example.com/inner.json',
+        $defs: { Typo: { allOf: [unknown, { $ref: '#/$defs/Then' }] } },
+      },
+    };
+    const elseOf = (written: RJSFSchema) => {
+      const root: RJSFSchema = { type: 'object', $defs, if: condition.if, then: {}, else: written };
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, root);
+      const branches = () => getConditionBranches(schemaUtils.retrieveSchema(root, { k: 'a' }));
+      expect(branches()[1]).toBe(branches()[1]);
+      return { branch: branches()[1], retrieved: () => schemaUtils.retrieveSchema(branches()[1]) };
+    };
+    it.each<[string, RJSFSchema]>([
+      ['beside it', { ...unknown, ...then }],
+      ['beside an allOf holding it', { allOf: [unknown, true], ...then }],
+      ['in a definition holding it', { $ref: '#/$defs/Beside' }],
+      ['in a definition leading to one', { $ref: '#/$defs/Then', allOf: [unknown] }],
+      ['in one that also leads to itself', { $ref: '#/$defs/Loop' }],
+    ])('returns one that can be retrieved, with what is written %s', (_, written) => {
+      expect(elseOf(written).retrieved()).toMatchObject(then);
+    });
+    it('keeps a $ref to nothing beside it, which throws', () => {
+      const { retrieved } = elseOf({ allOf: [unknown, { $ref: '#/$defs/Typo' }] });
+      expect(retrieved).toThrow('Could not find a definition for #/$defs/Typo.');
+    });
+    it('keeps one to nothing in an embedded schema, though the root holds what it names', () => {
+      const { retrieved } = elseOf({ $ref: 'https://example.com/inner.json#/$defs/Typo' });
+      expect(retrieved).toThrow('Could not find a definition for https://example.com/inner.json#/$defs/Then.');
+    });
+    it('returns a branch without one as written', () => {
+      const written: RJSFSchema = { allOf: [{ $ref: '#/$defs/Then' }] };
+      expect(elseOf(written).branch).toBe(written);
+    });
+  });
   it('returns none for a schema retrieveSchema() did not return', () => {
     expect(getConditionBranches({ type: 'object', ...condition })).toEqual([]);
   });

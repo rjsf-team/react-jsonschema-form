@@ -2831,6 +2831,25 @@ describe('ArrayField', () => {
           expect(optionLabels()).toEqual(['A', 'Y']);
           expect(screen.getByRole('option', { name: 'Y', selected: true })).toBeInTheDocument();
         });
+        it('counts the names of the values listed beside such a $ref, which are left out', () => {
+          const $id = 'https://example.com/then.json';
+          const inner: RJSFSchema = {
+            if: { properties: { k: { const: 'x' } } },
+            then: { $ref: $id, enum: [{ k: 'x' }] },
+            else: { enum: [{ k: 'y' }] },
+          };
+          createFormComponent(
+            {
+              schema: langsOf({ ...perBranch, then: { enum: [{ k: 'a' }] }, else: inner }),
+              uiSchema: { langs: { items: { 'ui:enumNames': ['1', '2', '3'] } } },
+              formData: { langs: [{ k: 'y' }] },
+            },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'X' }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['1', '3']);
+          expect(screen.getByRole('option', { name: '3', selected: true })).toBeInTheDocument();
+        });
         it('leaves out only an option that takes a $ref only the validator can resolve, and keeps the names in place', () => {
           const $id = 'https://example.com/then.json';
           createFormComponent(

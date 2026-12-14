@@ -176,7 +176,13 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   if (![base, ...resolved].some(lists) && !resolved.includes(rejecting)) {
     return undefined;
   }
-  const everyBranch = [...new Set([...resolved, base])];
+  // A boolean's `branches` aren't read with no data. Where only the validator can resolve the one a value takes, those
+  // written to list that value stand in for it, so that the names after its own keep their places
+  const written = booleanOptions && resolved.includes(rejecting) ? branchesOf(branched, true) : [];
+  const taken = values.flatMap((value, index) =>
+    resolved[index] === rejecting ? written.filter((each) => valuesOf(each).includes(value)) : [resolved[index]],
+  );
+  const everyBranch = [...new Set([...taken, base])];
   // A list of `ui:enumNames` labels by position the `enum` holding every value a branch lists, or where each holds only
   // part of them, the values themselves
   const namedBy = (each: S) => {

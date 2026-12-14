@@ -155,6 +155,33 @@ describe('BooleanField', () => {
       );
       expect(radioTexts(node)).toEqual(['Yes']);
     });
+    it.each<[string, RJSFSchema, RJSFSchema, UiSchema, string]>([
+      [
+        'oneOf entry',
+        { oneOf: [{ const: true }] },
+        { oneOf: [{ const: false }] },
+        { oneOf: [{ 'ui:title': '1' }, { 'ui:title': '2' }] },
+        '2',
+      ],
+      [
+        'ui:enumNames, in the order of an enum holding both',
+        { enum: [false, true] },
+        { enum: [false] },
+        { 'ui:enumNames': ['1', '2'] },
+        '1',
+      ],
+    ])('counts the values listed beside such a $ref, which are left out, for its %s', (_, then, other, ui, shown) => {
+      const $id = 'https://example.com/then.json';
+      const { node } = createFormComponent(
+        {
+          schema: { type: 'boolean', if: { const: true }, then: { $ref: $id, ...then }, else: other },
+          uiSchema: { 'ui:widget': 'radio', ...ui },
+          formData: false,
+        },
+        customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Then' }] } }),
+      );
+      expect(radioTexts(node)).toEqual([shown]);
+    });
     it.each<[string, RJSFSchema, string[]]>([
       ['both branches', { then: { oneOf: [{ const: true }] }, else: { oneOf: [{ const: false }] } }, ['1', '2']],
       [
