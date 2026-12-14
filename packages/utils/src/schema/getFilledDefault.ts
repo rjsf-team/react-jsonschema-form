@@ -145,7 +145,8 @@ export function childFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
         return getByPath(handedDown().givenConst, [key]);
       },
       get inheritedConstWins(): boolean {
-        return handedDown().constOverOption;
+        const { constOverOption, constOverKeys } = handedDown();
+        return constOverOption || constOverKeys?.has(String(key)) === true;
       },
     };
     origins.set(child, {
