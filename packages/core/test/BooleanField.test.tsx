@@ -55,6 +55,32 @@ describe('BooleanField', () => {
         unmount();
       }
     });
+    it('offers its one valid value while it holds another, whose branch lists only that one (#6189)', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', enum: [false], if: { const: false }, else: { oneOf: [yep] } },
+        uiSchema: { 'ui:widget': 'radio' },
+        formData: true,
+      });
+      expect(radioTexts(node)).toEqual(['No']);
+    });
+    it('labels a held value its enum lists but its titled constants leave out (#6189)', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', enum: [true, false], oneOf: [yep], if: { const: 'z' }, then: { title: 'Z' } },
+        uiSchema: { 'ui:widget': 'radio' },
+        formData: false,
+      });
+      expect(radioTexts(node)).toEqual(['Yep', 'No']);
+    });
+    it.each<[string, RJSFSchema]>([
+      ['beside an if', { if: { const: 'z' }, then: { title: 'Z' } }],
+      ['with no if', {}],
+    ])('keeps the order of its titled constants over that of its enum %s (#6189)', (_, condition) => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', enum: [true, false], oneOf: [nope, yep], ...condition },
+        uiSchema: { 'ui:widget': 'radio' },
+      });
+      expect(radioTexts(node)).toEqual(['Nope', 'Yep']);
+    });
     it.each([true, false, null])('offers the null a branch of a nullable field lists while it holds %s', (value) => {
       const { node } = createFormComponent({
         schema: {
