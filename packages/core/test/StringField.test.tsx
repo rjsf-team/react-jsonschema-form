@@ -1667,6 +1667,16 @@ describe('StringField', () => {
         formOf({ ...field, then: { title: 'Z' } }, value);
         expect(offered()).toEqual(['a', 'x']);
       });
+      it.each<[string, RJSFSchema]>([
+        ['an option', { anyOf: [{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }, { type: 'number' }] }],
+        [
+          'an option whose parent declares its type',
+          { type: ['string', 'number'], anyOf: [{ enum: ['a', 'b', 'x'], const: 'a' }, { type: 'number' }] },
+        ],
+      ])('offers every option of %s with no if, as a field of its own does (#6189)', (_, p) => {
+        formOf(p, 'a');
+        expect(optionsOf(ownSelect())).toEqual(['a', 'b', 'x']);
+      });
       it('offers an undefined its enum holds beside an if (#6189)', () => {
         formOf({ type: 'string', enum: [undefined, 'a'], if: { const: 'a' }, then: { title: 'A' } } as RJSFSchema, 'a');
         expect(offered()).toEqual(['undefined', 'a']);

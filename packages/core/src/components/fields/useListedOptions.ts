@@ -100,9 +100,9 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
     const lists = (each: S) => isConstantSelect<S>(each, true);
     // With no data a field whose values are listed takes neither branch, so every option is read
     const base = retrieveFor();
-    // Each value of an object with extra keys is resolved to a schema of its own, which is slow for a long list. An
-    // option met with its parent's keywords is a merged copy, which doesn't say whether data decided either
-    if (!option && !isDecidedByData<S>(base)) {
+    // Where no `if` decides the options, those of the value's own schema stand, as resolving one for each value is slow
+    // for a long list. `base` doesn't say so for an option met with its parent's keywords, since it is a merged copy
+    if (!(option ? option.isDecidedByData() : isDecidedByData<S>(base))) {
       return undefined;
     }
     const baseLists = lists(base);
