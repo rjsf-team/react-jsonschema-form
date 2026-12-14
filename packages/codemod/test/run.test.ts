@@ -1008,6 +1008,23 @@ describe('run()', () => {
       expect(read('daisyui/app.css')).toBe('.rjsf-errors, :not(.rjsf-errors) {}\n');
     });
 
+    it.each([
+      ['scss', '@use "forms";\n.p { @include forms.errors; }\n', '.errors {}\n.x { @extend .errors; }\n', true],
+      ['less', '.p { #ns.errors(); }\n#ns { .errors() {} }\n', '.errors {}\n.x { .errors(); }\n', false],
+    ])(
+      'reads a Sass module’s member as no call of a class, and a namespaced Less call as one: %s',
+      (extension, shared, app, isRenamed) => {
+        write('package.json', '{}');
+        write('shared/package.json', '{}');
+        write(`shared/b.${extension}`, shared);
+        write('app/package.json', '{ "dependencies": { "@rjsf/core": "^6.0.0" } }');
+        write(`app/c.${extension}`, app);
+        run({ paths: [], cwd, css: ['shared', 'app'] });
+        expect(read(`shared/b.${extension}`)).toBe(shared);
+        expect(read(`app/c.${extension}`)).toBe(isRenamed ? app.replaceAll('.errors', '.rjsf-errors') : app);
+      },
+    );
+
     it('renames a class a CSS module extends in its own rules', () => {
       write('app.css', '.errors {}\n');
       write('Form.module.scss', '.errors {}\n.a { @extend .errors; composes: errors; }\n');

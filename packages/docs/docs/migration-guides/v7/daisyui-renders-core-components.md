@@ -57,7 +57,9 @@ The `<div>` around the errors' `<ul>` has no class in v7. A selector that names 
 +.field-template > div:has(> .rjsf-error-detail)
 ```
 
-The form's error list has a heading before its `<ul>`, so name the `<ul>` by its tag where a selector finds it by its place:
+A field with no errors renders neither element, where v6 rendered both empty. A rule that keeps room for the errors, such as a `min-height` on `.rjsf-field-error-template`, no longer does so for a field without them, and `:has(.rjsf-error-detail)` finds only the fields with errors. Put the space on `.field-template` instead.
+
+The form's error list has a heading before its `<ul>`, whose title has `text-red-600` as the `<ul>` does, so name the `<ul>` by its tag where a selector finds it by its place or that class:
 
 ```diff
 -.error-list > :first-child
