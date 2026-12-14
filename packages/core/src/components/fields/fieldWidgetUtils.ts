@@ -14,6 +14,7 @@ import {
   getSchemaOwnTypes,
   getUiOptions,
   getUnionTypes,
+  getWidgetType,
   getXxxOfKey,
   getXxxOfOptions,
   guessType,
@@ -865,6 +866,70 @@ export function getSelectSchemaInfo<S extends StrictRJSFSchema = RJSFSchema>(ret
     // found to be all constants isn't scanned again, which a long one makes worth skipping
     isSelectSchema: constantOptions !== undefined || isConstantSelect<S>(schema, true),
     hasConstantOptions: constantOptions !== undefined || isConstantSelect<S>(schema),
+  };
+}
+
+/** What `SchemaField` picks a field by for a schema whose constants may be those of the branch its data takes */
+export interface FieldSchemaInfo<S extends StrictRJSFSchema> {
+  /** The schema the field is picked by: `schema`, or `schema` without the constants only its data's branch lists */
+  fieldSchema: S;
+  /** Whether the schema allows several types, see `getUnionTypes()` */
+  isUnion: boolean;
+  /** Whether the schema has `anyOf`/`oneOf` options that aren't all constants */
+  offersOptions: boolean;
+  /** Whether an object or array keeps the fields it starts with, see `keepsOwnFields()` */
+  keepsFields: boolean;
+  /** Whether the `ui:widget` is one the value is typed into, which keeps its type's field */
+  isTypedInto: boolean;
+  /** Whether the constants are left out of `fieldSchema`, as only the branch the data takes lists them */
+  isListedForData: boolean;
+}
+
+/** Works out the schema a field is picked by. A list only the branch the data takes holds comes and goes as the field is
+ * typed into, so the field is picked, the fallback UI kept and an option selector rendered as without it: another field
+ * or no selector would take the focus from the input. `SchemaField` and the fallback UI, which hands its value field the
+ * schema, both read it here, so the two pick the same field
+ *
+ * @param schema - The retrieved schema of the field, as `getSelectSchemaInfo()` returns it
+ * @param widget - The field's own `ui:widget`, if any
+ * @param registry - The registry, whose `schemaUtils` is read
+ * @param [info] - What `getSelectSchemaInfo()` found of the schema, read here for a caller that hasn't
+ * @returns - The `FieldSchemaInfo` for the schema
+ */
+export function getFieldSchemaInfo<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  widget: UIOptionsType<T, S, F>['widget'],
+  { schemaUtils }: Pick<Registry<T, S, F>, 'schemaUtils'>,
+  {
+    xxxOfKey,
+    isSelectSchema,
+    hasConstantOptions,
+  }: Pick<SelectSchemaInfo<S>, 'xxxOfKey' | 'isSelectSchema' | 'hasConstantOptions'> = getSelectSchemaInfo<S>(schema),
+): FieldSchemaInfo<S> {
+  const isUnion = getUnionTypes<S>(schema) !== undefined;
+  const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey]);
+  const withoutList = isSelectSchema
+    ? { ...schema, enum: undefined, ...(xxxOfKey && !offersOptions && { [xxxOfKey]: undefined }) }
+    : schema;
+  const keepsFields = hasConstantOptions && keepsOwnFields<T, S, F>(schema, schemaUtils);
+  const unlisted = isUnion || offersOptions || keepsFields ? withoutList : schema;
+  // One a `ui:widget` has typed into keeps its type's field, as `StringField` would store the `2` typed into a number's
+  // `text` as a string
+  const isTypedInto =
+    typeof widget === 'string' && !namesSelectOrRadio(widget) && getWidgetType<S>(unlisted, widget) !== undefined;
+  const isListedForData =
+    keepsFields ||
+    (unlisted !== schema &&
+      !(isTypedInto
+        ? schemaUtils.isSelect(schema)
+        : resolveDefaultWidget<T, S, F>(schema, undefined, schemaUtils).enumOptions));
+  return {
+    fieldSchema: isListedForData ? unlisted : schema,
+    isUnion,
+    offersOptions,
+    keepsFields,
+    isTypedInto,
+    isListedForData,
   };
 }
 

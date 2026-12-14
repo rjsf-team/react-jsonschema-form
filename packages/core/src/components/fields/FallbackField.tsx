@@ -39,7 +39,13 @@ import useUiState from '../../hooks/useUiState.ts';
 import type { SchemaTypeName } from '../schemaTypeName.ts';
 import type { KeptFallbackType, UiState } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
-import { fallbackValueKeepsWidget, fallbackValueUiSchema, getFallbackTypes, storedValue } from './fieldWidgetUtils.ts';
+import {
+  fallbackValueKeepsWidget,
+  fallbackValueUiSchema,
+  getFallbackTypes,
+  getFieldSchemaInfo,
+  storedValue,
+} from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
 import PresentationContext from './PresentationContext.ts';
 import type { InheritedPresentation } from './PresentationContext.ts';
@@ -591,9 +597,15 @@ function FallbackUiField<
   // that field is taken to draw no label of its own, so the value field draws it. So does the value field below a label
   // drawn above this one, as for an option's type selector: that label is the field above's, not this schema's title
   const isLabelled = presentation?.control !== undefined && presentation.label.by === 'template';
+  // Without the constants only the branch the data takes lists, as `SchemaField` picked this field without them: the
+  // value field would turn into a select of them as one is typed, taking the focus from the input
+  const { fieldSchema } = useMemo(
+    () => getFieldSchemaInfo<T, S, F>(schema, uiOptions.widget, registry),
+    [schema, uiOptions.widget, registry],
+  );
   const valueSchema = useMemo(
-    () => getValueSchema<S>(schema, type, translateString(TranslatableString.Value), isLabelled),
-    [schema, type, translateString, isLabelled],
+    () => getValueSchema<S>(fieldSchema, type, translateString(TranslatableString.Value), isLabelled),
+    [fieldSchema, type, translateString, isLabelled],
   );
   const valueUiSchema = useMemo(
     () => getValueUiSchema<T, S, F>(schema, type, uiSchema, widgets),

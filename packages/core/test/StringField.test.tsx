@@ -1539,6 +1539,50 @@ describe('StringField', () => {
           await user.keyboard('23');
           expectToHaveBeenCalledWithFormData(onChange, { p: 123 }, 'root_p');
         });
+        it.each<[string, RJSFSchema, string, unknown]>([
+          ['a number or a string', { type: ['number', 'string'], if: { const: 1 }, then: lists(1) }, '123', 123],
+          ['a string or a number', { type: ['string', 'number'], if: { const: 'a' }, then: lists('a') }, 'abc', 'abc'],
+          [
+            'a number or a string listing oneOf constants',
+            { type: ['number', 'string'], if: { const: 1 }, then: { oneOf: [{ const: 1 }] } },
+            '123',
+            123,
+          ],
+          [
+            'a number or a string given a const',
+            { type: ['number', 'string'], if: { const: 1 }, then: { const: 1 } },
+            '123',
+            123,
+          ],
+        ])(
+          'keeps the type selector and the focus with the fallback UI on while the value typed into %s is a listed one (#6203)',
+          async (_, p, text, stored) => {
+            const { onChange } = createFormComponent({
+              schema: { type: 'object', properties: { p } },
+              useFallbackUiForUnsupportedType: true,
+            });
+            const selectors = screen.getAllByRole('combobox');
+            expect(selectors).toHaveLength(1);
+            await user.click(screen.getByRole('textbox'));
+            await user.keyboard(text.slice(0, 1));
+            expect(screen.getByRole('textbox')).toHaveFocus();
+            expect(screen.getAllByRole('combobox')).toEqual(selectors);
+            await user.keyboard(text.slice(1));
+            expectToHaveBeenCalledWithFormData(onChange, { p: stored }, 'root_p');
+          },
+        );
+        it('keeps the type selector with the fallback UI on for data holding a value one branch lists (#6203)', () => {
+          createFormComponent({
+            schema: {
+              type: 'object',
+              properties: { p: { type: ['number', 'string'], if: { const: 1 }, then: lists(1) } },
+            },
+            formData: { p: 1 },
+            useFallbackUiForUnsupportedType: true,
+          });
+          expect(optionsOf(screen.getByRole('combobox'))).toEqual(['number', 'string']);
+          expect(screen.getByRole('textbox')).toHaveValue('1');
+        });
         it.each<[string, RJSFSchema]>([
           ['several types', { type: ['string', 'number'], ...both }],
           ['several types in an allOf', { type: ['number', 'string'], allOf: [both] }],
