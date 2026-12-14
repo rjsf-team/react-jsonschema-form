@@ -88,8 +88,8 @@ const released = readdirSync(join(ROOT, 'packages'))
     pkg: readPackageJson(dir),
   }))
   // @rjsf/snapshot-tests is a test harness for the themes, not a bundle a
-  // consumer installs.
-  .filter(({ pkg }) => !pkg.private && pkg.name !== '@rjsf/snapshot-tests')
+  // consumer installs, and @rjsf/codemod is a command that runs in Node.
+  .filter(({ pkg }) => !pkg.private && !['@rjsf/snapshot-tests', '@rjsf/codemod'].includes(pkg.name))
   .sort((a, b) => a.pkg.name.localeCompare(b.pkg.name));
 
 module.exports = released.flatMap(({ dir, pkg }) => {
