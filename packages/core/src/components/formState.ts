@@ -1930,7 +1930,7 @@ export function applyChangeToData<T, S extends StrictRJSFSchema, F extends FormC
 
   let omitted: DataAndBaseline<T> = { formData, baseline: current.baseline };
   if (omitExtraData === true && liveOmit === 'onChange') {
-    omitted = committedOmission(omitExtraDataOf({ ...current, ...context, formData }, heldPathOf(change)));
+    omitted = committedOmission(omitExtraDataOf({ ...current, ...context, formData }, props, heldPathOf(change)));
   }
 
   return {
@@ -2094,7 +2094,7 @@ export function applyBlur<T, S extends StrictRJSFSchema, F extends FormContextTy
   const { customErrors, retrievedSchema } = current;
   const marked = blurred ? markBlur(current, props, blurred) : current;
   const omitted =
-    omitExtraData === true && liveOmit === 'onBlur' ? withOmission(marked, omitExtraDataOf(current)) : marked;
+    omitExtraData === true && liveOmit === 'onBlur' ? withOmission(marked, omitExtraDataOf(current, props)) : marked;
   const validation = isBlurValidated(props)
     ? runLiveValidation(
         props,
@@ -2155,6 +2155,43 @@ export function applyValidation<T, S extends StrictRJSFSchema, F extends FormCon
   return { hasError, next };
 }
 
+/** The fields `uiState` shows, for omitting extra data, with the errors the form reports for the data, which the omit
+ * compares: none under `noValidate`, and those of the schema, `ui:required` and `transformErrors`. `customValidate`
+ * is not run on the data the omit tries, as it is the app's own code, run once per validation
+ *
+ * @param current - The state whose context validates the data
+ * @param props - The current props
+ * @param uiState - The options the fields show
+ * @param [heldPath] - The path whose field and the fields above it keep the options they show, see `heldPathOf()`
+ * @param [shownData=current.formData] - The data the form shows, which the options the fields show hold for
+ * @returns - The `FormFieldState` to omit with
+ */
+export function omissionFieldState<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  current: FormState<T, S, F>,
+  props: FormProps<T, S, F>,
+  uiState: UiStateReader,
+  heldPath?: FieldPathList,
+  shownData: T | undefined = current.formData,
+): FormFieldState<S> {
+  // oxlint-disable-next-line typescript/no-deprecated -- the form reports no error under it, so the omit compares none
+  const { noValidate } = props;
+  return {
+    ...fieldStateOf(uiState, current.schemaUtils, heldPath),
+    reportedErrors: (formData) =>
+      noValidate
+        ? []
+        : validateFormData(
+            { ...props, customValidate: undefined },
+            // The selections the data is validated under are the form's own, whichever `uiState` the omit walks
+            current,
+            asFieldValue<T>(formData),
+            undefined,
+            heldPath,
+            shownData,
+          ).errors,
+  };
+}
+
 /** The data after extra data is omitted, and how to get the baseline after it, see `omitExtraDataOf()` */
 export interface ExtraDataOmission<T> {
   formData: T | undefined;
@@ -2173,12 +2210,13 @@ export interface ExtraDataOmission<T> {
  */
 export function omitExtraDataOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   current: FormState<T, S, F>,
+  props: FormProps<T, S, F>,
   heldPath?: FieldPathList,
 ): ExtraDataOmission<T> {
   const { schema, schemaUtils, uiState, baselineUiState, formData, baseline } = current;
   const omitted = replaceEqualDeep(
     formData,
-    schemaUtils.omitExtraData(schema, formData, fieldStateOf(uiState, schemaUtils, heldPath)),
+    schemaUtils.omitExtraData(schema, formData, omissionFieldState(current, props, uiState, heldPath)),
   );
   if (Object.is(omitted, formData)) {
     return { formData, omitBaseline: () => baseline };
@@ -2190,7 +2228,11 @@ export function omitExtraDataOf<T, S extends StrictRJSFSchema, F extends FormCon
         ? omitted
         : replaceEqualDeep(
             baseline,
-            schemaUtils.omitExtraData(schema, baseline, fieldStateOf(baselineUiState, schemaUtils)),
+            schemaUtils.omitExtraData(
+              schema,
+              baseline,
+              omissionFieldState(current, props, baselineUiState, undefined, baseline),
+            ),
           ),
   };
 }

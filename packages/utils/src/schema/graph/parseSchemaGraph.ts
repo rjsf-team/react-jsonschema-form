@@ -33,8 +33,10 @@ interface BooleanNode {
   readonly value: boolean;
 }
 
-/** Why a `$ref` resolves to no subschema */
-type InvalidReason = 'dangling' | 'circular-alias';
+/** Why a `$ref` resolves to no subschema: `unknown-resource` for one naming a schema the root doesn't hold, which only the
+ * validator may have been given, and `dangling` for one naming nothing in a schema the root does hold
+ */
+type InvalidReason = 'dangling' | 'unknown-resource' | 'circular-alias';
 
 /** What a `$ref` that resolves to no subschema points at: `message` is the error whatever enters the reference
  * throws
@@ -46,6 +48,8 @@ interface InvalidNode {
   readonly ref: string;
   readonly reason: InvalidReason;
   readonly message: string;
+  /** The node the `$ref` itself names, where it is the chain of `$ref`s from there that loops or ends at nothing */
+  readonly target?: NodeId;
 }
 
 /** An object subschema. `raw` is the subschema itself, never a copy; the nodes its subschema-valued keywords parsed to
@@ -607,9 +611,9 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     const resolved = this.pendingRefs.splice(0);
     for (const node of resolved) {
       const ref = refOf(node.raw);
+      const hop = hops.get(node.id);
       const failure = this.chainFailure(ref, node, hops);
       if (failure === undefined) {
-        const hop = hops.get(node.id);
         node.ref = hop?.id;
         node.refPointer = hop?.pointer;
         if (Object.keys(node.raw).some((key) => !NON_CONSTRAINING_KEYS.has(key))) {
@@ -621,6 +625,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
           id: this.nextId(),
           pointer: `${node.pointer}/$ref`,
           ref,
+          target: hop?.id,
           ...failure,
         };
         this.add(invalid);
@@ -702,7 +707,11 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     let target = hops.get(from.id)?.id;
     for (;;) {
       if (target === undefined) {
-        return { reason: 'dangling', message: `Could not find a definition for ${ref}.` };
+        const isUnknown = refKey !== '' && this.resourceOf(refKey) === undefined;
+        return {
+          reason: isUnknown ? 'unknown-resource' : 'dangling',
+          message: `Could not find a definition for ${ref}.`,
+        };
       }
       const targetNode = this.node(target);
       // An empty `$ref` ends the chain there
@@ -738,9 +747,8 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
       return undefined;
     }
     const hashAt = absolute.indexOf('#');
-    const uri = hashAt < 0 ? absolute : absolute.slice(0, hashAt);
     const fragment = decodeFragment(hashAt < 0 ? '' : absolute.slice(hashAt + 1));
-    const resource = uri === '' ? this.knownObject(this.rawRoot, '') : this.resourceAt(resourceKey(uri));
+    const resource = this.resourceOf(absolute);
     if (resource === undefined || fragment === undefined) {
       return undefined;
     }
@@ -756,6 +764,12 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     }
     const anchored = this.anchor(`${resourceKey(resource.baseUri)}#${fragment}`);
     return anchored === undefined ? undefined : { id: anchored, pointer: this.node(anchored).pointer };
+  }
+
+  /** The resource the resolved `$ref` `absolute` names, whatever its fragment */
+  private resourceOf(absolute: string): ObjectNode<S> | undefined {
+    const [uri] = absolute.split('#', 1);
+    return uri === '' ? this.knownObject(this.rawRoot, '') : this.resourceAt(resourceKey(uri));
   }
 
   /** The resource `key` names: a `$ref` written with a trailing `/` also names the `$id` without one, but an `$id`

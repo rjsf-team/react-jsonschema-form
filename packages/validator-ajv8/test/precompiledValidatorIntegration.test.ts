@@ -160,7 +160,107 @@ describe('precompiled validator integration: oneOf with additionalProperties:fal
     ])('omitExtraData() keeps the option a field shows for the data, under a %s validator', (_, validator) => {
       const schemaUtils = createSchemaUtils({ validator }, schema);
       expect(schemaUtils.getClosestMatchingOption(formData, options)).toBe(1);
-      expect(schemaUtils.omitExtraData(schema, formData)).toEqual({ a: 'x' });
+      // `z` stays, since `{ a: 'x' }` alone matches both options and fails the `oneOf` the data meets (#6096)
+      const omitted = schemaUtils.omitExtraData(schema, formData);
+      expect(omitted).toEqual({ a: 'x', z: 1 });
+      expect(validator.isValid(schema, omitted, schema)).toBe(true);
+    });
+  });
+
+  describe('a oneOf whose options a merged or derived field reads (#6096)', () => {
+    const string: RJSFSchema = { type: 'string' };
+    it.each<[string, RJSFSchema, unknown, unknown]>([
+      [
+        'a oneOf inside the option a field shows',
+        {
+          type: 'object',
+          properties: { a: string },
+          oneOf: [
+            {
+              oneOf: [
+                { type: 'object', properties: { c: string }, required: ['c'] },
+                { type: 'object', properties: { d: string }, required: ['d'] },
+              ],
+            },
+            { required: ['q'], properties: { q: string } },
+          ],
+        },
+        { a: 'x', c: 'c' },
+        { a: 'x', c: 'c' },
+      ],
+      [
+        'a property declared in two places, each with a oneOf of its own',
+        {
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              properties: { a: string },
+              oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+            },
+          },
+          allOf: [{ properties: { o: { oneOf: [{ required: ['a'] }, { required: ['nope'] }] } } }],
+        },
+        { o: { a: 'x', z: 1 } },
+        { o: { a: 'x', z: 1 } },
+      ],
+      [
+        'an object put back whose field shows an option of a list of its own',
+        {
+          type: 'object',
+          properties: {
+            a: string,
+            p: {
+              type: 'object',
+              oneOf: [{ not: { required: ['q'] } }, { required: ['q'] }],
+            },
+          },
+          oneOf: [{ properties: { a: {} }, additionalProperties: false }, {}],
+        },
+        { a: 'x', p: { w: 1 } },
+        { a: 'x', p: { w: 1 } },
+      ],
+    ])('omitExtraData() reads each option from the root for %s', (_, schema, formData, expected) => {
+      const validator = buildPrecompiledValidator(schema);
+      const omitted = createSchemaUtils({ validator }, schema).omitExtraData(schema, formData);
+      expect(omitted).toEqual(expected);
+      expect(validator.isValid(schema, omitted, schema)).toBe(true);
+    });
+
+    it('omitExtraData() leaves a oneOf whose options have no place in the root unchecked, rather than throwing', () => {
+      // `o` is declared by an option of each of two lists, so the field merges its two `oneOf`s into one list of
+      // pairs, which the root holds nowhere
+      const schema: RJSFSchema = {
+        type: 'object',
+        oneOf: [
+          {
+            properties: {
+              o: {
+                type: 'object',
+                properties: { a: string },
+                oneOf: [{ properties: { a: {} }, required: ['a'], additionalProperties: false }, {}],
+              },
+            },
+          },
+          { required: ['q'] },
+        ],
+        allOf: [
+          {
+            oneOf: [
+              {
+                properties: { o: { properties: { b: string }, oneOf: [{ required: ['a'] }, { required: ['nope'] }] } },
+              },
+              { required: ['zz'] },
+            ],
+          },
+        ],
+      };
+      const formData = { o: { a: 'x', z: 1 } };
+      const precompiled = createSchemaUtils({ validator: buildPrecompiledValidator(schema) }, schema);
+      const runtime = createSchemaUtils({ validator: customizeValidator() }, schema);
+
+      expect(precompiled.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
+      expect(runtime.omitExtraData(schema, formData)).toEqual({ o: { a: 'x' } });
     });
   });
 
@@ -938,5 +1038,70 @@ describe('the errors of a precompiled validator handed its root resolved for the
       createSchemaUtils({ validator }, schema).retrieveSchema(schema, formData),
     );
     expect(errors).toContainEqual(expect.objectContaining({ property: '.q.x', title: 'X' }));
+  });
+});
+
+describe('omitExtraData() checking the data a oneOf needs a dropped key back for (#6096)', () => {
+  const string: RJSFSchema = { type: 'string' };
+
+  const row: RJSFSchema = { type: 'object', properties: { a: string } };
+  const list: RJSFSchema = { type: 'array', items: row };
+
+  it.each<[string, RJSFSchema, unknown, unknown]>([
+    ['the items of a property', row, { a: 'x', z: 1 }, { a: 'x' }],
+    ['a property', list, [{ a: 'x', z: 1 }], [{ a: 'x' }]],
+  ])('omits from %s as before, unchecked, under a precompiled validator', (_, subschema, formData, expected) => {
+    const root: RJSFSchema = { type: 'object', properties: { l: list } };
+    const utils = createSchemaUtils({ validator: buildPrecompiledValidator(root) }, root);
+
+    expect(utils.omitExtraData(subschema, formData)).toEqual(expected);
+  });
+
+  it.each<[string, Record<string, unknown>, unknown]>([
+    ['useDefaults', { useDefaults: true }, { age: '12', a: 'x', z: 1 }],
+    ['coerceTypes', { coerceTypes: true }, { age: '12', a: 'x', z: 1 }],
+    // Ajv removes `z` from both copies it checks, so it finds nothing the drop adds, and `z` is dropped as before
+    ['removeAdditional', { removeAdditional: 'all' }, { age: '12', a: 'x' }],
+  ])(
+    'changes neither the data passed nor the result where Ajv %s writes to what it validates',
+    (_, overrides, kept) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { age: { type: 'number' }, d: { type: 'string', default: 'dd' }, a: string },
+        oneOf: [{ properties: { age: {}, d: {}, a: {} }, required: ['a'], additionalProperties: false }, {}],
+      };
+      const formData = { age: '12', a: 'x', z: 1 };
+      const validator = customizeValidator({ ajvOptionsOverrides: overrides });
+
+      const result = createSchemaUtils({ validator }, schema).omitExtraData(schema, formData);
+
+      expect(result).toEqual(kept);
+      expect(formData).toEqual({ age: '12', a: 'x', z: 1 });
+    },
+  );
+
+  it('validates the form a constant few times, however many rows only data of a hidden option would fix', () => {
+    const schema: RJSFSchema = {
+      type: 'array',
+      items: {
+        type: 'object',
+        oneOf: [
+          { title: 'A', properties: { x: string }, required: ['x'], not: { required: ['y'] } },
+          { title: 'B', properties: { y: string }, required: ['y'] },
+        ],
+      },
+    };
+    const validator = customizeValidator();
+    const validateFormData = vi.spyOn(validator, 'validateFormData');
+    const showsB = { selectedOption: () => 1, isExpanded: () => false };
+
+    const result = createSchemaUtils({ validator }, schema).omitExtraData(
+      schema,
+      Array.from({ length: 60 }, () => ({ x: 'abc' })),
+      showsB,
+    );
+
+    expect(result).toEqual(Array.from({ length: 60 }, () => ({})));
+    expect(validateFormData.mock.calls.length).toBeLessThanOrEqual(3);
   });
 });

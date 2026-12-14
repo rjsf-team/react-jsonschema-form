@@ -1,0 +1,19 @@
+{
+  "name": "rjsf",
+  "description": "Claude Code plugins for react-jsonschema-form",
+  "owner": {
+    "name": "rjsf-team",
+    "url": "https://github.com/rjsf-team"
+  },
+  "plugins": [
+    {
+      "name": "rjsf-upgrade",
+      "description": "Upgrade an app to a new major version of react-jsonschema-form",
+      "source": {
+        "source": "npm",
+        "package": "@rjsf/codemod",
+        "version": "next"
+      }
+    }
+  ]
+}

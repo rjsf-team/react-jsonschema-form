@@ -27,7 +27,7 @@ const USES = [
     id: 'form-props',
     label: 'Less common Form props',
     detect:
-      'Your code passes a less common `Form` prop such as `customMergeAllOf`, `defaultFormStateBehavior`, `nameGenerator`, `extraErrors`, `transformErrors`, `noValidate`, `liveValidate` or an `onChange` that reads the event, or reads native form data (`FormData`, input `name`s).',
+      'Your code passes a less common `Form` prop such as `customMergeAllOf`, `defaultFormStateBehavior`, `nameGenerator`, `extraErrors`, `transformErrors`, `noValidate`, `liveValidate`, an `onChange` that reads the event or an `onSubmit` that returns a promise, or reads native form data (`FormData`, input `name`s).',
   },
   { id: 'form-ref', label: 'Form ref', detect: 'Your code holds a ref to `Form` or calls `FormRef` methods.' },
   {

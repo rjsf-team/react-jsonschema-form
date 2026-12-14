@@ -403,6 +403,11 @@ export interface FormFieldState<S extends StrictRJSFSchema = RJSFSchema> {
    * field other than `ArrayField` or `SchemaField`
    */
   rendersArrayWidget?(fieldPath: FieldPath, schema: S, uiSchema: GenericObjectType, formData: unknown): boolean;
+  /** The errors the form reports for `formData`, the root's data, which `omitExtraData()` compares to tell whether
+   * dropping a key a `oneOf` needs adds one: none under `noValidate`, and those `transformErrors` leaves. Without it,
+   * the errors the validator reports for the root schema
+   */
+  reportedErrors?: (formData: unknown) => RJSFValidationError[];
 }
 
 declare const FIELD_PATH_BRAND: unique symbol;

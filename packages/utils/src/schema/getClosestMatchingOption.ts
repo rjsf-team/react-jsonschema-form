@@ -825,7 +825,7 @@ interface DataCopy {
 /** A copy of `data` in which every array and plain object is copied, an object with no prototype keeping none, and any
  * other object is kept as it is, since it can't be copied without knowing what kind of object it is
  */
-function copyOfData(data: unknown): DataCopy {
+export function copyOfData(data: unknown): DataCopy {
   if (Array.isArray(data)) {
     const items: readonly unknown[] = data;
     const copies = items.map(copyOfData);
