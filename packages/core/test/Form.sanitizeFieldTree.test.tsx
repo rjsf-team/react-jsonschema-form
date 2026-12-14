@@ -91,7 +91,7 @@ describe('sanitize as a diff of the field trees before and after a change', () =
       expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
     });
 
-    // The select lists the reference object as a literal choice, so the email it can't show would be submitted unseen
+    // The select leaves the $data option out, so the email it can't show would be submitted unseen
     it.each(['oneOf', 'anyOf'] as const)(
       'clears a confirmation the select of a %s holding a $data reference cannot show',
       async (keyword) => {
