@@ -144,8 +144,15 @@ const IN_NAMESPACE = '(?:\\s*(?:>\\s*)?[.#][\\w-]+)*';
 const LESS_LOOKUP = new RegExp(`\\.(?:${NAMES.join('|')})${IN_NAMESPACE}\\s*[([]`);
 /** The rules in a Less mixin's or function's arguments, and not an `@{name}` interpolation */
 const HAS_RULES = /(?<!@)\{/;
-/** A Less mixin call or lookup in rules passed as arguments, as `.errors;` is in `.tablet({ .errors; })` */
-const CALLED = new RegExp(`(?<![-\\\\])\\.(${NAMES.join('|')})(?=${IN_NAMESPACE}\\s*[;([)}!])`, 'g');
+/** What ends a Less call or lookup, where the `[title]` of `.errors .btn[title] {}` is a selector's */
+const ENDS_CALL = '\\s*(?:[;(}!]|\\[(?:[@$\\]]|[^\\]]*\\][^{;}]*[;}]))';
+/**
+ * A Less mixin call or lookup in rules passed as arguments, as `.errors;` is in `.tablet({ .errors; })`. Any `[` or `)` right
+ * after the class counts, a selector's too, since a lookup whose rule is renamed doesn't compile
+ */
+const CALLED = new RegExp(`(?<![-\\\\])\\.(${NAMES.join('|')})(?=\\s*[;([)}!]|${IN_NAMESPACE}${ENDS_CALL})`, 'g');
+/** An `@custom-selector`, which ends in a `;` as a Less call does, and calls nothing */
+const CUSTOM_SELECTOR = /@custom-selector\s[^;]*/g;
 /** A Less `:extend` in a selector */
 const EXTEND = /:extend\((?:[^()]|\([^()]*\))*\)/gi;
 /** The Sass at-rules whose string is a message */
@@ -419,17 +426,20 @@ const withClasses = (selector: string) =>
         if (value === undefined) {
           return '*';
         }
+        const words = value.trim().split(/\s+/);
         const isMatch = (name: string) => {
-          switch (operator) {
+          // `*=` and `$=` may start at the space before a class, as `[class*=" list-"]` does, `*=` and `^=` may end at the one
+          // after it, and each may hold several classes
+          switch (words.length > 1 ? undefined : operator) {
             case '*':
-              return name.includes(value);
+              return ` ${name} `.includes(value);
             case '$':
-              return name.endsWith(value);
+              return ` ${name}`.endsWith(value);
             case '^':
             case '|':
-              return name.startsWith(value);
+              return `${name} `.startsWith(value);
             default:
-              return value.split(/\s+/).includes(name);
+              return words.includes(name);
           }
         };
         return MOVED_CLASSES.filter(isMatch)
@@ -797,7 +807,9 @@ export function classesExtendedByInterpolation(sources: readonly string[]): stri
   const writtenOut = new Set([
     ...extended.flatMap(classesIn),
     ...lessExtended,
-    ...code.flatMap((source) => [...masked(source).matchAll(CALLED)].map(([, name]) => name)),
+    ...code.flatMap((source) =>
+      [...masked(source).replace(CUSTOM_SELECTOR, '').matchAll(CALLED)].map(([, name]) => name),
+    ),
   ]);
   if (!isInterpolated && writtenOut.size === 0) {
     return [];
@@ -838,10 +850,7 @@ export function classesExtendedByInterpolation(sources: readonly string[]): stri
  * A Less mixin call or lookup, as in `.errors;`, `.errors[@w]` and `.errors[color];`, or the namespace of one, as in
  * `.errors > .m();`, where `.errors[title] {}` and `:not(.errors)` are selectors
  */
-const CALLED_ANYWHERE = new RegExp(
-  `(?<![-\\\\])\\.(${NAMES.join('|')})(?=${IN_NAMESPACE}\\s*(?:[;(}!]|\\[(?:[@$\\]]|[^\\]]*\\][^{;}]*[;}])))`,
-  'g',
-);
+const CALLED_ANYWHERE = new RegExp(`(?<![-\\\\])\\.(${NAMES.join('|')})(?=${IN_NAMESPACE}${ENDS_CALL})`, 'g');
 
 /**
  * The classes an `@extend`, a Less `:extend`, or a Less mixin call or lookup in the stylesheets names, whose rule has to
@@ -850,8 +859,7 @@ const CALLED_ANYWHERE = new RegExp(
 export const classesWrittenOut = (sources: readonly string[]): Set<string> =>
   new Set(
     sources
-      // An `@custom-selector` ends in a `;` too, and calls nothing
-      .map((source) => masked(source).replace(/@custom-selector\s[^;]*/g, ''))
+      .map((source) => masked(source).replace(CUSTOM_SELECTOR, ''))
       .flatMap((source) => [
         ...(source.match(/@extend\s[^;{}]*/g) ?? []).flatMap(classesIn),
         ...extendedIn(source),

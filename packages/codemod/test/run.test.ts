@@ -1025,6 +1025,35 @@ describe('run()', () => {
       },
     );
 
+    it.each([
+      ['less', '.t({ .required .form-control[readonly] {} });\n'],
+      ['less', '.t({ :not(.required .form-control) {} });\n'],
+      ['scss', '$sel: ".required";\n.required .btn[disabled], :not(.required .btn) {}\n'],
+      ['css', '@custom-selector :--x .required .btn;\n.a { content: ".required"; }\n'],
+    ])('reads a selector in a %s stylesheet as no Less call or lookup: %s', (extension, source) => {
+      write(`a.${extension}`, source);
+      write(`b.${extension}`, '.required {}\n');
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read(`b.${extension}`)).toBe('.rjsf-required {}\n');
+    });
+
+    it.each([
+      '{ @media (min-width: .required[width]) {} }',
+      '{ @media (min-width:max(1px, .required[width])) {} }',
+      '{ .a when (.required[width] = 1) {} }',
+      '{ width: .required.m[width] }',
+      '{ .required > .m; }',
+      '{ color: red; }, .required[width]',
+      '{ .a {} }, .required[width], { .b {} }',
+      'rgb(0, 0, 0), .required[width], { .a {} }',
+      '{ .a when (lightness(@b) > .required[width]) {} }',
+    ])('keeps a class that `%s` calls or looks up beside or in rules given to a Less mixin', (args) => {
+      write('a.less', `.t(${args});\n`);
+      write('b.less', '.required {}\n');
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('b.less')).toBe('.required {}\n');
+    });
+
     it('renames a class a CSS module extends in its own rules', () => {
       write('app.css', '.errors {}\n');
       write('Form.module.scss', '.errors {}\n.a { @extend .errors; composes: errors; }\n');
