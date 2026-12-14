@@ -12,6 +12,10 @@ const keeping: [string, RJSFSchema][] = [
   ['a branch listing a oneOf', { type: 'object', ...fields, ...listsA, then: { oneOf: [{ const: { k: 'a' } }] } }],
   ['several types', { type: ['object', 'string'], ...fields, ...listsA }],
   ['no type', { ...fields, ...listsA }],
+  [
+    'a null beside the listed object',
+    { type: ['object', 'null'], ...fields, ...listsA, then: { enum: [{ k: 'a' }, null] } },
+  ],
   ['fields only its options have', { type: 'object', ...listsA, anyOf: [fields, { required: ['z'] }] }],
   ['an option it types', { type: 'object', anyOf: [{ ...fields, ...listsA }, { required: ['z'] }] }],
 ];
@@ -59,6 +63,11 @@ describe('keepsOwnFields()', () => {
       'a listed value that is no object',
       { type: ['object', 'null'], ...fields, if: { type: 'object' }, else: { enum: [null] } },
       null,
+    ],
+    [
+      'a listed string beside the listed object',
+      { type: ['object', 'string'], ...fields, ...listsA, then: { enum: [{ k: 'a' }, 'b'] } },
+      { k: 'a' },
     ],
     ['a string', { type: 'string', if: { const: 'a' }, then: { enum: ['a'] } }, 'a'],
   ])('is false for %s', (_, schema, formData) => {

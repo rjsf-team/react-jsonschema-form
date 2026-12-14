@@ -1808,6 +1808,7 @@ describe('StringField', () => {
           ['an enum', listsA],
           ['an enum of an allOf', { allOf: [listsA] }],
           ['a oneOf', { ...listsA, then: { oneOf: [titled({ k: 'a' }, 'A')] } }],
+          ['an enum that also holds null', { type: ['object', 'null'], ...thenLists({ k: 'a' }, null) }],
         ])('keeps what an object holds beside the key that brings %s in', async (_, branches) => {
           const { onChange } = formOf({ type: 'object', ...ownKM, ...branches }, { k: '', m: 'held' });
           await user.type(screen.getByRole('textbox', { name: 'k' }), 'a');

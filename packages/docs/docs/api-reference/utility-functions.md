@@ -2549,7 +2549,7 @@ Joins the class names of one element into its `className`, leaving out the condi
 ### keepsOwnFields\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it starts with, its own or those of the `anyOf`/`oneOf` options beside it, since a select would take the focus from the one typed into.
-One with no fields shows its value only in a select, as does a field of several types holding a value that is no object or array.
+One with no fields shows its value only in a select, as does a field of several types whose list holds no object or array, or a value that is neither one nor `null`.
 
 #### Parameters
 
