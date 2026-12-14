@@ -717,11 +717,11 @@ const h = ref.current && ok;
       const source = `${CORE}class MyForm extends Form<D> {}\nconst r = useRef<MyForm>(null);\n<MyForm ref={r} />;\nsave(r.current.state.formData);\nconst Other = class extends Form {};\nconst o = useRef<InstanceType<typeof Other>>(null);\nsave(o.current.state.formData);\n`;
       const { output, entries } = fix(source);
       expect(output).toBe(source);
-      expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
-        'flagged 2',
-        'flagged 5',
-        'flagged 6',
-        'flagged 8',
+      expect(entries.map(({ slug, status, line }) => `${status} ${line} ${slug}`)).toEqual([
+        'flagged 2 form-cannot-be-extended-by-a-class',
+        'flagged 5 form-ref-is-a-formref-handle',
+        'flagged 6 form-cannot-be-extended-by-a-class',
+        'flagged 8 form-ref-is-a-formref-handle',
       ]);
     });
 
