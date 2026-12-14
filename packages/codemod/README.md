@@ -5,8 +5,8 @@ Codemods for upgrading an app to react-jsonschema-form v7. The plan and its prog
 
 The codemod rewrites or reports v6 code that entries of the
 [v7 upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide)
-describe. Run it on a Node version v7 supports, `^22.18.0 || ^24.11.0 || >=26.0.0`, whatever the app itself runs on: an older
-one skips files or fails. It edits files in place, so commit or stash your changes first:
+describe. Run it on a Node version v7 supports, `^22.18.0 || ^24.11.0 || >=26.0.0`, whatever the app itself runs on: the
+command stops on any other. It edits files in place, so commit or stash your changes first:
 
 ```sh
 npx @rjsf/codemod@next v7 src/                   # run every transform
