@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BOOTSTRAP_CLASSES, cssClasses, RENAMED, THEME_UNPREFIXED } from '../src/v7/cssClasses.ts';
+import { BOOTSTRAP_CLASSES, cssClasses, DROPPED, RENAMED, THEME_UNPREFIXED } from '../src/v7/cssClasses.ts';
 import V6_CORE_CLASSES from './v6CoreClasses.json' with { type: 'json' };
 
 const run = (source: string, theme: string | null = 'core', file = 'app.css') => cssClasses.run(source, file, theme);
@@ -21,6 +21,32 @@ describe('css-classes', () => {
     const prefixed = V6_CORE_CLASSES.filter((name) => new RegExp(`(?<![\\w-])rjsf-${name}(?![\\w-])`).test(source));
     // `button` is `type='button'` on a line that names a class, not a class
     expect(prefixed.filter((name) => name !== 'button')).toEqual([...RENAMED, ...BOOTSTRAP_CLASSES].toSorted());
+  });
+
+  it('knows each class v6 core rendered that v7 core doesn’t, and the guide says what to aim at for each Bootstrap one', () => {
+    const source = sourceOf('core');
+    const unknown = V6_CORE_CLASSES.filter(
+      (name) =>
+        !new RegExp(`(?<![\\w-])(?:rjsf-)?${name}(?![\\w-])`).test(source) &&
+        !DROPPED.includes(name) &&
+        run(`.${name} {}\n`).entries.length === 0,
+    );
+    expect(unknown.filter((name) => !name.startsWith('col-'))).toEqual([
+      // The start of `btn-${iconType}`, whose classes `DROPPED` lists
+      'btn-',
+      // Words of a style on a line that names a class
+      'px',
+      'red',
+      'rjsf-config-error',
+      // v7 core's `SchemaField` puts these together
+      'rjsf-field-',
+      'rjsf-field-error',
+    ]);
+    const entry = readFileSync(
+      join(import.meta.dirname, '../../docs/docs/migration-guides/v7/bootstrap-3-markup-moved-to-bootstrap3.md'),
+      'utf8',
+    );
+    expect(DROPPED.filter((name) => !entry.includes(`\`.${name}\``))).toEqual([]);
   });
 
   it('prefixes each marker class, whole names only, and reports each as fixed; a second run changes nothing', () => {
@@ -202,11 +228,11 @@ describe('css-classes', () => {
 
   it('names in a rename’s note each Bootstrap 3 class v7 core dropped that the same selector holds', () => {
     const source =
-      '.control-label, :is(.form-group, .panel) > .control-label .required {}\n.btn.btn-add {}\n.panel, .errors {}\n';
+      '.control-label, :is(:not(.form-group), .panel) > .control-label .required {}\n.btn.btn-add {}\n.panel, .errors {}\n.checkboxes .disabled {}\n';
     const dropped = (theme?: string | null) =>
       run(source, theme).entries.map(({ note }) => /v7 core renders no (.*), which/.exec(note ?? '')?.[1]);
-    expect(dropped()).toEqual(['`.form-group` or `.panel` or `.control-label`', '`.btn`', undefined]);
-    expect(dropped('bootstrap3')).toEqual([undefined, undefined, undefined]);
+    expect(dropped()).toEqual(['`.form-group` or `.panel` or `.control-label`', '`.btn`', undefined, '`.disabled`']);
+    expect(dropped('bootstrap3')).toEqual([undefined, undefined, undefined, undefined]);
     expect(run('.control-label {}\n').entries).toEqual([]);
   });
 
@@ -505,7 +531,7 @@ describe('css-classes', () => {
     ]);
   });
 
-  it('reports the classes of core’s additional properties and add buttons only under core, or an unknown theme', () => {
+  it('reports the classes of additional properties and add buttons only under the themes that changed them, or an unknown one', () => {
     const source =
       '.form-additional {}\n.rjsf-array-item-add button, .rjsf-object-property-expand {}\n.form-additional-x {}\n';
     const result = run(source);
@@ -516,6 +542,8 @@ describe('css-classes', () => {
     expect(unknown.entries[0].note).toContain(
       'unless `@rjsf/antd` or `@rjsf/bootstrap3` or `@rjsf/mantine` renders it',
     );
+    expect(unknown.entries[1].note).toMatch(/, unless `@rjsf\/bootstrap3` renders it$/);
+    expect(statuses(run(source, 'daisyui'))).toEqual(['2 possible', '2 possible']);
     expect(run(source, 'antd').entries).toEqual([]);
     // It still matches the class, which is now on the button itself
     expect(statuses(run('[class*="rjsf-array-item-add"] button {}\n'))).toEqual(['1 possible']);
@@ -646,7 +674,7 @@ describe('css-classes', () => {
     expect(
       run(global, 'core', 'Form.module.css').entries.map(({ line, status, note }) => `${line} ${status}: ${note}`),
     ).toEqual([
-      '3 flagged: a CSS module isn’t rewritten; give core’s marker classes in its `:global` selectors the `rjsf-` prefix yourself, see https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix',
+      '3 flagged: a CSS module isn’t rewritten; in its `:global` selectors, give core’s marker classes the `rjsf-` prefix yourself, or aim at what v7 core renders where more than the prefix changed, see https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix',
     ]);
   });
 });

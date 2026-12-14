@@ -1,4 +1,4 @@
-import { parse } from 'postcss';
+import { list as cssList, parse } from 'postcss';
 import type { AtRule, Declaration, Node, Parser, Root, Rule } from 'postcss';
 import { parse as parseLess } from 'postcss-less';
 import { parse as parseScss } from 'postcss-scss';
@@ -92,14 +92,42 @@ const MODULE = /\.module\.[^./\\]+$/;
 const SELECTOR_AT_RULES = ['extend', 'at-root', 'scope', 'custom-selector', 'nest'];
 /** Bootstrap's classes, which v6 core put on its checkboxes and radios and v7 core puts the prefixed ones in place of */
 export const BOOTSTRAP_CLASSES = ['checkbox', 'checkbox-inline', 'radio', 'radio-inline'];
+/** A selector's class of one of the `names`, a regular expression's alternatives, and no longer one that holds it */
+const wholeClass = (names: string) => new RegExp(`(?<![-\\\\])\\.(?:${names})(?![\\w\\\\\\u0080-\\uFFFF-])`, 'g');
 /**
  * Bootstrap 3's classes v6 core rendered and v7 core doesn't, but not its grid's, which a page may use around a form. A
  * selector naming one is no finding by itself, since the app's own markup may use it
  */
-const DROPPED =
-  /(?<![-\\])\.(?:btn(?:-(?:block|danger|default|group|info|sm|warning))?|control-label|form-(?:control|group)|help-block|list-group(?:-item)?|panel(?:-(?:body|danger|default|heading|title))?|text-danger)(?![\w\\\u0080-￿-])/g;
-/** Each selector of a list, whose commas inside parentheses, as in `:is(.a, .b)`, don't end one */
-const IN_LIST = /(?:\([^()]*\)|[^,])+/g;
+export const DROPPED = [
+  'bs-callout',
+  'bs-callout-info',
+  'btn',
+  'btn-block',
+  'btn-danger',
+  'btn-default',
+  'btn-group',
+  'btn-info',
+  'btn-sm',
+  'btn-warning',
+  'control-label',
+  'disabled',
+  'form-control',
+  'form-group',
+  'help-block',
+  'hidden',
+  'list-group',
+  'list-group-item',
+  'panel',
+  'panel-body',
+  'panel-danger',
+  'panel-default',
+  'panel-heading',
+  'panel-title',
+  'pull-right',
+  'text-danger',
+  'text-right',
+];
+const DROPPED_CLASS = wholeClass(DROPPED.join('|'));
 /** The marker classes a theme still renders without the prefix in v7, so a stylesheet for that theme keeps them */
 export const THEME_UNPREFIXED: Record<string, readonly string[]> = {
   antd: ['errors', 'btn-now', 'btn-clear', 'array-item-list'],
@@ -134,11 +162,10 @@ export const V6_THEME_CLASSES: Record<string, readonly string[]> = {
 };
 /** Bootstrap's classes v6 core gave the list of an `alt-date` widget's parts and each of its items */
 const DATE_LIST = /(?<![-\\])\.list-inline(?:-item)?(?![\w\\\u0080-\uFFFF-])/g;
-/** The classes v7 core puts on its add buttons, where v6 core put them on the `<p>` around each */
-const ADD_BUTTON = /(?<![-\\])\.rjsf-(?:array-item-add|object-property-expand)(?![\w\\\u0080-\uFFFF-])/g;
 /**
  * `keptBy` is the themes that still render the flagged markup, where the selector stays right, and `changedBy` the only
- * ones whose markup changed, where that isn't every other theme. `slug` is the guide entry, where it isn't `SLUG`
+ * ones whose markup changed, where that isn't every other theme. `slug` is the guide entry, where it isn't `SLUG`.
+ * `isPrefixed` marks a class v7 only gives the prefix, which `*=` and `$=` still match
  */
 const FLAGS: {
   pattern: RegExp;
@@ -147,13 +174,14 @@ const FLAGS: {
   keptBy: readonly string[];
   changedBy?: readonly string[];
   slug?: string;
+  isPrefixed?: boolean;
 }[] = [
   {
     // v6 core rendered Bootstrap 4's `has-danger` beside `has-error`
     pattern: /(?<![-\\])\.has-(?:error|danger)(?![\w\\\u0080-\uFFFF-])/g,
     status: 'flagged',
     keptBy: ['bootstrap3'],
-    note: 'v7 marks an invalid field with a `data-invalid` attribute, so `.has-error .control-label` becomes `[data-invalid].rjsf-field-label`',
+    note: 'v7 marks an invalid field with a `data-invalid` attribute, so `.has-error .control-label` becomes `[data-invalid].rjsf-field-label`; a control carries no such attribute, so `.has-error input` becomes `.rjsf-field-error input`',
   },
   {
     pattern: /(?<![-\\])\.glyphicon(?:-[\w-]*)?(?![\w\\\u0080-\uFFFF-])/g,
@@ -162,21 +190,22 @@ const FLAGS: {
     note: 'v7’s buttons draw an inline SVG icon, not a glyphicon',
   },
   {
-    pattern: /(?<![-\\])\.form-additional(?![\w\\\u0080-\uFFFF-])/g,
+    pattern: wholeClass('form-additional'),
     status: 'flagged',
     keptBy: ['antd', 'bootstrap3', 'mantine'],
     changedBy: ['core'],
     note: 'v7 core renders an additional property’s key in `.rjsf-additional-property-key` and its value in `.rjsf-additional-property-value`',
   },
   {
-    pattern: ADD_BUTTON,
+    pattern: wholeClass('rjsf-(?:array-item-add|object-property-expand)'),
     status: 'possible',
-    keptBy: [],
-    changedBy: ['core'],
-    note: 'v7 core puts this class on the add button itself, where v6 put it on the `<p>` around it; aim a rule for the button inside it at the class',
+    keptBy: ['bootstrap3'],
+    changedBy: ['core', 'daisyui'],
+    note: 'v7 puts this class on the add button itself, where v6 put it on the `<p>` around it; aim a rule for the button inside it at the class',
   },
   ...BOOTSTRAP_CLASSES.map((name) => ({
-    pattern: new RegExp(`(?<![-\\\\])\\.${name}(?![\\w\\\\\\u0080-\\uFFFF-])`, 'g'),
+    pattern: wholeClass(name),
+    isPrefixed: true,
     status: 'possible' as const,
     // daisyUI has `checkbox` and `radio` classes of its own
     keptBy: name.endsWith('-inline') ? ['bootstrap3'] : ['bootstrap3', 'daisyui'],
@@ -643,14 +672,13 @@ function run(
       const unmatched = /[*$]/.test(groups?.operator ?? '') ? names.slice(1) : names;
       const reportNames = (list: string[], from: typeof flags) =>
         reportFlags(list.map((name) => `.${name}`).join(' '), node, () => start + index, from);
-      // The date parts' list classes are gone and the add buttons' are on another element, rather than prefixed, so no
-      // operator still matches what it did
-      const isGone = ({ status, pattern }: (typeof flags)[number]) =>
-        status === 'flagged' || pattern === DATE_LIST || pattern === ADD_BUTTON;
-      reportNames(names, flags.filter(isGone));
+      reportNames(
+        names,
+        flags.filter(({ isPrefixed }) => !isPrefixed),
+      );
       reportNames(
         unmatched,
-        flags.filter((flag) => !isGone(flag)),
+        flags.filter(({ isPrefixed }) => isPrefixed),
       );
       // `^=` and `*=` may stop at the start of a class, as `[class^="field-"]` does
       const isStart = /[\^*]/.test(groups?.operator ?? '');
@@ -672,6 +700,7 @@ function run(
       // A CSS module is flagged only for a class it has to change
       ({ 1: name }) => name && !rendersUnprefixed(name) && !(isModule && isAppsOwn(name)),
     );
+    const selectors = named.length > 0 && (!theme || theme === 'core') ? cssList.comma(selector) : [];
     for (const { index, 1: name, 2: interpolation } of named) {
       const keptBy = Object.keys(THEME_UNPREFIXED).filter((owner) => THEME_UNPREFIXED[owner].includes(name));
       let note;
@@ -690,9 +719,9 @@ function run(
       if (note) {
         report('possible', node, start + index, note);
       } else {
-        const [own = ''] = [...selector.matchAll(IN_LIST)].find((part) => index < part.index + part[0].length) ?? [];
-        const isCore = !theme || theme === 'core';
-        prefix(name, node, start + index, isCore ? [...new Set(own.match(DROPPED))] : []);
+        // The one selector of the list that holds the class
+        const own = selectors[cssList.comma(selector.slice(0, index)).length - 1];
+        prefix(name, node, start + index, [...new Set(own?.match(DROPPED_CLASS))]);
       }
     }
   };
@@ -717,7 +746,7 @@ function run(
         'flagged',
         node,
         0,
-        `a CSS module isn’t rewritten; give core’s marker classes in its \`:global\` selectors the \`rjsf-\` prefix yourself, see ${GUIDE}`,
+        `a CSS module isn’t rewritten; in its \`:global\` selectors, give core’s marker classes the \`rjsf-\` prefix yourself, or aim at what v7 core renders where more than the prefix changed, see ${GUIDE}`,
       );
       core = entries.splice(0);
     });

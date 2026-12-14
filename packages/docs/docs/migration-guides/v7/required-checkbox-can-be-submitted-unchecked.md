@@ -10,11 +10,11 @@ related: [list-of-choices-with-no-default-starts-empty]
 
 ## Detect
 
-- In your schema, a `boolean` property listed in `required` that renders a checkbox and has no `const` or `enum` of `true`, such as a consent or an acceptance of terms.
+- In your schema, a `boolean` property listed in `required` that renders a checkbox and has no `const` or `enum` of `true`, such as a consent or an acceptance of terms, in a form that v6's `@rjsf/core`, `@rjsf/antd`, `@rjsf/chakra-ui`, `@rjsf/daisyui`, `@rjsf/primereact` or `@rjsf/shadcn` rendered.
 - On the rendered page, the form submits with that box unchecked, where the browser asked the user to check it.
 - In your tests or snapshots, the `required` attribute is gone from the checkbox.
 
-A form with `noHtml5Validate` already submitted `false`, and is unaffected.
+A form with `noHtml5Validate` already submitted `false`, and still does. Only the attribute goes from its checkbox.
 
 ## Change
 

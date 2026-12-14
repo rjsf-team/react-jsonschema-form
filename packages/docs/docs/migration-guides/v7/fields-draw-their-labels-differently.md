@@ -1,6 +1,6 @@
 ---
 title: Null, untitled, fallback, extra-key and layout grid fields draw their labels differently
-description: '`null`, untitled and fallback UI fields, titled array items, deprecated fields, `additionalProperties` keys and layout grid unions now label themselves differently. Update tests and snapshots, and hide a grid cell''s new label with `ui:label: false`.'
+description: '`null`, untitled, hidden-label and fallback UI fields, titled array items, deprecated fields, `additionalProperties` keys and layout grid unions now label themselves differently. Update tests and snapshots, and hide a cell''s new label with `ui:label: false`.'
 packages: ['@rjsf/core']
 uses: [markup]
 schema: []

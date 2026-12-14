@@ -65,7 +65,8 @@ codemod rewrites files in place. Read the whole report, field by field:
 Keep a list of each entry the report names and whether it is done. The `flagged` and `possible` entries are the first
 work; the guide finds the rest. Leave to step 8 those about the app's own fields, widgets, templates and themes, and
 those about how a form gets, changes, resets or submits its data: it settles all the entries of a component or a form at
-once. Only a class that extends `Form` can't wait, since it throws as its file loads: once the `--form` runs are done,
+once. Leave it those whose `transform` is `css-classes` too, since a selector can be checked only against a form v7
+renders. Only a class that extends `Form` can't wait, since it throws as its file loads: once the `--form` runs are done,
 follow `form-cannot-be-extended-by-a-class` before step 6, and ask the user about an override it doesn't cover. Where
 `themes` and `formHints` both call for a second run, pass `--theme` and `--form` in the same one. A run keeps the
 report's `fixed` entries, and replaces the `flagged` and `possible` ones of each file it reads, so pass `--theme` again
@@ -102,7 +103,8 @@ applies.
 Work through the entries under `## Installation and build` in `llms.txt` first, in order, with each entry's _Detect_,
 _Change_ and _Verify_. They cover the build: ESM only, `rjsf.css`, Tailwind `@source`, the markdown template,
 regenerating precompiled validators. Leave the build until the type errors are fixed, in step 6, and with it each
-_Verify_ that needs the build, the type checker, the tests or a rendered form.
+_Verify_ that needs the build, the type checker, the tests or a rendered form. Where an entry's `uses` lists `markup`,
+leave the selectors, test queries and snapshots its _Change_ names to the last loop of step 8.
 
 Then raise each default the codemod kept as v6 had it, from the `fixed` notes in step 2. Tell the user what v7 does by
 default and what the kept value does, and ask which they want. Leave the kept value unless they choose v7's, and in
@@ -144,8 +146,8 @@ _Change_ edits the app's schemas or data, report that edit and make it only if t
 - Every other entry, each component entry that no component took, and, for the code outside the components and forms,
   each entry of either loop whose `uses` also lists a value beyond those loops' and `typescript`, such as `ui-schema` or
   `utils-api`. Search for what its _Detect_ names, apply its _Change_ where you find it, and check its _Verify_. An
-  entry whose _Detect_ finds nothing is done. Leave every snapshot, and the stylesheets and test queries an entry whose
-  `uses` lists `markup` names, to the loop below.
+  entry whose _Detect_ finds nothing is done. Leave to the loop below every snapshot and, for an entry whose `uses` lists
+  `markup`, the stylesheets and test queries it names.
 - The entries whose `uses` lists `markup`, whatever their `schema` values, for the stylesheets, tests and snapshots that
   read what a form renders: follow `references/markup-tests.md`. Do these last, since every change above can change the
   markup.
@@ -160,7 +162,8 @@ with the upgrade. Then end with:
 
 - what changed, by entry;
 - each warning accepted with `except`, and why;
-- each snapshot left failing, with the change no entry explains, and what `references/markup-tests.md` says to report;
+- each kind of snapshot change no entry explains, with the snapshots left failing for it, and what
+  `references/markup-tests.md` says to report;
 - each screen or flow no test exercised, so its run-time warnings couldn't fire, and each component or form left
   unchecked;
 - each entry that applies and is left to the user, with what it needs from them.
