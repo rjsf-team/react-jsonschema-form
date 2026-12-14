@@ -333,6 +333,10 @@ export default function omitExtraData<
      * type whole, as the field holds it: the option keeps nothing of it, and the value is still valid for the field
      */
     inPlace?: boolean;
+    /** The option as written, where the schema is the field of an option the object shows: the parts its value decides
+     * are read from it, since the option handed to the field is retrieved for the value with them applied
+     */
+    writtenOption?: S;
   }
 
   const retriever = {
@@ -356,16 +360,18 @@ export default function omitExtraData<
     shownAbove: readonly unknown[] = [],
   ): unknown {
     const kept = keep(fieldSchema, data, place, shownAbove, !required);
-    if (required || !isObject(kept)) {
-      return kept;
+    return isEmptyOptional(kept, required) ? undefined : kept;
+  }
+
+  /** Whether `value` is an optional object holding only empty values, apart from those the field that kept it requires,
+   * which `omit()` drops as holding nothing the user entered
+   */
+  function isEmptyOptional(value: unknown, required: boolean): boolean {
+    if (required || !isObject(value)) {
+      return false;
     }
-    const requiredKeys = requiredOfKept.get(kept) ?? [];
-    for (const key of Object.keys(kept)) {
-      if (requiredKeys.includes(key) || !isValueEmpty(kept[key])) {
-        return kept;
-      }
-    }
-    return undefined;
+    const requiredKeys = requiredOfKept.get(value) ?? [];
+    return Object.keys(value).every((key) => !requiredKeys.includes(key) && isValueEmpty(value[key]));
   }
 
   /** `fieldSchema` expanded where the form collapses it as a recursive field: the data it holds is still the field's,
@@ -462,7 +468,7 @@ export default function omitExtraData<
       return data;
     }
     // A value the field's own `if`, `dependencies` or options make it reject is kept, for the validator to report
-    if (allowsNoValue<S>(retrieved) && allowsNoValueOfAny(field)) {
+    if (allowsNoValue<S>(retrieved) && allowsNoValueOfAny(above?.writtenOption ?? field)) {
       return undefined;
     }
     if (
@@ -512,6 +518,7 @@ export default function omitExtraData<
         check.shown.push({ retrieved, list: written, index: shownIndex });
       }
     }
+    const writtenOption = isSchemaObject<S>(shownOption) ? shownOption : undefined;
     if (shownOption !== undefined && shownOption !== false) {
       optionIndex = shownIndex;
       option = retrieveSchema<unknown, S, F>(
@@ -524,7 +531,17 @@ export default function omitExtraData<
         const ref = getValidationTarget<S>(option, rootSchema).$ref;
         return ref !== undefined && shownAbove.includes(ref)
           ? data
-          : keepShownWhole(field, retrieved, option, data, place, [...shownAbove, ref], dropsEmpty, above);
+          : keepShownWhole(
+              field,
+              retrieved,
+              option,
+              writtenOption,
+              data,
+              place,
+              [...shownAbove, ref],
+              dropsEmpty,
+              above,
+            );
       }
     }
     const type = Array.isArray(retrieved.type)
@@ -627,6 +644,7 @@ export default function omitExtraData<
             closed,
             allows,
             rendersBeside: (key) => Object.hasOwn(own.properties ?? {}, key),
+            writtenOption,
           }),
         )
       : ownKept;
@@ -637,13 +655,15 @@ export default function omitExtraData<
   }
 
   /** Keeps what the field of the option `option`, which `field`, retrieved as `retrieved`, shows in place of a field of
-   * its own, renders of `data`. The option's field renders from a copy of the object, so the keys it declares are the
-   * object's, a field's above and the option's own, as for an option inside another option
+   * its own, renders of `data`; `writtenOption` is the option as written. The option's field renders from a copy of the
+   * object, so the keys it declares are the object's, a field's above and the option's own, as for an option inside
+   * another option
    */
   function keepShownWhole(
     field: S,
     retrieved: S,
     option: S,
+    writtenOption: S | undefined,
     data: unknown,
     place: Place,
     shownAbove: readonly unknown[],
@@ -659,6 +679,7 @@ export default function omitExtraData<
       allows: branchesAllow(field, retrieved, above),
       entry: above?.entry,
       inPlace: true,
+      writtenOption,
     });
   }
 
@@ -947,11 +968,16 @@ export default function omitExtraData<
     const kept: GenericObjectType = {};
     for (const [key, property] of Object.entries(own.properties ?? {})) {
       if (Object.hasOwn(data, key) && takes(key, property)) {
-        const value = omit(property, data[key], { parent: place, key }, required.includes(key));
+        const isRequired = required.includes(key);
+        const value = omit(property, data[key], { parent: place, key }, isRequired);
         // A value a condition of the object reads to leave its property allowing none is kept whole, as the form keeps
-        // its control: the validator reports it, where dropping it would submit the form without it
+        // its control: the validator reports it, where dropping it would submit the form without it. An optional
+        // object holding only empty values holds nothing to report, so it is dropped as `omit()` drops it elsewhere
         const isKept =
-          value !== undefined || (data[key] !== undefined && ownValueRejectedAt(retriever, own, data, key));
+          value !== undefined ||
+          (data[key] !== undefined &&
+            !isEmptyOptional(data[key], isRequired) &&
+            ownValueRejectedAt(retriever, own, data, key));
         if (isKept) {
           setOwn(kept, key, value ?? data[key]);
         }

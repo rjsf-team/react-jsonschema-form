@@ -806,6 +806,53 @@ describe('omitExtraData on submit', () => {
 
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { name: 'n' } }), expect.anything());
     });
+
+    it('is dropped where only a then of its parent declares it, as extra data with no control to correct it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { t: { type: 'string' } },
+          if: { properties: { s: { const: 'b' } }, required: ['s'] },
+          then: { properties: { s: never } },
+        },
+        initialFormData: { t: 'y', s: 'b' },
+        omitExtraData: true,
+        useFallbackUiForUnsupportedType: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('is kept and reported where the then of the option it shows rejects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          oneOf: [
+            {
+              properties: { k: { const: 'one' }, y: { type: 'string' } },
+              required: ['k'],
+              if: { properties: { y: { const: 'b' } }, required: ['y'] },
+              then: never,
+            },
+            { properties: { k: { const: 'two' }, z: { type: 'string' } }, required: ['k', 'z'] },
+          ],
+        },
+        initialFormData: { k: 'one', y: 'b' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+    });
   });
 
   const keyedOptions: RJSFSchema[] = [

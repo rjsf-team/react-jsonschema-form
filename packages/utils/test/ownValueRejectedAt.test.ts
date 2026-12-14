@@ -46,6 +46,23 @@ describe('ownValueRejectedAt()', () => {
       expect(rejectedAt(schema, { s: 'b', t: 'y' })).toBe(false);
     });
 
+    it('is false for a key the parent declares nothing for without its value', () => {
+      const declaredByThen = within(
+        { t: { type: 'string' } },
+        { if: whenIs('s', 'b'), then: { properties: { s: never } } },
+      );
+      expect(rejectedAt(declaredByThen, { s: 'b', t: 'y' })).toBe(false);
+      const stubbed = within(
+        { t: { type: 'string' } },
+        {
+          patternProperties: { '^s': { type: 'string' } },
+          if: whenIs('s', 'b'),
+          then: { patternProperties: { '^s': never } },
+        },
+      );
+      expect(rejectedAt(stubbed, { s: 'b', t: 'y' })).toBe(false);
+    });
+
     it('is false where the property allows no value whatever it holds', () => {
       const schema = within({ s: never });
       expect(rejectedAt(schema, { s: 'b' })).toBe(false);

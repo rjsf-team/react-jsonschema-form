@@ -135,8 +135,9 @@ export function allowsValueWithoutOwn<T, S extends StrictRJSFSchema, F extends F
 
 /** Whether the value `data` holds at the property `key` of `parent` is what leaves the property's schema allowing no
  * value, so the property keeps its control: it allows none for that value, and `parent` retrieved with the value
- * removed declares a schema for it that allows some. That counts a condition of `parent` reading the value, which the
- * property's own field can't see, and not one reading a sibling. Only a property `false` or a keyword that can make it
+ * removed declares a schema for it in its `properties` that allows some. That counts a condition of `parent` reading
+ * the value, which the property's own field can't see, and not one reading a sibling. A key the parent declares nothing
+ * for without its value is extra data whatever it holds, so it counts neither. Only a property `false` or a keyword that can make it
  * allow none (`$ref`, `allOf`, `not`, `if`) is retrieved, so most properties cost nothing
  *
  * @param schemaUtils - The form's `SchemaUtilsType`
@@ -161,8 +162,11 @@ export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends Form
   ) {
     return false;
   }
-  const without = schemaUtils.retrieveSchema(parent, withoutKey<T>(data, key));
-  return allowsValueWithoutOwn<T, S, F>(schemaUtils, subschemaOf<S>(getByPath(without.properties, key)));
+  const declaredWithout: unknown = getByPath(
+    schemaUtils.retrieveSchema(parent, withoutKey<T>(data, key)).properties,
+    key,
+  );
+  return declaredWithout !== undefined && allowsValueWithoutOwn<T, S, F>(schemaUtils, subschemaOf<S>(declaredWithout));
 }
 
 /** `data` without its own `key`, an object copied without it and any other value as it is */

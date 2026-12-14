@@ -1767,6 +1767,68 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           expect(omit(schema, { s: 'b', t: 'n' })).toEqual({ s: 'b', t: 'n' });
         });
 
+        it('drops an emptied optional object a condition of its parent reading its presence rejects', () => {
+          const box: RJSFSchema = { type: 'object', properties: { y: { type: 'string' } } };
+          const schema = within(
+            { a: box, b: box },
+            { if: { required: ['a', 'b'] }, then: { properties: { b: never } } },
+          );
+          for (const b of [{}, { y: undefined }, { y: '' }]) {
+            expect(omit(schema, { a: { y: 'q' }, b })).toEqual({ a: { y: 'q' } });
+          }
+          expect(omit(schema, { a: { y: 'q' }, b: { y: 'z' } })).toEqual({ a: { y: 'q' }, b: { y: 'z' } });
+        });
+
+        it.each(['anyOf', 'oneOf'] as const)(
+          'keeps a value the then or a dependencies entry of the shown option of an %s rejects',
+          (key) => {
+            const own: RJSFSchema = { properties: { k: { const: 'one' }, y: { type: 'string' } }, required: ['k'] };
+            const other: RJSFSchema = {
+              properties: { k: { const: 'two' }, z: { type: 'string' } },
+              required: ['k', 'z'],
+            };
+            for (const option of [
+              { ...own, if: { properties: { y: { const: 'b' } }, required: ['y'] }, then: never },
+              { ...own, dependencies: { y: never } },
+            ]) {
+              for (const typed of [{ type: 'object' as const }, {}]) {
+                const schema: RJSFSchema = { $defs: { Never: false }, ...typed, [key]: [option, other] };
+                expect(omit(schema, { k: 'one', y: 'b', extra: 1 })).toEqual({ k: 'one', y: 'b' });
+                expect(omit(schema, { k: 'one', y: 'c', extra: 1 })).toEqual({ k: 'one', y: 'c' });
+              }
+            }
+          },
+        );
+
+        it('drops a key the parent declares only in a then reading the key itself', () => {
+          const then = {
+            if: { properties: { s: { const: 'b' } }, required: ['s'] },
+            then: { properties: { s: never } },
+          };
+          expect(omit(within({ t: { type: 'string' } }, then), { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+          const open = within({ t: { type: 'string' } }, { ...then, additionalProperties: { type: 'string' } });
+          expect(omit(open, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+          expect(omit(open, { s: 'c', t: 'y' })).toEqual({ s: 'c', t: 'y' });
+        });
+
+        it('drops an extra key a pattern that is never-valid takes, whichever property its condition reads', () => {
+          const patterned = (condition: RJSFSchema) =>
+            within(
+              { t: { type: 'string' } },
+              {
+                patternProperties: { '^x': { type: 'string' } },
+                if: condition,
+                then: { patternProperties: { '^x': never } },
+              },
+            );
+          const tIsY: RJSFSchema = { properties: { t: { const: 'y' } }, required: ['t'] };
+          expect(omit(patterned(tIsY), { t: 'y', x: 'q' })).toEqual({ t: 'y' });
+          expect(omit(patterned(tIsY), { t: 'n', x: 'q' })).toEqual({ t: 'n', x: 'q' });
+          const xIsQ: RJSFSchema = { properties: { x: { const: 'q' } }, required: ['x'] };
+          expect(omit(patterned(xIsQ), { t: 'y', x: 'q' })).toEqual({ t: 'y' });
+          expect(omit(patterned(xIsQ), { t: 'y', x: 'r' })).toEqual({ t: 'y', x: 'r' });
+        });
+
         it.each<[string, RJSFSchema | false]>([
           ['itself', never],
           ['in an allOf', { allOf: [never] }],
@@ -1781,6 +1843,15 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           expect(omit(schema, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
           expect(omit(schema, { s: { k: 'y' }, t: 'y' })).toEqual({ t: 'y' });
         });
+      });
+
+      it('drops an extra key an additionalProperties that allows no value takes', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { t: { type: 'string' } },
+          additionalProperties: { type: 'string', not: {} },
+        };
+        expect(omitExtraData({ validator: miniValidator() }, schema, schema, { t: 'y', x: 'q' })).toEqual({ t: 'y' });
       });
 
       it.each<[string, RJSFSchema]>([
