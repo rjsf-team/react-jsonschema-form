@@ -41,4 +41,4 @@ entry point doesn't reach another's.
 4. In a large suite, narrow to one warning at a time with `throwOn: ['<id>']`, and widen back to `migration` at the end.
 5. Where the user decides to keep the v6 behaviour a warning reports, record it with `except`, as
    `setWarningOptions({ throwOn: ['migration'], except: ['<id>'] })`, and give the reason in the summary.
-6. When the run is clean, ask whether to keep the line, which stops the v6 code coming back, or remove it.
+6. When the run is clean, keep the line for now, since step 8 of the main skill adds tests that may set off a warning.

@@ -936,6 +936,31 @@ describe('a view kept for other data', () => {
       expect(kept).toEqual(afresh);
     }
   });
+  describe('holding extra keys (#6189)', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      additionalProperties: { type: 'string' },
+      oneOf: [{ const: { k: 'a' } }, { const: { k: 'x' } }],
+      if: { properties: { k: { const: 'a' } }, required: ['k'] },
+      then: { title: 'A' },
+      else: { title: 'X' },
+    };
+    it('hands out the rest of the view again for other extra keys, until the data takes the other branch', () => {
+      const context = { validator: miniValidator() };
+      const view = retrieveSchema(context, schema, schema, { k: 'a', one: '1' });
+      const other = retrieveSchema(context, schema, schema, { k: 'a', two: '2' });
+      expect(Object.keys(other.properties ?? {})).toEqual(['k', 'two']);
+      expect(other.oneOf).toBe(view.oneOf);
+      expect(retrieveSchema(context, schema, schema, { k: 'x', two: '2' }).title).toBe('X');
+      expect(retrieveSchema(context, schema, schema, { k: 'a', three: '3' }).oneOf).toBe(view.oneOf);
+    });
+    it('is the view retrieved afresh for data with some extra keys, others and none', () => {
+      const values = [{ k: 'a', one: '1' }, { k: 'x', two: '2' }, {}, { k: 'a' }, { one: '1' }, {}, { k: 'x' }];
+      for (const [kept, afresh] of retrievedInTurn(schema, values)) {
+        expect(kept).toEqual(afresh);
+      }
+    });
+  });
   describe('holding a property its patterns are merged into, built for the value at its key', () => {
     const patterned: RJSFSchema = {
       type: 'object',
@@ -1022,6 +1047,25 @@ describe('the data a kept view was built for', () => {
     }
     return new WeakRef(firstData);
   };
+  /** Whether the data `retrievedFirst()` held weakly is collected */
+  const isCollected = async (data: WeakRef<object>) => {
+    // A `WeakRef` keeps its target alive until the job that made or read it ends
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    collectGarbage();
+    return data.deref() === undefined;
+  };
+  it('is not kept alive by what stubs the extra keys of other data (#6189)', async () => {
+    const context = { validator: miniValidator() };
+    const schema: RJSFSchema = { type: 'object', additionalProperties: true, oneOf: [{ const: { a: 1 } }] };
+    const first = () => ({ a: 1 });
+    const others = () => ({ b: 2 });
+    expect(await isCollected(retrievedFirst(context, schema, first, others))).toBe(true);
+    expect(retrieveSchema(context, schema, schema, first()).oneOf).toBe(
+      retrieveSchema(context, schema, schema, others()).oneOf,
+    );
+  });
   it.each<[string, RJSFSchema, () => object, () => object, number | undefined]>([
     [
       'a property its patterns are merged into',
@@ -1048,13 +1092,7 @@ describe('the data a kept view was built for', () => {
   ])('is not kept alive by the checks of a view holding %s', async (_, schema, first, others, selectedOption) => {
     const context = { validator: miniValidator() };
     const firstData = retrievedFirst(context, schema, first, others, selectedOption);
-    // A `WeakRef` keeps its target alive until the job that made or read it ends
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-    collectGarbage();
-
-    expect(firstData.deref()).toBeUndefined();
+    expect(await isCollected(firstData)).toBe(true);
     // The views are still kept: the view for the first data is handed out again
     expect(retrieveSchema(context, schema, schema, first(), false, selectedOption)).toBe(
       retrieveSchema(context, schema, schema, others(), false, selectedOption),

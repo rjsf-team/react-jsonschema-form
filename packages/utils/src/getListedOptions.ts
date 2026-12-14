@@ -2,10 +2,12 @@ import constIsAjvDataReference from './constIsAjvDataReference.ts';
 import deepEquals from './deepEquals.ts';
 import getXxxOfKey from './getXxxOfKey.ts';
 import guessType from './guessType.ts';
+import { hashObject } from './hashObject.ts';
 import isConstantSelect from './isConstantSelect.ts';
 import isObject from './isObject.ts';
 import optionsList from './optionsList.ts';
 import { getByPath } from './pathUtils.ts';
+import { isHandedOut } from './schema/graph/handedOut.ts';
 import type {
   EnumOptionsType,
   FormContextType,
@@ -15,6 +17,20 @@ import type {
   UiSchema,
 } from './types.ts';
 import { withOptionSelectorSchemas } from './withOptionSelectorSchema.ts';
+
+/** Groups the objects and arrays among `values` by hash, so one is found in a long list without comparing it with the
+ * rest
+ */
+function hashed(values: unknown[]) {
+  const byHash = new Map<string, unknown[]>();
+  for (const value of values) {
+    if (typeof value === 'object') {
+      const hash = hashObject(value);
+      byHash.set(hash, [...(byHash.get(hash) ?? []), value]);
+    }
+  }
+  return byHash;
+}
 
 /** Reads the constant options of `base` and whether each is listed: whether `written`
  * resolved with that option as its value still offers it, so a select offers each option the branch its own value takes
@@ -37,7 +53,7 @@ export default function getListedOptions<
   schemaUtils: Pick<SchemaUtilsType<T, S, F>, 'getRootSchema' | 'retrieveSchema'>,
 ): { option: EnumOptionsType<S>; listed: boolean }[] | undefined {
   // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
-  const valuesListed = new Map<S, { values: Set<unknown>; schemas: S[] }[]>();
+  const valuesListed = new Map<S, { values: Set<unknown>; byHash: Map<string, unknown[]>; schemas: S[] }[]>();
   const rootSchema = schemaUtils.getRootSchema();
   // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
   // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
@@ -86,12 +102,15 @@ export default function getListedOptions<
     }
     return inner;
   };
+  // Whether an option's `const` may be an ajv `$data` reference, so a long list of plain constants isn't read per value
+  const namesData = (each: unknown) => isObject(each) && isObject(each.const) && '$data' in each.const;
   // A list that isn't all constants is valued by its selector, which is no value the field takes, so it lists nothing
   const constantOptions = (schema: S) =>
     isConstantSelect<S>(schema, true) ? optionsList<T, S, F>(schema, uiSchema) : undefined;
   // A schema with a `not` of its own keeps it in `base`, so one whose empty field resolves to none skips the walk a
-  // `$ref` costs
-  const writtenOwn = base.not === undefined ? undefined : alone(written);
+  // `$ref` costs. One `retrieveSchema()` handed out, such as an array item's, is resolved for the value it was retrieved
+  // with, and a copy without its `not` would keep to that value's branch, so its `not` is read joined with a branch's
+  const writtenOwn = base.not === undefined || isHandedOut(written) ? undefined : alone(written);
   // `retrieveSchema()` joins two valid `not`s as an `anyOf`, which `names()` reads below. Separately, a `false`
   // branch resolves to the empty `not`; the schema's own `not` is read apart, so `written` is resolved without it
   const ownNot: unknown = isObject(writtenOwn) ? writtenOwn.not : undefined;
@@ -132,7 +151,9 @@ export default function getListedOptions<
         // `optionsList()` leaves out an option whose `const` is an ajv `$data` reference, so they are read as written
         const key = Array.isArray(only.enum) ? undefined : getXxxOfKey<S>(only);
         const asWritten: unknown[] = key ? (only[key] as unknown[]) : [];
-        return values ? [{ values: new Set(values), schemas: asWritten.filter(isObject) as S[] }] : [];
+        return values
+          ? [{ values: new Set(values), byHash: hashed(values), schemas: asWritten.filter(namesData) as S[] }]
+          : [];
       });
       valuesListed.set(resolved, lists);
     }
@@ -169,7 +190,12 @@ export default function getListedOptions<
     // A list holding such a `const` names a value that isn't known here either, so it rules no option out
     const listed =
       !rejected &&
-      lists.every(({ values, schemas }) => schemas.some(namesOtherField) || values.has(value) || holds(values));
+      lists.every(
+        ({ values, byHash, schemas }) =>
+          schemas.some(namesOtherField) ||
+          values.has(value) ||
+          (typeof value === 'object' && holds(byHash.get(hashObject(value)) ?? [])),
+      );
     return { option, listed };
   });
 }

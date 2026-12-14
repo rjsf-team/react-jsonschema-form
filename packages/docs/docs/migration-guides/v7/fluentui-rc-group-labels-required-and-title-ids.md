@@ -2,7 +2,7 @@
 title: Fluent UI groups lose their label's for, and FieldTemplate no longer marks every control required
 description: '`@rjsf/fluentui-rc`''s `FieldTemplate` no longer hands `required` to every control in its `Field`, and group label and title ids move. Set `required` on your custom widget''s Fluent control, and point selectors at `#root_color__label` and `#root__title`.'
 packages: ['@rjsf/fluentui-rc']
-uses: [markup, custom-widgets]
+uses: [markup, custom-widgets, custom-templates]
 schema: []
 affects: [experience, code]
 related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its-declaration]
@@ -12,7 +12,7 @@ related: [label-and-title-ids-move-to-spans, widget-under-built-in-key-takes-its
 
 - `label[for="root_color"]` for a `RadioWidget` or `CheckboxesWidget` field in your CSS or tests.
 - `div#root__title` (any `__title` id) in your CSS or tests.
-- A custom widget in your code that renders a Fluent control without passing it `required`; on the rendered page that control of a required field no longer has the `required` attribute.
+- A custom widget or `BaseInputTemplate` in your code that renders a Fluent control without passing it `required`; on the rendered page that control of a required field no longer has the `required` attribute.
 - A snapshot of an untitled `SelectWidget` that gains an `aria-label`, or of a required select that loses a label holding only `*`.
 
 ## Change

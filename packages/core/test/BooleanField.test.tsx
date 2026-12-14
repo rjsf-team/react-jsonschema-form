@@ -23,6 +23,183 @@ describe('BooleanField', () => {
       (radio) => radio.closest('label')?.textContent,
     );
 
+  describe('with an if deciding the options', () => {
+    const yep = { const: true, title: 'Yep' };
+    const nope = { const: false, title: 'Nope' };
+    const branches: RJSFSchema = { if: { const: true }, then: { oneOf: [yep] }, else: { oneOf: [nope] } };
+    const own: RJSFSchema = { oneOf: [yep, nope] };
+    const schemas: [string, RJSFSchema, string[]][] = [
+      ['its own options', { type: 'boolean', ...own, ...branches }, ['Yep', 'Nope']],
+      ['options only its branches list', { type: 'boolean', ...branches }, ['Yep', 'Nope']],
+      ['an if in an allOf', { type: 'boolean', ...own, allOf: [branches] }, ['Yep', 'Nope']],
+      ['an if behind a $ref', { $ref: '#/$defs/B' }, ['Yep', 'Nope']],
+      ['one branch listing an enum', { type: 'boolean', if: { const: true }, else: { enum: [false] } }, ['Yes', 'No']],
+      ['an enum its options title', { type: 'boolean', enum: [true, false], ...own, ...branches }, ['Yep', 'Nope']],
+      ['an option its branch rejects', { type: 'boolean', ...own, if: { const: false }, then: false }, ['Yep']],
+      ['a branch listing none', { type: 'boolean', if: { const: false }, then: { title: 'Off' } }, ['Yes', 'No']],
+    ];
+    it.each(schemas)('offers each value its own branch accepts for %s', (_, p, expected) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p },
+        $defs: { B: { type: 'boolean', ...own, ...branches } },
+      };
+      const held = expected.length > 1 ? [true, false, undefined] : [true, undefined];
+      for (const value of held) {
+        const { node, unmount } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:widget': 'radio' } },
+          formData: { p: value },
+        });
+        expect(radioTexts(node)).toEqual(expected);
+        unmount();
+      }
+    });
+    it('offers its one valid value while it holds another, whose branch lists only that one (#6189)', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', enum: [false], if: { const: false }, else: { oneOf: [yep] } },
+        uiSchema: { 'ui:widget': 'radio' },
+        formData: true,
+      });
+      expect(radioTexts(node)).toEqual(['No']);
+    });
+    it('labels a held value its enum lists but its titled constants leave out (#6189)', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', enum: [true, false], oneOf: [yep], if: { const: 'z' }, then: { title: 'Z' } },
+        uiSchema: { 'ui:widget': 'radio' },
+        formData: false,
+      });
+      expect(radioTexts(node)).toEqual(['Yep', 'No']);
+    });
+    it.each<[string, RJSFSchema]>([
+      ['beside an if', { if: { const: 'z' }, then: { title: 'Z' } }],
+      ['with no if', {}],
+    ])('keeps the order of its titled constants over that of its enum %s (#6189)', (_, condition) => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', enum: [true, false], oneOf: [nope, yep], ...condition },
+        uiSchema: { 'ui:widget': 'radio' },
+      });
+      expect(radioTexts(node)).toEqual(['Nope', 'Yep']);
+    });
+    it.each([true, false, null])('offers the null a branch of a nullable field lists while it holds %s', (value) => {
+      const { node } = createFormComponent({
+        schema: {
+          type: ['boolean', 'null'],
+          if: { const: true },
+          then: { enum: [true] },
+          else: { enum: [false, null] },
+        },
+        uiSchema: { 'ui:widget': 'radio' },
+        formData: value,
+      });
+      expect(radioTexts(node)).toEqual(['Yes', 'No', 'null']);
+    });
+    it.each([true, false, null])(
+      'labels the null of a nullable field by its own ui:enumNames entry holding %s',
+      (value) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: ['boolean', 'null'],
+            if: { const: true },
+            then: { enum: [true] },
+            else: { enum: [false, null] },
+          },
+          uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['On', 'Off', 'Unset'] },
+          formData: value,
+        });
+        expect(radioTexts(node)).toEqual(['On', 'Off', 'Unset']);
+      },
+    );
+    it.each<[string, RJSFSchema]>([
+      ['both branches list', { then: { enum: [false, true] }, else: { enum: [false, true], title: 'Other' } }],
+      ['one branch lists', { then: { enum: [false, true] } }],
+    ])('labels each value by its place in the enum of every value %s', (_, branchesListing) => {
+      for (const value of [true, false]) {
+        const { node, unmount } = createFormComponent({
+          schema: { type: 'boolean', if: { const: true }, ...branchesListing },
+          uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['Off', 'On'] },
+          formData: value,
+        });
+        expect(new Set(radioTexts(node))).toEqual(new Set(['Off', 'On']));
+        expect(node.querySelector('input:checked')?.closest('label')).toHaveTextContent(value ? 'On' : 'Off');
+        unmount();
+      }
+    });
+    it.each([true, false])('labels a nullable field by the enum of a branch listing no null holding %s', (value) => {
+      const { node } = createFormComponent({
+        schema: { type: ['boolean', 'null'], if: { const: true }, then: { enum: [false, true] } },
+        uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['Off', 'On'] },
+        formData: value,
+      });
+      expect(new Set(radioTexts(node))).toEqual(new Set(['Off', 'On']));
+      expect(node.querySelector('input:checked')?.closest('label')).toHaveTextContent(value ? 'On' : 'Off');
+    });
+    it.each([true, false])('labels each value by its own ui:enumNames entry while it holds %s', (value) => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', if: { const: true }, else: { enum: [false] } },
+        uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': ['On', 'Off'] },
+        formData: value,
+      });
+      expect(radioTexts(node)).toEqual(['On', 'Off']);
+    });
+    it.each<[string, RJSFSchema]>([
+      ['both branches', { if: { const: true }, then: { enum: [true] }, else: { enum: [false] } }],
+      ['both branches, false first', { if: { const: false }, then: { enum: [false] }, else: { enum: [true] } }],
+      ['one branch', { if: { const: false }, then: { enum: [false] }, else: {} }],
+    ])('labels true before false where only the branches declare the type and %s list values', (_, p) => {
+      const typed = (branch: unknown): RJSFSchema => ({ type: 'boolean', ...(branch as RJSFSchema) });
+      for (const [names, yes, no] of [[undefined, 'Yes', 'No'] as const, [['On', 'Off'], 'On', 'Off'] as const]) {
+        for (const value of [true, false]) {
+          const { node, unmount } = createFormComponent({
+            schema: { if: p.if, then: typed(p.then), else: typed(p.else) },
+            uiSchema: { 'ui:widget': 'radio', 'ui:enumNames': names && [...names] },
+            formData: value,
+          });
+          expect(radioTexts(node)).toEqual([yes, no]);
+          expect(node.querySelector('input:checked')?.closest('label')).toHaveTextContent(value ? yes : no);
+          unmount();
+        }
+      }
+    });
+    it.each<[string, RJSFSchema]>([
+      ['the field', { type: 'boolean', if: { const: true }, then: { enum: [false] }, else: { enum: [false, true] } }],
+      [
+        'only the branches',
+        {
+          if: { const: true },
+          then: { type: 'boolean', enum: [false] },
+          else: { type: 'boolean', enum: [false, true] },
+        },
+      ],
+    ])('offers a held value its own branch rejects where %s declares the type', (_, schema) => {
+      const { node } = createFormComponent({ schema, uiSchema: { 'ui:widget': 'radio' }, formData: true });
+      expect(radioTexts(node)).toEqual(['Yes', 'No']);
+      expect(node.querySelector('input:checked')?.closest('label')).toHaveTextContent('Yes');
+    });
+    it.each([true, false, null])(
+      'offers the null another branch lists where its own lists none holding %s',
+      (value) => {
+        const { node } = createFormComponent({
+          schema: { type: ['boolean', 'null'], if: { type: 'null' }, then: {}, else: { enum: [true, false, null] } },
+          uiSchema: { 'ui:widget': 'radio' },
+          formData: value,
+        });
+        expect(radioTexts(node)).toEqual(['Yes', 'No', 'null']);
+      },
+    );
+    it('moves to the other value', async () => {
+      const { node, onChange } = createFormComponent({
+        schema: { type: 'boolean', ...branches },
+        uiSchema: { 'ui:widget': 'select', 'ui:enumOrder': [false, true] },
+        initialFormData: true,
+      });
+      expect(texts(node)).toEqual(['', 'Nope', 'Yep']);
+      await user.selectOptions(rootSelect(node), 'Nope');
+      expectToHaveBeenCalledWithFormData(onChange, false, 'root');
+      expect(texts(node)).toEqual(['', 'Nope', 'Yep']);
+    });
+  });
+
   it('should pass ui:placeholder to a select widget', () => {
     const CustomSelect = ({ placeholder }: WidgetProps) => <div id='boolean-placeholder'>{placeholder}</div>;
 

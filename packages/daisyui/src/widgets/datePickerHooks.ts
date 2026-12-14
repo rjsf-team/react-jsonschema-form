@@ -565,7 +565,7 @@ export function useDatePicker<V>({
     // box's scroll. As wide as the field there, it is kept at least as wide as its contents, so a column narrower than
     // the calendar's week doesn't scroll that week sideways. Told by the `:popover-open` selector, which a polyfill
     // can't add to the browser's own CSS, and by `showPopover()`, which a DOM shim that knows the selector can lack
-    if (!win.CSS?.supports('selector(:popover-open)') || typeof popup.showPopover !== 'function') {
+    if (!win.CSS?.supports?.('selector(:popover-open)') || typeof popup.showPopover !== 'function') {
       popup.style.position = 'absolute';
       popup.style.marginTop = '5px';
       popup.style.zIndex = '100';

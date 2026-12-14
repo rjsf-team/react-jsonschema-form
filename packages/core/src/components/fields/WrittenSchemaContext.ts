@@ -23,7 +23,7 @@ const WrittenSchemaContext = createContext<WrittenSchema | undefined>(undefined)
 
 /** The schema and uiSchema the `SchemaField` rendering the field at `fieldPath` with `schema` and `uiSchema` was
  * handed, undefined for a field a component that is not `SchemaField` renders at another path or with another schema
- * or uiSchema
+ * or uiSchema, and where a custom field handed that `SchemaField` option entries ordered for the value's branch
  */
 export function useWrittenSchema(
   fieldPath: FieldPath,
@@ -35,5 +35,20 @@ export function useWrittenSchema(
     ? written
     : undefined;
 }
+
+/** The option `MultiSchemaField` renders. Where its parent's keywords are merged in, `rendered` is a copy that is resolved
+ * for the value held alone, so `forValue()` resolves and merges the two again for another value, and `isDecidedByData()`
+ * says whether it can merge them otherwise for one, as an `if` in either does
+ */
+export interface RenderedOption {
+  fieldPath: FieldPath;
+  option: object;
+  rendered: object;
+  forValue: (value?: unknown) => object;
+  isDecidedByData: () => boolean;
+}
+
+/** Set by `MultiSchemaField` around its option's field, for the same reason as `WrittenSchemaContext` */
+export const RenderedOptionContext = createContext<RenderedOption | null>(null);
 
 export default WrittenSchemaContext;

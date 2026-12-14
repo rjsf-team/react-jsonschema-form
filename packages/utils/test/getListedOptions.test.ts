@@ -16,12 +16,80 @@ describe('getListedOptions()', () => {
   it('returns undefined for a schema offering no constants', () => {
     expect(listing({ type: 'string', if: { const: 'a' }, then: { minLength: 1 } })).toBeUndefined();
   });
+  it('lists the options of each branch for a schema with a not of its own, retrieved for one value', () => {
+    const written: RJSFSchema = { ...whenB({ enum: ['b'] }), else: { enum: ['a', 'c'] }, not: { const: 'c' } };
+    const schemaUtils = createSchemaUtils({ validator: miniValidator() }, written);
+    const retrieved = schemaUtils.retrieveSchema(written, 'a');
+    const base = schemaUtils.retrieveSchema(retrieved);
+    expect(getListedOptions(retrieved, base, {}, schemaUtils)?.map(({ listed }) => listed)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+  it('lists no option the schema’s own not names where a customMergeAllOf keeps only a branch’s not', () => {
+    const written: RJSFSchema = {
+      not: { const: 'c' },
+      ...whenB({ not: { const: 'a' } }),
+      else: { not: { const: 'b' } },
+    };
+    const { if: condition, then, else: otherwise, ...own } = written;
+    const schema: RJSFSchema = { ...own, allOf: [{ if: condition, then, else: otherwise }] };
+    const customMergeAllOf = ({ allOf = [], ...rest }: RJSFSchema) =>
+      allOf.reduce<RJSFSchema>((merged, each) => ({ ...merged, ...(each as RJSFSchema) }), rest);
+    const schemaUtils = createSchemaUtils({ validator: miniValidator(), customMergeAllOf }, schema);
+    const listed = getListedOptions(schema, schemaUtils.retrieveSchema(schema), {}, schemaUtils);
+    expect(listed?.map(({ option, listed: isListed }) => [option.value, isListed])).toEqual([
+      ['a', true],
+      ['b', true],
+      ['c', false],
+    ]);
+  });
   it('lists every option a branch rules out by no keyword it reads', () => {
     expect(listing(whenB({ minLength: 5 }))).toEqual([
       ['a', true],
       ['b', true],
       ['c', true],
     ]);
+  });
+  describe('for object constants its branches list again (#6189)', () => {
+    const narrowed = (own: object[], then: object[], otherwise: object[]): RJSFSchema =>
+      ({
+        type: 'object',
+        enum: own,
+        if: { properties: { t: { const: 'a' } } },
+        then: { enum: then },
+        else: { enum: otherwise },
+      }) as RJSFSchema;
+    it('lists those equal to one of its own branch, whatever the order of its keys', () => {
+      const own = [
+        { t: 'a', k: 1 },
+        { t: 'a', k: 2 },
+        { t: 'x', k: 1 },
+      ];
+      expect(listing(narrowed(own, [{ k: 1, t: 'a' }, own[2]], [{ t: 'x', k: 1 }]))).toEqual([
+        [own[0], true],
+        [own[1], false],
+        [own[2], true],
+      ]);
+    });
+    it('compares those of a long list no more than its length calls for', () => {
+      const readsOf = (length: number) => {
+        let reads = 0;
+        const listOf = (t: string) =>
+          Array.from({ length }, (_, index) => ({
+            t,
+            get k() {
+              reads += 1;
+              return index;
+            },
+          }));
+        const options = listing(narrowed([...listOf('a'), ...listOf('x')], listOf('a'), listOf('x')));
+        expect(options?.filter(([, listed]) => listed)).toHaveLength(2 * length);
+        return reads;
+      };
+      expect(readsOf(80) / readsOf(20)).toBeLessThan(6);
+    });
   });
   it("leaves out an option its own branch's enum doesn't list, though the branch of another value lists it", () => {
     const written: RJSFSchema = {
