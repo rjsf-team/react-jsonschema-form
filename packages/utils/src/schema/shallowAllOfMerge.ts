@@ -1180,12 +1180,30 @@ function refsOf(schema: JSONSchema7): readonly string[] {
   return merged ?? (schema.$ref === undefined ? [] : [schema.$ref]);
 }
 
+/** Returns whether a merge of `schemas` finds no conflict among them */
+function canMerge(schemas: JSONSchema7[]): boolean {
+  try {
+    mergeArrayOfSchemaDefinitions(schemas);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Returns whether the `$ref` of `option` names the same definition from the root as where it is written, which one
+ * relative to a resource with an `$id` of its own may not
+ */
+function namesFromRoot(option: JSONSchema7, resolve?: ResolveRef): boolean {
+  return resolve?.(option) === resolve?.({ $ref: option.$ref });
+}
+
 /** Returns `left` and `right`, where they name different `$ref`s, with the one whose annotations win, `right` where
  * `isBranch` and else `left`, read as the keywords of the definition it names, since a schema holds one `$ref` and the
- * keywords beside it win over its definition's; and so for each property both declare. The definition's own `$ref`s
- * stay, so definitions naming one another aren't followed further. Both are `false` where either names a definition
- * that is. shortcut: only `properties` are read so; upgrade if options naming different definitions under another
- * keyword, such as `items`, have to keep both
+ * keywords beside it win over its definition's; and so for each property both declare. Where only the `$ref` of `left`
+ * can be read from the root, as the pair's is, `right` is read either way, without the annotations `left` gives. The
+ * definition's own `$ref`s stay, so definitions naming one another aren't followed further. Both are `false` where
+ * either names a definition that is. shortcut: only `properties` are read so; upgrade if options naming different
+ * definitions under another keyword, such as `items`, have to keep both
  */
 function withRefRead(
   left: JSONSchema7Definition,
@@ -1198,31 +1216,38 @@ function withRefRead(
   }
   let [own, other] = [left, right];
   if (left.$ref !== undefined && right.$ref !== undefined && left.$ref !== right.$ref) {
-    const winner = isBranch ? right : left;
-    const [parts, held] = [winner, isBranch ? left : right].map((option) => alongRefs(option, resolve));
+    const keepsLeft = isBranch || (!namesFromRoot(right, resolve) && namesFromRoot(left, resolve));
+    const [described, kept] = keepsLeft ? [right, left] : [left, right];
+    const [parts, held] = [described, kept].map((option) => alongRefs(option, resolve));
     if (parts === false || held === false) {
       return [false, false];
     }
     // The identifiers and definitions are those of the definition's own place, which its subschemas keep
-    const described = parts.map((part) =>
+    const keywords = parts.map((part) =>
       Object.fromEntries(Object.entries(part).filter(([key]) => !UNSTUBBABLE_KEYWORDS.has(key))),
     );
-    const read = { ...(mergeArrayOfSchemaDefinitions(described.length > 0 ? described : [{}]) as JSONSchema7) };
-    try {
-      // The pair's merge sees no conflict behind the `$ref` it keeps, so one the two definitions have throws here
-      mergeArrayOfSchemaDefinitions([...held, read]);
-    } catch (error) {
+    let read = { ...(mergeArrayOfSchemaDefinitions(keywords.length > 0 ? keywords : [{}]) as JSONSchema7) };
+    // The pair's merge sees no conflict behind the `$ref` it keeps, so one the two definitions have is looked for here
+    if (!canMerge([...held, read])) {
       if (isBranch) {
-        throw error;
+        throw new Error('The definitions of the two options conflict');
       }
       // Data can still meet both where the conflict is over a property it can leave out, so the pair stays, rendered by
       // `left`'s definition alone, since the form can't render the two merged. shortcut: so does one whose definitions
       // each hold a list sharing no option, which no data meets; upgrade if such a pair has to be left out
       const { $ref: _, ...beside } = right;
-      return [left, { ...beside, [MERGED_REFS_KEY]: refsOf(right) } as JSONSchema7];
+      // Keywords beside the `$ref` of `right` that conflict too would render in place of the definition of `left`
+      const meets = canMerge([...(keepsLeft ? held : parts), beside]);
+      // The `ui:definitions` entry of `right` describes a definition the option then doesn't render
+      return [left, { ...(meets && beside), [MERGED_REFS_KEY]: refsOf(left) } as JSONSchema7];
     }
-    Reflect.set(read, MERGED_REFS_KEY, refsOf(winner));
-    [own, other] = isBranch ? [left, read] : [read, right];
+    if (keepsLeft && !isBranch) {
+      // A copy loses the place a relative `$ref` resolves in, so a subschema holding one keeps its annotations
+      const isPlaced = (schema: JSONSchema7) => schema.$ref !== undefined && !namesFromRoot(schema, resolve);
+      read = held.reduce<JSONSchema7>((schema, part) => withoutHeldBy(schema, part, false, isPlaced), read);
+    }
+    Reflect.set(read, MERGED_REFS_KEY, refsOf(described));
+    [own, other] = keepsLeft ? [left, read] : [read, right];
   }
   const [properties, others] = [own.properties, other.properties];
   if (!isSchemaObject(properties) || !isSchemaObject(others)) {
@@ -1706,10 +1731,15 @@ export function mergeOptionLists(
 }
 
 /** Returns `schema` without each annotation, see `ANNOTATION_KEYS`, that `other` holds too and a conjunction keeps the
- * first's of, followed into the subschemas both hold. `named` is a map of subschemas by name, as `properties`, whose
- * keys are names
+ * first's of, followed into the subschemas both hold but for those `keepsWhole` picks. `named` is a map of subschemas by
+ * name, as `properties`, whose keys are names
  */
-function withoutHeldBy(schema: object, other: object, named = false): JSONSchema7 {
+function withoutHeldBy(
+  schema: object,
+  other: object,
+  named = false,
+  keepsWhole: (schema: JSONSchema7) => boolean = () => false,
+): JSONSchema7 {
   return Object.fromEntries(
     Object.entries(schema).flatMap(([key, value]: [string, unknown]) => {
       const held: unknown = Reflect.get(other, key);
@@ -1718,7 +1748,12 @@ function withoutHeldBy(schema: object, other: object, named = false): JSONSchema
         return held === undefined || ['examples', 'readOnly', 'writeOnly'].includes(key) ? [[key, value]] : [];
       }
       const inner = !named && ['properties', 'patternProperties'].includes(key);
-      return [[key, isSchemaObject(value) && isSchemaObject(held) ? withoutHeldBy(value, held, inner) : value]];
+      const kept =
+        isSchemaObject(value) && isSchemaObject(held) && !keepsWhole(value)
+          ? withoutHeldBy(value, held, inner, keepsWhole)
+          : value;
+      // One holding nothing to leave out stays the one the graph parsed, as in `withAnnotationsOf()`
+      return [[key, deepEquals(kept, value) ? value : kept]];
     }),
   );
 }

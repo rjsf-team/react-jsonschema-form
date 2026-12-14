@@ -199,11 +199,13 @@ export function renderedOptionTitles<
       // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position, and those merged from
       // several lists' hold the titles of the other lists' options too
       const listedEntry = isWritten(source) ? entries[ordered ? position : writtenAt!] : undefined;
+      // Without the definitions to merge again, the entry `resolveUiSchema()` merged them into is what holds the title
+      const local = uiSchemaDefinitions ? entryAsWritten(listedEntry) : listedEntry;
       const ref = definitionRef(source);
       return mergeOptionDefinitions<T, S, F>(
         // An option only relabelling the field's leaves the rendered one without its `ui:definitions` entry
         [isWritten(source) || (ref !== undefined && taken.includes(ref)) ? ref : undefined],
-        [byOption ? byOption.get(source) : entryAsWritten(listedEntry)] as UiSchema<T, S, F>[],
+        [byOption ? byOption.get(source) : local] as UiSchema<T, S, F>[],
         { rootSchema, uiSchemaDefinitions },
       )[0];
     };

@@ -744,6 +744,17 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
       expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator, entries)).toEqual(['uiR, uiP']);
     });
 
+    it("titles the field's option by its resolved entry where no ui:definitions are given", () => {
+      const rootSchema: RJSFSchema = {
+        $defs: { A: { title: 'A', properties: { a: string } }, X: { title: 'X', properties: { x: string } } },
+        oneOf: [{ $ref: '#/$defs/A' }],
+        allOf: [{ oneOf: [{ $ref: '#/$defs/X' }] }],
+      };
+      const view = retrieveSchema({ validator: getTestValidator({}) }, rootSchema, rootSchema);
+      const uiSchema = resolveUiSchema(view, undefined, makeRegistry(rootSchema, { '#/$defs/A': titled('uiA') }));
+      expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator)).toEqual(['uiA, X']);
+    });
+
     it('leaves the entries by position where a definition declares no list to trace the options to', () => {
       const rootSchema: RJSFSchema = {
         $defs: { A: { allOf: [holding('p', 'q')] }, X: holding('r', 't') },

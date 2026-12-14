@@ -1455,7 +1455,10 @@ function pairConflicts(
         (part.const !== undefined && other.const !== undefined && !deepEquals(part.const, other.const)) ||
         outsideEnum(part.const, other.enum) ||
         outsideEnum(other.const, part.enum) ||
-        (part.enum !== undefined && other.enum?.every((value) => outsideEnum(value, part.enum))) ||
+        // An `enum` an ajv `$data` reference gives is no list
+        (part.enum !== undefined &&
+          Array.isArray(other.enum) &&
+          other.enum.every((value) => outsideEnum(value, part.enum))) ||
         (part.type !== undefined &&
           other.type !== undefined &&
           narrowedTypes([part.type].flat(), [other.type].flat()).length === 0) ||

@@ -4875,6 +4875,24 @@ describe('option selection as form state', () => {
       ]);
     });
 
+    it("renders an allOf pair whose definitions conflict without the ui:definitions entry of the entry's option", () => {
+      const typed = (title: string, type: 'string' | 'number'): RJSFSchema => ({
+        title,
+        type: 'object',
+        properties: { k: { type } },
+      });
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { A: typed('A', 'string'), X: typed('X', 'number') },
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] } },
+        },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { 'ui:title': 'uiX', k: { 'ui:widget': 'updown' } } } },
+      });
+      expect(node.querySelector('#root_p_k')).toHaveAttribute('type', 'text');
+      expect(node.querySelector('select option')).toHaveTextContent(/^A, X$/);
+    });
+
     it("labels an option a then only relabels as it is headed, without the then's ui:definitions entry", () => {
       const option: RJSFSchema = { type: 'object', properties: { a: string } };
       const p: RJSFSchema = { type: 'object', oneOf: [A], if: true, then: { oneOf: [X] } };
