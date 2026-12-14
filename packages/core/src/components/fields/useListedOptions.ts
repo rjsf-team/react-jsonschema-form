@@ -4,6 +4,7 @@ import {
   getConditionBranches,
   getDiscriminatorFieldFromSchema,
   getListedOptions,
+  getRenderedOptionSchema,
   getUiOptions,
   getXxxOfOptions,
   hashObject,
@@ -27,6 +28,8 @@ import type { RenderedOption } from './WrittenSchemaContext.ts';
 
 type ListedOption<S extends StrictRJSFSchema> = NonNullable<ReturnType<typeof getListedOptions<unknown, S>>>[number];
 type OptionFinder<S extends StrictRJSFSchema> = ReturnType<typeof optionFinder<S>>;
+/** A rendered option apart from the field it is rendered in, which one read to seed a new key has none of */
+export type OptionReader = Omit<RenderedOption, 'fieldPath'>;
 
 /** Holds `listed` by the hash of each option's value, so one is found in a long list without comparing it with the rest
  *
@@ -51,6 +54,36 @@ function optionFinder<S extends StrictRJSFSchema>(listed: ListedOption<S>[]) {
   };
 }
 
+/** Describes `option` as `getRenderedOptionSchema()` renders it below `schema`, see `RenderedOption`
+ *
+ * @param schemaUtils - The `SchemaUtils` that resolves the two for each value
+ * @param schema - The schema holding the option, as retrieved
+ * @param option - The option, as retrieved
+ * @param rendered - The option as rendered
+ * @param [parentOption] - The rendered option `schema` is, where it is one
+ */
+export function describeRenderedOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: Registry<T, S, F>['schemaUtils'],
+  schema: S,
+  option: S,
+  rendered: S,
+  parentOption?: OptionReader,
+): OptionReader {
+  return {
+    sources: [option, ...(parentOption?.sources ?? [schema])],
+    rendered,
+    forValue: (value) =>
+      // An option nested in a rendered one has that copy for a parent, so the copy is merged afresh for each value too
+      getRenderedOptionSchema<S>(
+        schemaUtils.retrieveSchema((parentOption?.forValue(value) as S | undefined) ?? schema, value as T),
+        schemaUtils.retrieveSchema(option, value as T),
+      ),
+    isDecidedByData: () =>
+      parentOption?.isDecidedByData() ||
+      [schema, option].some((each) => isDecidedByData<S>(schemaUtils.retrieveSchema(each))),
+  };
+}
+
 /** Reads the options of a select of constants whose `if`s decide which it offers, those of every branch. A plain function,
  * so `ArrayField` reads a multi-select's from its `items`, which no field is rendered for
  *
@@ -58,7 +91,7 @@ function optionFinder<S extends StrictRJSFSchema>(listed: ListedOption<S>[]) {
  * @param writtenUiSchema - The uiSchema before its entries are ordered against the options of a branch
  * @param uiSchema - The uiSchema as resolved, whose `ui:enumOrder` orders the options of several branches together
  * @param registry - The parts of the registry the options are read from
- * @param [option] - The option `MultiSchemaField` renders, where `writtenSchema` is its
+ * @param [option] - The option `writtenSchema` is rendered from, where it is a rendered one
  * @param [booleanOptions] - For `BooleanField`, reads the options it labels from a schema and its uiSchema
  * @returns - Each option with whether the branch its value takes lists it, or `undefined` where no `if` decides them
  */
@@ -67,7 +100,7 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   writtenUiSchema: UiSchema<T, S, F> | undefined,
   uiSchema: UiSchema<T, S, F> | undefined,
   registry: Pick<Registry<T, S, F>, 'rootSchema' | 'schemaUtils' | 'uiSchemaDefinitions'>,
-  option?: RenderedOption | null,
+  option?: OptionReader | null,
   booleanOptions?: (schema: S, uiSchema: UiSchema<T, S, F> | undefined) => EnumOptionsType<S>[] | undefined,
 ) {
   const { schemaUtils } = registry;
@@ -80,11 +113,11 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // A value can take a `$ref` to a schema only the validator was given. Its option is left out, as one its own branch
   // rejects is, since the field throws for it once picked. Any other error, such as for a `$ref` the form's own schema
   // doesn't define or from a validator compiled for another schema, would leave out options for no reason shown
-  const unlessUnknown = (resolve: () => S): S | undefined => {
+  const unlessUnknown = (resolve: () => S, skipsAny = false): S | undefined => {
     try {
       return resolve();
     } catch (error) {
-      if (error instanceof Error && error.cause === 'unknown-resource') {
+      if (skipsAny || (error instanceof Error && error.cause === 'unknown-resource')) {
         return undefined;
       }
       throw error;
@@ -137,33 +170,35 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // An object listing none of its own is checked against `{}`, so the options are those of every branch, in the order
   // the branches are written rather than the one `{}` takes first
   const branchesRead = new Set<S>();
-  const branchesOf = (each: S, withNoValue = false): S[] =>
-    getConditionBranches<S>(each, withNoValue).flatMap((branch) => {
+  // A boolean offers the same two values whatever its branches list, so skipping any of them hides none
+  const retrieveBranch = (each: S) => unlessUnknown(() => schemaUtils.retrieveSchema(each), !!booleanOptions);
+  const branchesOf = (each: S, skip: 'listed' | false = 'listed'): S[] =>
+    getConditionBranches<S>(each, skip).flatMap((branch) => {
       // A branch can hold a `$ref` to the schema holding it
       if (branchesRead.has(branch)) {
         return [];
       }
       branchesRead.add(branch);
-      const retrieved = unlessUnknown(() => schemaUtils.retrieveSchema(branch));
+      const retrieved = retrieveBranch(branch);
       if (retrieved) {
-        // A branch whose own `type` allows no object takes none of the branches within it with no data, so they are read
-        // unless it lists values of its own
-        return [...branchesOf(retrieved, !lists(retrieved)), retrieved];
+        return [...branchesOf(retrieved), retrieved];
       }
       // A `$ref` to a schema only the validator was given, in a branch the values offered needn't take. One `{}` takes
       // within this branch leaves the others within it to read, and a branch listing values takes none of them
-      const takingNone = unlessUnknown(() =>
-        schemaUtils.retrieveSchema({ allOf: [branch], enum: [] } as StrictRJSFSchema as S),
-      );
-      return takingNone ? branchesOf(takingNone, true) : [];
+      const takingNone = retrieveBranch({ allOf: [branch], enum: [] } as StrictRJSFSchema as S);
+      return takingNone ? branchesOf(takingNone, false) : [];
     });
-  // `base` is a merged copy for an option met with its parent's keywords, which has no `if`s to read
-  const branched = option ? schemaUtils.retrieveSchema(option.option as S) : base;
-  const branches = branchesOf(branched);
+  // `base` is a merged copy for an option met with its parent's keywords, which has no `if`s to read. The option's own
+  // come first, as its uiSchema names the values by their position among those it lists, whatever its parent's do
+  const branched = option ? option.sources.map((each) => schemaUtils.retrieveSchema(each as S)) : [base];
+  const branches = branched.flatMap((each) => branchesOf(each));
   const ofBranches = branches.flatMap(valuesOf);
   const baseValues = valuesOf(base);
-  // Whether the constants `base` lists are the field's own, or its parent's, rather than those of `{}`'s branch
-  const ownLists = baseLists && !(ofBranches.length && deepEquals(valuesOf(branched), baseValues));
+  // Whether the constants `base` lists are the field's own, or its parent's, rather than those of `{}`'s branch, which a
+  // field that holds no value takes none of, so its list is its own, such as that of an `if` that is always true
+  const listsForBranch = (each: S) =>
+    getConditionBranches<S>(each, 'noValue').length > 0 && deepEquals(valuesOf(each), baseValues);
+  const ownLists = baseLists && !(ofBranches.length && branched.some(listsForBranch));
   // A boolean listing none of its own is read as `true` and `false`, and a branch of a nullable one can list `null` too
   const ownValues = [
     ...(ownLists ? baseValues : valuesOf({} as S)),
@@ -172,17 +207,13 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // `{}`'s branch is read twice, so its constants are searched for once
   const values = ownLists ? [...ownValues, ...ofBranches] : [...new Set([...ownValues, ...ofBranches, ...baseValues])];
   const resolved = values.map(retrieveFor);
-  // A boolean no branch lists still has to leave out a value whose branch only the validator can resolve
-  if (![base, ...resolved].some(lists) && !resolved.includes(rejecting)) {
+  // Where only the validator can resolve the branch a value takes, the one written stands in for it
+  const leavesOut = resolved.includes(rejecting);
+  const everyBranch = [...new Set([...resolved, ...(leavesOut ? branches : []), base])];
+  // A boolean no branch lists still has to leave out such a value
+  if (!(leavesOut || everyBranch.some(lists))) {
     return undefined;
   }
-  // A boolean's `branches` aren't read with no data. Where only the validator can resolve the one a value takes, those
-  // written to list that value stand in for it, so that the names after its own keep their places
-  const written = booleanOptions && resolved.includes(rejecting) ? branchesOf(branched, true) : [];
-  const taken = values.flatMap((value, index) =>
-    resolved[index] === rejecting ? written.filter((each) => valuesOf(each).includes(value)) : [resolved[index]],
-  );
-  const everyBranch = [...new Set([...taken, base])];
   // A list of `ui:enumNames` labels by position the `enum` holding every value a branch lists, or where each holds only
   // part of them, the values themselves
   const namedBy = (each: S) => {
@@ -195,8 +226,8 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // options alike, and an entry labels none listed by another keyword
   const numbered = { enum: optionFinder<S>([]), anyOf: optionFinder<S>([]), oneOf: optionFinder<S>([]) };
   if (!ownLists) {
-    for (const each of [...branches, ...everyBranch].filter(lists)) {
-      // Only an object or array has its `branches` read. A boolean's constants are read before an `enum` beside them
+    for (const each of [...branches, base].filter(lists)) {
+      // A boolean's constants are read before an `enum` beside them
       const readsEnum = Array.isArray(each.enum) && !(booleanOptions && booleanListsConstantOptions<S>(each));
       const xxxOf = readsEnum ? undefined : getXxxOfOptions<S>(each);
       const finder = numbered[xxxOf?.key ?? 'enum'];
@@ -309,6 +340,8 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
  * @param props - The props of the field
  * @param listsOptions - Whether the field renders options
  * @param [booleanOptions] - For `BooleanField`, reads the options it labels from a schema and its uiSchema
+ * @param [mayIgnoreOptions] - Whether the field's widget may show no options, so one that can't be resolved leaves it none
+ * rather than throwing
  * @returns - The options, or `undefined` where no `if` decides them and the options of the field's `schema` stand
  */
 export default function useListedOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -319,26 +352,43 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
     uiSchema: UiSchema<T, S, F> | undefined,
     registry: Registry<T, S, F>,
   ) => EnumOptionsType<S>[] | undefined,
+  mayIgnoreOptions = false,
 ): EnumOptionsType<S>[] | undefined {
   const written = useWrittenSchema(fieldPath, schema, uiSchema);
-  const writtenSchema = written?.schema as S | undefined;
-  const writtenUiSchema = written?.uiSchema as UiSchema<T, S, F> | undefined;
+  // A custom field can hand on a uiSchema of its own. The options of the data's branch then stand, but with none listed
+  // there the select would offer nothing, so those of every branch are read from the schema as retrieved
+  const readsRetrieved = !written && !booleanOptions && listsOptions && !isConstantSelect<S>(schema, true);
+  const writtenSchema = (readsRetrieved ? schema : written?.schema) as S | undefined;
+  const writtenUiSchema = (readsRetrieved ? uiSchema : written?.uiSchema) as UiSchema<T, S, F> | undefined;
   const renderedOption = use(RenderedOptionContext);
-  const option = renderedOption?.rendered === writtenSchema ? renderedOption : undefined;
+  // A custom field hands on the option as retrieved, whether to another `SchemaField` or with a uiSchema of its own
+  const rendersOption =
+    renderedOption?.rendered === writtenSchema ||
+    (listsOptions &&
+      renderedOption?.fieldPath === fieldPath &&
+      registry.schemaUtils.retrieveSchema(renderedOption.rendered as S, formData) === writtenSchema);
+  const option = rendersOption ? renderedOption : undefined;
   // Memoized apart from the schema of the value held, since each value an object takes can resolve to a schema of its own
   // and resolving every option again is slow for a long list
   const read = useMemo(() => {
     if (!listsOptions || writtenSchema === undefined) {
       return undefined;
     }
-    return readListedOptions<T, S, F>(
-      writtenSchema,
-      writtenUiSchema,
-      uiSchema,
-      registry,
-      option,
-      booleanOptions && ((each, eachUiSchema) => booleanOptions(each, eachUiSchema, registry)),
-    );
-  }, [listsOptions, booleanOptions, option, uiSchema, writtenSchema, writtenUiSchema, registry]);
+    try {
+      return readListedOptions<T, S, F>(
+        writtenSchema,
+        writtenUiSchema,
+        uiSchema,
+        registry,
+        option,
+        booleanOptions && ((each, eachUiSchema) => booleanOptions(each, eachUiSchema, registry)),
+      );
+    } catch (error) {
+      if (mayIgnoreOptions) {
+        return undefined;
+      }
+      throw error;
+    }
+  }, [listsOptions, booleanOptions, mayIgnoreOptions, option, uiSchema, writtenSchema, writtenUiSchema, registry]);
   return useKeptOptions<S>(read, [formData]);
 }

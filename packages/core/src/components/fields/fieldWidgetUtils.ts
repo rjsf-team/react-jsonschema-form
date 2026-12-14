@@ -127,6 +127,15 @@ export const ARRAY_MODE_DEFAULT_WIDGETS: Readonly<Record<'multiSelect' | 'files'
   files: 'files',
 };
 
+/** Whether a `ui:widget` names a select or radios, by its alias or its registry key
+ *
+ * @param widget - The `ui:widget`, if any
+ * @returns - True for the name of either
+ */
+export function namesSelectOrRadio(widget: unknown): boolean {
+  return typeof widget === 'string' && ['select', 'radio', 'SelectWidget', 'RadioWidget'].includes(widget);
+}
+
 /** Gets the widget `StringField`, and `NumberField` through it, renders a string with: the field's own `ui:widget`, or
  * the default `resolveDefaultWidget()` picks for the schema, along with the `enumOptions` it computed on the way
  *

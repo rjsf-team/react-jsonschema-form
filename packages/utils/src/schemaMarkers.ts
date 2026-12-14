@@ -17,3 +17,8 @@ export const DECLARED_ABOVE_KEY = Symbol('__rjsf_declared_above');
  * builds, see `isRefPair()`
  */
 export const REF_PAIR_KEY = Symbol('__rjsf_ref_pair');
+
+/** The `OptionSources` of an option `getRenderedOptionSchema()` built, where the data decided either schema it met: the
+ * option is built for the value held alone, so only those schemas say what it lists for another
+ */
+export const OPTION_SOURCES_KEY = Symbol('__rjsf_option_sources');

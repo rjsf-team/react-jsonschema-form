@@ -187,7 +187,7 @@ describe('BooleanField', () => {
       [
         'both branches, false first,',
         { if: { const: false }, then: { oneOf: [{ const: false }] }, else: { oneOf: [{ const: true }] } },
-        ['1', '2'],
+        ['2', '1'],
       ],
       ['one branch', { then: {}, else: { oneOf: [{ const: false }] } }, ['Yes', '1']],
       [

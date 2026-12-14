@@ -10,7 +10,7 @@ import {
 } from '../src/index.ts';
 import type { RJSFMarkedSchema, RJSFSchema } from '../src/index.ts';
 import { rendersOwnFieldBesideOwnOptions } from '../src/rendersOwnFieldBesideOption.ts';
-import { DECLARED_ABOVE_KEY, REF_PAIR_KEY } from '../src/schemaMarkers.ts';
+import { DECLARED_ABOVE_KEY, OPTION_SOURCES_KEY, REF_PAIR_KEY } from '../src/schemaMarkers.ts';
 import { miniValidator } from './schema/graph/miniValidator.ts';
 
 describe('getRenderedOptionSchema()', () => {
@@ -35,6 +35,24 @@ describe('getRenderedOptionSchema()', () => {
         type: 'string',
         minLength: 1,
       });
+    });
+    test('keeps the schemas as written where the data decided what either lists', () => {
+      const option: RJSFSchema = { if: { const: 'a' }, then: { enum: ['a'] }, else: { enum: ['x'] } };
+      const parent: RJSFSchema = { type: 'string', anyOf: [option] };
+      const schemaUtils = createSchemaUtils({ validator: miniValidator() }, parent);
+      const retrieved = schemaUtils.retrieveSchema(parent, 'a');
+      const sourcesFor = (from: RJSFSchema, of: RJSFSchema): unknown =>
+        Reflect.get(getRenderedOptionSchema(from, of), OPTION_SOURCES_KEY);
+      const lists = [['a'], undefined, undefined];
+      expect(sourcesFor(retrieved, schemaUtils.retrieveSchema(option, 'a'))).toEqual({
+        lists,
+        schemas: [[parent], [option]],
+      });
+      expect(sourcesFor({ type: 'string' }, schemaUtils.retrieveSchema(option, 'a'))).toEqual({
+        lists,
+        schemas: [[], [option]],
+      });
+      expect(sourcesFor(retrieved, { minLength: 1 })).toBeUndefined();
     });
     test("passes on a string's format", () => {
       expect(getRenderedOptionSchema({ type: 'string', format: 'date', anyOf: [] }, { minLength: 1 })).toEqual({

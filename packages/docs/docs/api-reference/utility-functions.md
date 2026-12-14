@@ -1077,12 +1077,12 @@ Without a plan, the label is marked only where the box is natively required.
 ### getConditionBranches\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the `then` and `else` of each `if` that `retrieveSchema()` resolved `retrieved` by, wherever the `if` is written: the branch merged in and the one left out alike.
-It leaves out the `if` of a field that takes neither branch while it has no data, which is one that lists its own values or whose `type` allows no object or array, unless `withNoValue` is set.
+It leaves out the `if` of a field that lists its own values, which a branch can only narrow, unless `skip` says otherwise.
 
 #### Parameters
 
 - retrieved: S - A schema `retrieveSchema()` returned
-- [withNoValue=false]: boolean - Whether to return the branches of such a field too
+- [skip='listed']: 'listed' | 'noValue' | false - The fields whose `if`s to leave out: `'noValue'` also leaves out those that take neither branch while they have no data, as their `type` allows no object or array, and `false` leaves out none
 
 #### Returns
 
@@ -3199,6 +3199,8 @@ An app that swaps schemas at runtime needs it for the same reason the playground
 
 Computes the widget name a field falls back to when no `ui:widget` is specified, along with the `enumOptions` (if any) that back a `select`-like fallback.
 The default is `select` when `schema` has enumerable options, the schema's `format` when a widget is registered for it under that name or as an alias of the type the schema resolves to, or `text` otherwise.
+Where only the branches of an `if` list the options, the default is `select` when both its `then` and its `else` list some, or when the data's branch lists some and no text input holds them, as for objects, arrays, a type allowing one and a field naming no `type`.
+The `enumOptions` are those of the data's branch, which are none for a field with no data.
 A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved, and a selector property written as a `$ref` is retrieved, so the option is labelled by the `title` it names.
 
 #### Parameters

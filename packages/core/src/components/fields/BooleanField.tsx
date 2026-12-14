@@ -34,7 +34,7 @@ import useListedOptions from './useListedOptions.ts';
  * @param registry - The registry
  * @returns - The labelled options
  */
-function readBooleanOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
+export function readBooleanOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
   uiSchema: UiSchema<T, S, F> | undefined,
   { schemaUtils, translateString, globalUiOptions }: Registry<T, S, F>,

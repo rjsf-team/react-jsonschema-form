@@ -10,7 +10,6 @@ import {
   getUiOptions,
   hasSchemaMarker,
   hasWidget,
-  isDecidedByData,
   isFormDataAvailable,
   logOnce,
   mergeOptionDefinitions,
@@ -53,6 +52,7 @@ import TemplateWarnEntryContext, {
   useStableDefinitionRecord,
   useTemplateWarnEntry,
 } from './TemplateWarnEntryContext.ts';
+import { describeRenderedOption } from './useListedOptions.ts';
 import { RenderedOptionContext } from './WrittenSchemaContext.ts';
 
 /** The keywords describing an object's extra keys */
@@ -161,7 +161,6 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
   // data changes, so this only spares a render that leaves the data as it was, and the switch away from the option
   const renderedOption = useMemo(() => (option ? getRenderedOptionSchema<S>(schema, option) : null), [schema, option]);
   const rendersOption = renderedOption !== null && renderedOption.type !== 'null';
-  // An option nested in a rendered one has that copy for a parent, so the copy is merged afresh for each value too
   const renderedAbove = use(RenderedOptionContext);
   const parentOption =
     renderedAbove?.fieldPath === fieldPath &&
@@ -173,16 +172,7 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       option &&
       renderedOption && {
         fieldPath,
-        option,
-        rendered: renderedOption,
-        forValue: (value?: unknown) =>
-          getRenderedOptionSchema<S>(
-            schemaUtils.retrieveSchema((parentOption?.forValue(value) as S | undefined) ?? schema, value as T),
-            schemaUtils.retrieveSchema(option, value as T),
-          ),
-        isDecidedByData: () =>
-          parentOption?.isDecidedByData() ||
-          [schema, option].some((each) => isDecidedByData<S>(schemaUtils.retrieveSchema(each))),
+        ...describeRenderedOption<T, S, F>(schemaUtils, schema, option, renderedOption, parentOption),
       },
     [fieldPath, option, parentOption, renderedOption, schema, schemaUtils],
   );

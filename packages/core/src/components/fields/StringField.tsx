@@ -1,11 +1,20 @@
 import { useCallback, useMemo } from 'react';
-import { fieldPathToName, getPresentationDeclaration, getUiOptions, resolveWidget, uiBooleanOption } from '@rjsf/utils';
+import {
+  fieldPathToName,
+  getPresentationDeclaration,
+  getUiOptions,
+  isConstantSelect,
+  optionsList,
+  resolveWidget,
+  uiBooleanOption,
+} from '@rjsf/utils';
 import type { FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, ErrorSchema } from '@rjsf/utils';
 
 import {
   displaysLabel,
   getWidgetErrorProps,
   getWidgetLabelProps,
+  namesSelectOrRadio,
   resolveStringFieldWidget,
 } from './fieldWidgetUtils.ts';
 import useListedOptions from './useListedOptions.ts';
@@ -47,7 +56,20 @@ function StringField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
     registry,
     uiOptions,
   );
-  const enumOptions = useListedOptions<T, S, F>(props, optionsOfValue !== undefined) ?? optionsOfValue;
+  // A `ui:widget` can list the values only the branches of an `if` do, where the field is typed into without one. An alias
+  // of any other built-in shows no options, so a branch that can't be resolved needn't be read for it
+  const namesWidget =
+    uiOptions.widget !== undefined &&
+    (typeof uiOptions.widget !== 'string' ||
+      Object.hasOwn(widgets, uiOptions.widget) ||
+      ['select', 'radio'].includes(uiOptions.widget));
+  // Any other widget, such as `TextareaWidget` or the form's own, may show none of the options it is handed
+  const mayIgnoreOptions = !namesSelectOrRadio(widget);
+  const enumOptions =
+    useListedOptions<T, S, F>(props, optionsOfValue !== undefined || namesWidget, undefined, mayIgnoreOptions) ??
+    optionsOfValue ??
+    // A custom field can name the widget in a `uiSchema` of its own, for which only the data's branch can be read
+    (namesWidget && isConstantSelect<S>(schema, true) ? optionsList<T, S, F>(schema, uiSchema) : undefined);
   const { widget: _widget, placeholder = '', title: uiTitle, ...options } = uiOptions;
   const { Widget } = resolveWidget<T, S, F>(schema, widget, widgets);
   const labelOption = uiBooleanOption(uiOptions.label);

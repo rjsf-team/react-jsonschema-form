@@ -64,10 +64,13 @@ import useWarnIfFormDataNotPassedThrough from '../../hooks/useWarnIfFormDataNotP
 import { additionalPropertyRemoval, EMPTY_UI_SCHEMA } from '../constants.ts';
 import FormDataContext from '../FormDataContext.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
+import { readBooleanOptions } from './BooleanField.tsx';
 import {
   declaresProperty,
   getContainerErrorProps,
   getContainerHeading,
+  namesSelectOrRadio,
+  resolveStringFieldWidget,
   showsOwnHeadingWithoutPlan,
   storedValue,
   withGlobalUiOptions,
@@ -77,6 +80,8 @@ import OptionalControlsBesideContext from './OptionalControlsBesideContext.ts';
 import { createIsSchemaFieldHidden, createSchemaFieldRenderedAs } from './SchemaField.tsx';
 import { useShownOptionBeside } from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { templateWarnEntry } from './TemplateWarnEntryContext.ts';
+import { describeRenderedOption, readListedOptions } from './useListedOptions.ts';
+import type { OptionReader } from './useListedOptions.ts';
 
 /** Creates what keeps an object's `createIsSchemaFieldHidden()` and `createSchemaFieldRenderedAs()` functions, one of
  * each per property name, as each property's `SchemaField` keeps its own plan, so a property whose own schema, uiSchema
@@ -719,7 +724,12 @@ export default function ObjectField<
    * finitely many `$ref`s the schema holds.
    */
   const seedFrom = useCallback(
-    function seed(keySchema: S, keyUiSchema: UiSchema<T, S, F> | undefined, seen: ReadonlySet<string>): unknown {
+    function seed(
+      keySchema: S,
+      keyUiSchema: UiSchema<T, S, F> | undefined,
+      seen: ReadonlySet<string>,
+      renderedOption?: OptionReader,
+    ): unknown {
       // Resolved the way `retrieveSchema()` resolves it before stubbing, so a `$ref` and an `allOf` of matching
       // patterns are seeded from what they describe. A resolution against no data at all would answer an `if` inside
       // the subschema with an empty object, which satisfies any condition vacuously, so the schema is resolved again
@@ -750,10 +760,40 @@ export default function ObjectField<
       // A select starts on its type's zero value only when that is an option the user can pick: neither a string's
       // `'New Value'` nor a number's `0` need be, so otherwise it starts on the first one it shows enabled
       let firstOption: EnumOptionsType<S> | undefined;
+      let listedOptions: EnumOptionsType<S>[] | undefined;
+      const { widget: keyWidget, enumOptions } = resolveStringFieldWidget<T, S, F>(
+        resolvedKeySchema,
+        resolvedKeyUiSchema,
+        registry,
+      );
       if (isConstantSelect<S>(resolvedKeySchema)) {
-        const enabledOptions = (optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema) ?? []).filter(
-          (option) => !enumOptionsIsDisabled(option.value, enumDisabled),
-        );
+        listedOptions = optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema);
+      } else if (
+        enumOptions ||
+        // A select or radios offer the values a single branch lists too. A boolean's offer both of its own beside them
+        (type !== 'boolean' && namesSelectOrRadio(widget))
+      ) {
+        // Only the branches of an `if` list the options, which a schema resolved for no value holds none of
+        try {
+          listedOptions = readListedOptions<T, S, F>(
+            keySchema,
+            keyUiSchema,
+            resolvedKeyUiSchema,
+            registry,
+            renderedOption,
+            type === 'boolean'
+              ? (each, eachUiSchema) => readBooleanOptions<T, S, F>(each, eachUiSchema, registry)
+              : undefined,
+          )?.flatMap(({ option, listed }) => (listed ? [option] : []));
+        } catch (error) {
+          // As in `StringField`, a widget that may show no options renders beside a branch that can't be resolved
+          if (namesSelectOrRadio(keyWidget)) {
+            throw error;
+          }
+        }
+      }
+      if (listedOptions) {
+        const enabledOptions = listedOptions.filter((option) => !enumOptionsIsDisabled(option.value, enumDisabled));
         const zeroValue = getDefaultValue<T, S, F>(translateString, type);
         firstOption = enabledOptions.some((option) => deepEquals(option.value, zeroValue))
           ? undefined
@@ -782,8 +822,9 @@ export default function ObjectField<
         const [writtenOption] = getXxxOfOptions<S>(resolvedKeySchema)?.options ?? [];
         const refs = enteredRefs<S>(writtenOption);
         if (refs.length === 0 || refs.some((ref) => !seen.has(ref))) {
+          const rendered = getRenderedOptionSchema<S>(optionsResolvedKeySchema, openedOption);
           return seed(
-            getRenderedOptionSchema<S>(optionsResolvedKeySchema, openedOption),
+            rendered,
             withoutFieldOptions<T, S, F>(
               getRenderedOptionUiSchema<T, S, F>(
                 optionsResolvedKeySchema,
@@ -799,12 +840,19 @@ export default function ObjectField<
               xxxOf.key,
             ),
             refs.length === 0 ? seen : new Set([...seen, ...refs]),
+            describeRenderedOption<T, S, F>(
+              schemaUtils,
+              optionsResolvedKeySchema,
+              openedOption,
+              rendered,
+              renderedOption,
+            ),
           );
         }
       }
       return firstOption ? firstOption.value : getDefaultValue<T, S, F>(translateString, type);
     },
-    [rootSchema, schemaUtils, translateString, uiSchemaDefinitions, globalUiOptions, registry.widgets],
+    [rootSchema, schemaUtils, translateString, uiSchemaDefinitions, globalUiOptions, registry],
   );
 
   /** Returns the value a property added or renamed to `key` starts out holding, read from the very schema the object
