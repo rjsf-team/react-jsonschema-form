@@ -1512,11 +1512,132 @@ describe('StringField', () => {
             uiSchema: { p: { oneOf: [{ 'ui:title': 'First' }], 'ui:enumOrder': [{ k: 'y' }, '*'] } },
             initialFormData: { p: { k: 'a' } },
           });
-          expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'First']);
+          expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'X']);
           await user.selectOptions(ownSelect(), 'Y');
           expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'y' } }, 'root_p');
-          expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'First']);
+          expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'X']);
         });
+        it('labels an option that is a $ref by its ui:definitions entry under the entry at its position', () => {
+          createFormComponent({
+            schema: {
+              type: 'object',
+              $defs: { X: { const: { k: 'x' } } },
+              properties: {
+                p: {
+                  type: 'object',
+                  if: isK('a'),
+                  then: { oneOf: [{ const: { k: 'a' } }] },
+                  else: { oneOf: [{ const: { k: 'y' } }, { $ref: '#/$defs/X' }] },
+                },
+              },
+            },
+            uiSchema: {
+              'ui:definitions': { '#/$defs/X': { 'ui:title': 'Defined' } },
+              p: { oneOf: [{ 'ui:title': '1' }, { 'ui:title': '2' }] },
+            },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['1', '2', 'Defined']);
+        });
+        it.each<[string, (branches: RJSFSchema) => RJSFSchema, unknown]>([
+          ['an anyOf option', (branches) => ({ anyOf: [{ type: 'object', ...branches }, { type: 'number' }] }), {}],
+          ['an array item', (branches) => ({ type: 'array', items: { type: 'object', ...branches } }), [{ k: 'y' }]],
+        ])('labels only the $ref option by its ui:definitions entry in %s', (_, fieldOf, p) => {
+          createFormComponent({
+            schema: {
+              type: 'object',
+              $defs: { X: { const: { k: 'x' } } },
+              properties: {
+                p: fieldOf({
+                  if: { ...isK('a'), required: ['k'] },
+                  then: { oneOf: [{ const: { k: 'a' } }] },
+                  else: { oneOf: [{ const: { k: 'y' } }, { $ref: '#/$defs/X' }] },
+                }),
+              },
+            },
+            uiSchema: { 'ui:definitions': { '#/$defs/X': { 'ui:title': 'Defined' } } },
+            formData: { p },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['{"k":"a"}', '{"k":"y"}', 'Defined']);
+        });
+        const keys = (...each: string[]): RJSFSchema => ({ enum: each.map((k) => ({ k })) });
+        const untitled = (...each: string[]): RJSFSchema => ({ oneOf: each.map((k) => ({ const: { k } })) });
+        const names = ['1', '2', '3', '4'];
+        const entries = names.map((name) => ({ 'ui:title': name }));
+        it.each<[string, RJSFSchema, UiSchema, string[]]>([
+          ['ui:enumNames', { then: keys('a'), else: keys('x', 'y') }, { 'ui:enumNames': names }, ['1', '2', '3']],
+          [
+            'enumNames in ui:options',
+            { then: keys('a'), else: keys('x', 'y') },
+            { 'ui:options': { enumNames: names } },
+            ['1', '2', '3'],
+          ],
+          [
+            'ui:enumNames, counting an option its own branch rejects',
+            { then: keys('a', 'b'), else: keys('x') },
+            { 'ui:enumNames': names },
+            ['1', '3'],
+          ],
+          [
+            'ui:enumNames, counting an option both branches list once',
+            { then: keys('a', 'x'), else: keys('x', 'y') },
+            { 'ui:enumNames': names },
+            ['1', '2', '3'],
+          ],
+          [
+            'ui:enumNames, inside another branch too',
+            { then: keys('a'), else: { if: isK('x'), then: keys('x'), else: keys('y') } },
+            { 'ui:enumNames': names },
+            ['1', '2', '3'],
+          ],
+          [
+            'ui:enumNames naming only some',
+            { then: keys('a'), else: keys('x', 'y') },
+            { 'ui:enumNames': ['1'] },
+            ['1', '{"k":"x"}', '{"k":"y"}'],
+          ],
+          ['oneOf titles', { then: untitled('a'), else: untitled('x', 'y') }, { oneOf: entries }, ['1', '2', '3']],
+          [
+            'ui:enumNames, counting no option a oneOf lists',
+            { then: untitled('a'), else: keys('x', 'y') },
+            { 'ui:enumNames': names },
+            ['{"k":"a"}', '1', '2'],
+          ],
+          [
+            'oneOf titles, counting no option an enum lists',
+            { then: keys('a'), else: untitled('x', 'y') },
+            { oneOf: entries },
+            ['{"k":"a"}', '1', '2'],
+          ],
+        ])(
+          'labels the options of the branches by their position among all of them, by %s',
+          (_, branches, ui, shown) => {
+            const p: RJSFSchema = { type: 'object', if: isK('a'), ...branches };
+            const { unmount } = formOf(p, undefined, ui);
+            expect(offered()).toEqual(shown);
+            unmount();
+            formOf(p, { k: 'x' }, ui);
+            expect(offered()).toEqual(shown);
+          },
+        );
+        it.each<[string, RJSFSchema, UiSchema]>([
+          ['a discriminator', { discriminator: { propertyName: 'k' } }, {}],
+          ['ui:optionsSchemaSelector', {}, { 'ui:optionsSchemaSelector': 'k' }],
+        ])(
+          'leaves the options read through %s in schema order, whatever ui:enumOrder names',
+          (_, selector, uiSchema) => {
+            const keyed = (k: string): RJSFSchema => ({ ...constant(k), properties: { k: { const: k } } });
+            const branches: RJSFSchema = {
+              if: isK('a'),
+              then: { oneOf: [keyed('a')] },
+              else: { oneOf: [keyed('x'), keyed('y')] },
+            };
+            formOf({ type: 'object', ...selector, ...branches }, undefined, {
+              ...uiSchema,
+              'ui:enumOrder': [{ k: 'y' }, { k: 'x' }, { k: 'a' }],
+            });
+            expect(offered()).toEqual(['A', 'X', 'Y']);
+          },
+        );
         it.each(['a', 'x'])(
           'reads the not of each branch of an option with a parent type for its own values holding %s',
           (k) => {

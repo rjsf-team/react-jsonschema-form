@@ -4,14 +4,24 @@ import {
   getConditionBranches,
   getDiscriminatorFieldFromSchema,
   getListedOptions,
+  getUiOptions,
+  getXxxOfOptions,
   hashObject,
+  isConstantOptionList,
   isConstantSelect,
   isDecidedByData,
   optionsList,
+  resolveUiSchema,
+  toConstant,
 } from '@rjsf/utils';
 import type { EnumOptionsType, FieldProps, FormContextType, Registry, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
 
-import { booleanListsConstantOptions, orderedOptionsUiSchema, useKeptOptions } from './fieldWidgetUtils.ts';
+import {
+  booleanListsConstantOptions,
+  orderedOptionsUiSchema,
+  useKeptOptions,
+  withOptionDefinitions,
+} from './fieldWidgetUtils.ts';
 import { RenderedOptionContext, useWrittenSchema } from './WrittenSchemaContext.ts';
 import type { RenderedOption } from './WrittenSchemaContext.ts';
 
@@ -106,7 +116,7 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // An object listing none of its own is checked against `{}`, so the options are those of every branch, in the order
   // the branches are written rather than the one `{}` takes first
   const branchesRead = new Set<S>();
-  const branchValues = (each: S): unknown[] =>
+  const branchesOf = (each: S): S[] =>
     getConditionBranches<S>(each).flatMap((branch) => {
       // A branch can hold a `$ref` to the schema holding it
       if (branchesRead.has(branch)) {
@@ -114,11 +124,12 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
       }
       branchesRead.add(branch);
       const retrieved = schemaUtils.retrieveSchema(branch);
-      return [...branchValues(retrieved), ...valuesOf(retrieved)];
+      return [...branchesOf(retrieved), retrieved];
     });
   // `base` is a merged copy for an option met with its parent's keywords, which has no `if`s to read
   const branched = option ? schemaUtils.retrieveSchema(option.option as S) : base;
-  const ofBranches = branchValues(branched);
+  const branches = branchesOf(branched);
+  const ofBranches = branches.flatMap(valuesOf);
   const baseValues = valuesOf(base);
   // Whether the constants `base` lists are the field's own, or its parent's, rather than those of `{}`'s branch
   const ownLists = baseLists && !(ofBranches.length && deepEquals(valuesOf(branched), baseValues));
@@ -141,12 +152,57 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
       Array.isArray(list) && everyBranch.flatMap(valuesOf).every((value) => (list as unknown[]).includes(value));
     return ownLists ? base : ([each, ...everyBranch].find(holdsAll) ?? ({ enum: values } as S));
   };
+  // Where only the branches list the options, an entry of `ui:enumNames` or `oneOf`/`anyOf` labels the option at its
+  // position among those its keyword lists in every branch, since entries read from the start of each would label two
+  // options alike, and an entry labels none listed by another keyword
+  const numbered = { enum: optionFinder<S>([]), anyOf: optionFinder<S>([]), oneOf: optionFinder<S>([]) };
+  if (!ownLists) {
+    for (const each of [...branches, ...everyBranch].filter(lists)) {
+      // Only an object or array has its `branches` read. A boolean's constants are read before an `enum` beside them
+      const readsEnum = Array.isArray(each.enum) && !(booleanOptions && booleanListsConstantOptions<S>(each));
+      const xxxOf = readsEnum ? undefined : getXxxOfOptions<S>(each);
+      const finder = numbered[xxxOf?.key ?? 'enum'];
+      for (const value of xxxOf?.options.map(toConstant<S>) ?? each.enum ?? []) {
+        if (!finder.find(value)) {
+          finder.add({ option: { value, label: '' }, listed: true });
+        }
+      }
+    }
+  }
+  const uiSchemaOf = (each: S) => {
+    // The `uiSchema` handed down has its entries ordered against the options of the value's branch
+    if (ownLists) {
+      return orderedOptionsUiSchema<T, S, F>(ownSchema, writtenUiSchema, each, registry);
+    }
+    // Without the options of a branch already merged in, whose `ui:definitions` entries would merge at their positions in
+    // that branch. `withOptionDefinitions()` merges them below
+    const resolvedUiSchema = resolveUiSchema<T, S, F>(
+      { ...ownSchema, anyOf: undefined, oneOf: undefined },
+      writtenUiSchema,
+      registry,
+    );
+    const { enumNames } = getUiOptions<T, S, F>(resolvedUiSchema);
+    const { key, options } = getXxxOfOptions<S>(each) ?? {};
+    const entries: unknown = key && resolvedUiSchema[key];
+    const inPlace = (given: unknown[], constants: unknown[], { find, options: listing }: OptionFinder<S>) =>
+      constants.map((value) => given[listing.indexOf(find(value)!)]);
+    const byPosition = {
+      ...resolvedUiSchema,
+      // `namedBy()` picks the list a boolean's names are read against
+      ...(!booleanOptions &&
+        Array.isArray(enumNames) &&
+        Array.isArray(each.enum) && { 'ui:enumNames': inPlace(enumNames, each.enum, numbered.enum) }),
+      ...(key &&
+        Array.isArray(entries) &&
+        isConstantOptionList<S>(options) && { [key]: inPlace(entries, options.map(toConstant<S>), numbered[key]) }),
+    } as UiSchema<T, S, F>;
+    return withOptionDefinitions<T, S, F>(byPosition, each, registry);
+  };
   const listed = new Map<S, OptionFinder<S>>();
   const listedBy = (each: S) => {
     let options = listed.get(each);
     if (!options) {
-      // The `uiSchema` handed down has its entries ordered against the options of the value's branch
-      const eachUiSchema = orderedOptionsUiSchema<T, S, F>(ownSchema, writtenUiSchema, each, registry);
+      const eachUiSchema = uiSchemaOf(each);
       // Constants can title only part of an `enum` beside them, whose other values are labelled as the `enum` is
       const labelled = booleanOptions
         ? (booleanListsConstantOptions<S>(each) ? [each, { enum: each.enum } as S] : [namedBy(each)]).flatMap(

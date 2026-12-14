@@ -2802,6 +2802,18 @@ describe('ArrayField', () => {
           expect(optionLabels()).toEqual(offered);
           expect(screen.getByRole('option', { name: 'X', selected: true })).toBeInTheDocument();
         });
+        it('labels each option by its position among those of every branch', async () => {
+          const { onChange } = createFormComponent({
+            schema: langsOf({ ...perBranch, then: { enum: [{ k: 'a' }, { k: 'b' }] }, else: { enum: [{ k: 'x' }] } }),
+            uiSchema: { langs: { items: { 'ui:enumNames': ['Alpha', 'Bravo', 'X-ray'] } } },
+          });
+
+          // `b` fails the `if`, and the `else` leaves it out
+          expect(optionLabels()).toEqual(['Alpha', 'X-ray']);
+          await user.selectOptions(screen.getByRole('listbox'), 'X-ray');
+
+          expectToHaveBeenCalledWithFormData(onChange, { langs: [{ k: 'x' }] }, 'root_langs');
+        });
         it('keeps the value held when one of the other branch is selected', async () => {
           const { onChange } = createFormComponent({ schema: langsOf(perBranch), formData: { langs: [{ k: 'x' }] } });
 

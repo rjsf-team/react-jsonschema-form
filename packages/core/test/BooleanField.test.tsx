@@ -142,6 +142,25 @@ describe('BooleanField', () => {
       });
       expect(radioTexts(node)).toEqual(['On', 'Off']);
     });
+    it.each<[string, RJSFSchema, string[]]>([
+      ['both branches', { then: { oneOf: [{ const: true }] }, else: { oneOf: [{ const: false }] } }, ['1', '2']],
+      ['one branch', { then: {}, else: { oneOf: [{ const: false }] } }, ['Yes', '1']],
+      [
+        'one branch beside an enum',
+        { then: {}, else: { enum: [true, false], oneOf: [{ const: false, title: 'titled' }] } },
+        ['true', '1'],
+      ],
+    ])('labels each value by its oneOf entry, counting the constants %s list', (_, branches, shown) => {
+      for (const value of [true, false]) {
+        const { node, unmount } = createFormComponent({
+          schema: { type: 'boolean', if: { const: true }, ...branches },
+          uiSchema: { 'ui:widget': 'radio', oneOf: [{ 'ui:title': '1' }, { 'ui:title': '2' }] },
+          formData: value,
+        });
+        expect(radioTexts(node)).toEqual(shown);
+        unmount();
+      }
+    });
     it.each<[string, RJSFSchema]>([
       ['both branches', { if: { const: true }, then: { enum: [true] }, else: { enum: [false] } }],
       ['both branches, false first', { if: { const: false }, then: { enum: [false] }, else: { enum: [true] } }],
