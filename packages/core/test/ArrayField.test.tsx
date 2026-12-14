@@ -2862,6 +2862,20 @@ describe('ArrayField', () => {
 
           expectToHaveBeenCalledWithFormData(onChange, { langs: [{ k: 'x' }] }, 'root_langs');
         });
+        it('offers the options of the branches within one whose type allows no object', () => {
+          createFormComponent({
+            schema: langsOf({
+              if: { type: 'object' },
+              then: { enum: [{ k: 'a' }] },
+              else: { type: 'string', if: { const: 'x' }, then: { enum: ['x'] }, else: { enum: ['y'] } },
+            }),
+            uiSchema: { langs: { items: { 'ui:enumNames': ['1', '2', '3'] } } },
+            formData: { langs: ['x'] },
+          });
+
+          expect(optionLabels()).toEqual(['1', '2', '3']);
+          expect(screen.getByRole('option', { name: '2', selected: true })).toBeInTheDocument();
+        });
         it('keeps the value held when one of the other branch is selected', async () => {
           const { onChange } = createFormComponent({ schema: langsOf(perBranch), formData: { langs: [{ k: 'x' }] } });
 

@@ -90,7 +90,8 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
       throw error;
     }
   };
-  const resolvedOrRejecting = (resolve: () => S): S => unlessUnknown(resolve) ?? ({ not: {} } as S);
+  const rejecting = { not: {} } as S;
+  const resolvedOrRejecting = (resolve: () => S): S => unlessUnknown(resolve) ?? rejecting;
   const retrieveFor = (value?: unknown) => {
     let retrieved = retrievedFor.get(value);
     if (!retrieved) {
@@ -145,7 +146,9 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
       branchesRead.add(branch);
       const retrieved = unlessUnknown(() => schemaUtils.retrieveSchema(branch));
       if (retrieved) {
-        return [...branchesOf(retrieved), retrieved];
+        // A branch whose own `type` allows no object takes none of the branches within it with no data, so they are read
+        // unless it lists values of its own
+        return [...branchesOf(retrieved, !lists(retrieved)), retrieved];
       }
       // A `$ref` to a schema only the validator was given, in a branch the values offered needn't take. One `{}` takes
       // within this branch leaves the others within it to read, and a branch listing values takes none of them
@@ -169,7 +172,8 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // `{}`'s branch is read twice, so its constants are searched for once
   const values = ownLists ? [...ownValues, ...ofBranches] : [...new Set([...ownValues, ...ofBranches, ...baseValues])];
   const resolved = values.map(retrieveFor);
-  if (![base, ...resolved].some(lists)) {
+  // A boolean no branch lists still has to leave out a value whose branch only the validator can resolve
+  if (![base, ...resolved].some(lists) && !resolved.includes(rejecting)) {
     return undefined;
   }
   const everyBranch = [...new Set([...resolved, base])];

@@ -1,5 +1,6 @@
 import { fieldLabelId } from '@rjsf/utils';
 import type { FieldProps, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
+import { customizeValidator } from '@rjsf/validator-ajv8';
 import { userEvent } from '@testing-library/user-event';
 
 import {
@@ -141,6 +142,18 @@ describe('BooleanField', () => {
         formData: value,
       });
       expect(radioTexts(node)).toEqual(['On', 'Off']);
+    });
+    it('leaves out a value that takes a $ref only the validator can resolve where no branch lists any', () => {
+      const $id = 'https://example.com/else.json';
+      const { node } = createFormComponent(
+        {
+          schema: { type: 'boolean', if: { const: true }, then: {}, else: { $ref: $id } },
+          uiSchema: { 'ui:widget': 'radio' },
+          formData: true,
+        },
+        customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Else' }] } }),
+      );
+      expect(radioTexts(node)).toEqual(['Yes']);
     });
     it.each<[string, RJSFSchema, string[]]>([
       ['both branches', { then: { oneOf: [{ const: true }] }, else: { oneOf: [{ const: false }] } }, ['1', '2']],
