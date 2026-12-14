@@ -55,7 +55,7 @@ CI checks the formatting with `pnpm cs-check`, so run `pnpm cs-format` from the 
 
 ## Public entry points
 
-A package's public API is what its root exports, plus the subpaths its `package.json` `exports` lists: `@rjsf/core/markdown`, `@rjsf/core/testing`, core's two stylesheets, `compileSchemaValidators` in `@rjsf/validator-ajv8` and `@rjsf/validator-ata`, `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020`, and `@rjsf/snapshot-tests/setup`.
+A package's public API is what its root exports, plus the subpaths its `package.json` `exports` lists: `@rjsf/core/markdown`, `@rjsf/core/testing`, core's two stylesheets, `@rjsf/mui/date-pickers`, `compileSchemaValidators` in `@rjsf/validator-ajv8` and `@rjsf/validator-ata`, `@rjsf/validator-ajv8/2019` and `@rjsf/validator-ajv8/2020`, and `@rjsf/snapshot-tests/setup`.
 Nothing under `lib/` can be imported on its own, so a new module is internal until the package root exports something from it, and every name the root exports has to keep working until the next major.
 To make something public, export it from the package root and add a changelog entry; add a subpath to `exports` only for an entry point that has to load separately, as `@rjsf/core/markdown` does.
 `@rjsf/utils` exports only what another RJSF package's source imports, which `pnpm run knip` checks: its `src/index.ts` names every value it exports rather than re-exporting a module with `export *`, and an export only tests import is tagged `@testSeam`. An export that is public API though no other package's source imports it is tagged `@public`, which knip never reports: the validator-based schema functions, which consumers call on their own though RJSF reaches them through `createSchemaUtils()`, the id generators `optionDescriptionId()`, `optionHelpId()` and `selectedOptionDescriptionId()`, which name parts RJSF renders, `RJSF_PROVENANCE_KEY`, which consumers' tests strip from a retrieved schema before comparing it with one written by hand, and `SHARED_COPY_ID`, by which a custom validator recognises a part an option's scoring copy holds once.
@@ -141,7 +141,7 @@ A pull request that adds a v7 entry, or changes what an entry tells the reader t
 - Where the codemod can find the code and can't rewrite it safely, the transform reports it as `flagged`, or as `possible` as `packages/codemod/README.md` defines it.
 - Where only the schema, the data or the types show the change, the codemod does nothing and the entry stands on its own.
 
-Set the entry's `codemod` key for the first two, and leave it out for the third. Then add the entry's id to `packages/codemod/test/triagedEntries.json`, in its alphabetical place, whichever of the three it is. The codemod's tests fail on an entry that isn't listed there, and on a listed one that no longer exists. A change to something the codemod copies from another package, such as a list of option names, updates the copy too. The same holds for the upgrade skill's files once they land: a change that one of its loops should cover updates that file.
+Set the entry's `codemod` key for the first two, and leave it out for the third. Then add the entry's id to `packages/codemod/test/triagedEntries.json`, in its alphabetical place, whichever of the three it is. The codemod's tests fail on an entry that isn't listed there, and on a listed one that no longer exists. A change to something the codemod copies from another package, such as a list of option names, updates the copy too. The same holds for the upgrade skill in `packages/codemod/skills/rjsf-v7-upgrade/`: a change that one of its loops should cover, such as a new report field, CLI option or `uses` value it routes by, updates that file. `packages/codemod/test/skill.test.ts` fails on a report field or CLI option the skill doesn't match, and on an entry, warning ID, transform, guide section, or `uses` or `affects` value it names that no longer exists.
 
 ## Documentation
 
@@ -310,7 +310,7 @@ Once a new major lands on `main`, freeze the outgoing major's docs:
    Until the new major's first stable release (e.g. `7.0.0`) is published, also give the frozen version `banner: 'none'`: until then, npm's `latest` tag still installs the frozen major, so its docs are the ones that match.
 3. Check that `pnpm --filter ./packages/docs build` passes and that the version dropdown links the frozen pages.
 
-Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`.
+Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`, as do the codemod commands in `packages/codemod/skills/rjsf-v7-upgrade/`.
 When the new major's first stable release is published, remove that `banner: 'none'`, so the frozen docs show Docusaurus's "no longer actively maintained" banner, and drop the `@next` from those install commands.
 
 After that, fix the outgoing major's docs in its `versioned_docs/version-<x.y.z>/` copy, not in `packages/docs/docs`.

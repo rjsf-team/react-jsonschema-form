@@ -32,8 +32,7 @@ import { holdsDependencies } from './schemaKeywords.ts';
  * `anyOf`/`oneOf` it reaches through its `$ref`s and `allOf`, nor does any of the parent's `patternProperties` its name
  * matches, or for an extra key no pattern matches the parent's `additionalProperties` or `unevaluatedProperties`, and
  * the parent's fill wrote it. So one fill of the root serves every field below it that decides nothing from data, and a
- * field that does is filled by itself, with what its parent's fill hands it. A field inside the option a field shows
- * under an object `const` still keeps its own `const` here, as `FieldFill` can't say it lies there (#6144).
+ * field that does is filled by itself, with what its parent's fill hands it.
  *
  * @param context - The `SchemaContext` whose `defaultFormStateBehavior` the defaults are computed under
  * @param schema - The field's schema, already retrieved
@@ -144,6 +143,9 @@ export function childFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
       },
       get inheritedConst(): unknown {
         return getByPath(handedDown().givenConst, [key]);
+      },
+      get inheritedConstWins(): boolean {
+        return handedDown().constOverOption;
       },
     };
     origins.set(child, {

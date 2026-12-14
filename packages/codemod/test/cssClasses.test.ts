@@ -1,0 +1,626 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { BOOTSTRAP_CLASSES, cssClasses, RENAMED, THEME_UNPREFIXED } from '../src/v7/cssClasses.ts';
+import V6_CORE_CLASSES from './v6CoreClasses.json' with { type: 'json' };
+
+const run = (source: string, theme: string | null = 'core', file = 'app.css') => cssClasses.run(source, file, theme);
+const statuses = ({ entries }: ReturnType<typeof run>) => entries.map(({ line, status }) => `${line} ${status}`);
+/** Every `.ts` and `.tsx` file under a package's `src`, joined */
+const sourceOf = (pkg: string) => {
+  const dir = join(import.meta.dirname, `../../${pkg}/src`);
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.tsx?$/.test(name))
+    .map((name) => readFileSync(join(dir, name), 'utf8'))
+    .join('\n');
+};
+
+describe('css-classes', () => {
+  it('renames or reports each class v6 core rendered that v7 core renders with the prefix, and no other', () => {
+    const source = sourceOf('core');
+    const prefixed = V6_CORE_CLASSES.filter((name) => new RegExp(`(?<![\\w-])rjsf-${name}(?![\\w-])`).test(source));
+    // `button` is `type='button'` on a line that names a class, not a class
+    expect(prefixed.filter((name) => name !== 'button')).toEqual([...RENAMED, ...BOOTSTRAP_CLASSES].toSorted());
+  });
+
+  it('prefixes each marker class, whole names only, and reports each as fixed; a second run changes nothing', () => {
+    const source =
+      '.field-description,\n.rjsf-form .error-detail > li {}\n.errors-list, .my-required, .required:hover {}\n@extend .btn-add;\n';
+    const result = run(source);
+    const { output } = result;
+    expect(output).toBe(
+      '.rjsf-field-description,\n.rjsf-form .rjsf-error-detail > li {}\n.errors-list, .my-required, .rjsf-required:hover {}\n@extend .rjsf-btn-add;\n',
+    );
+    expect(statuses(result)).toEqual(['1 fixed', '2 fixed', '3 fixed', '4 fixed']);
+    expect(run(output)).toEqual({ output, entries: [], exportedForms: [] });
+  });
+
+  it('prefixes and flags a class an element or id qualifies', () => {
+    const source = 'span.required, h1.errors, #form.error-detail {}\ndiv.has-error, i.glyphicon, div.checkbox {}\n';
+    const result = run(source);
+    expect(result.output).toBe(
+      'span.rjsf-required, h1.rjsf-errors, #form.rjsf-error-detail {}\ndiv.has-error, i.glyphicon, div.checkbox {}\n',
+    );
+    expect(statuses(result)).toEqual(['1 fixed', '1 fixed', '1 fixed', '2 flagged', '2 flagged', '2 possible']);
+  });
+
+  it('reads only selectors: no value, string, url(), `@import`, `@use` or `@include`', () => {
+    const source =
+      '@import \'form.errors.scss\';\n@use "forms";\n' +
+      ".a { background: URL(icons/field.required.svg), url('x.glyphicon.png'); content: '.has-error'; }\n" +
+      '.b { @include forms.errors; width: $a\n    +forms.required(1); }\n' +
+      '.c {\n  +div.errors { margin: 0; }\n}\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source.replace('+div.errors', '+div.rjsf-errors'));
+    expect(statuses(result)).toEqual(['7 fixed']);
+  });
+
+  it('prints a comment in SCSS as it was, `//` ones and their apostrophes included', () => {
+    const source = "/* don't */ .required {} // it's\n";
+    expect(run(source, 'core', 'app.scss').output).toBe("/* don't */ .rjsf-required {} // it's\n");
+  });
+
+  it('keeps a comment inside a selector, and reports the line its class is on', () => {
+    const source = '.a, /* x\n y */ .errors {}\n.b,\n// c\n.required {}\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source.replace('.errors', '.rjsf-errors').replace('.required', '.rjsf-required'));
+    expect(statuses(result)).toEqual(['2 fixed', '5 fixed']);
+  });
+
+  it('leaves a class named in a selector’s comment or string alone', () => {
+    const source = '.a, /* .errors */ .b {}\n.c, // .required\n.d {}\na[title=".errors"], a[title=\'.has-error\'] {}\n';
+    expect(run(source, 'core', 'app.scss')).toEqual({ output: source, entries: [], exportedForms: [] });
+  });
+
+  it('reports a `class` attribute selector the prefix stops matching as possible, and leaves it alone', () => {
+    const source =
+      '[class~="errors"] > li {}\n[class=\'a required\'] {}\n[ class ^= btn-add ] {}\na[href="//x"][class~="errors"] {}\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible', '2 possible', '3 possible', '4 possible']);
+    expect(run('[class~="errors"] {}\n', 'antd').entries).toEqual([]);
+  });
+
+  it('reports each `class` attribute selector after another', () => {
+    const result = run('[class~="a"],\n[class~="errors"] .b,\n[class~=\'required\'] {}\n');
+    expect(statuses(result)).toEqual(['2 possible', '3 possible']);
+  });
+
+  it('reports a `*=` or `$=` attribute selector whose class follows a space, which the prefix stops matching', () => {
+    const source = '[class*=" btn-add"] {}\n[class$=" errors"] {}\n[class*=" checkbox"] {}\n[class*=" has-error"] {}\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible', '2 possible', '3 possible', '4 flagged']);
+  });
+
+  it('reports a `^=` or `*=` attribute selector that the start of a class matches, which the prefix stops matching', () => {
+    const source = '[class^="field-"], [class*=" field-"] {}\n[class^="icon-"], [class*="field-"], [class^=""] {}\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible', '1 possible']);
+  });
+
+  it('reports no attribute selector that still matches the prefixed class, or that names none', () => {
+    const source =
+      '[class*="field-description"], [class$=errors] {}\n[class~="my-errors"], [title="errors"] {}\n/* [class~="errors"] */\n';
+    expect(run(source)).toEqual({ output: source, entries: [], exportedForms: [] });
+  });
+
+  it.each([
+    ['scss', '$error: ".errors";\n#{$error} {}\n'],
+    ['scss', "$all: '.rjsf-form .errors';\n#{$all} {}\n"],
+    ['less', '@error: ~".errors";\n@{error} {}\n'],
+    ['less', '@error:~".errors";\n@{error} {}\n'],
+  ])('reports a class in a %s variable’s string as possible, and leaves it alone: %s', (extension, source) => {
+    const result = run(source, 'core', `app.${extension}`);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible']);
+    expect(run(source, 'antd', `app.${extension}`).entries).toEqual([]);
+  });
+
+  it.each([
+    ['less', '@sel: .errors;\n@{sel} {}\n', ['1 possible']],
+    ['less', '@sel:.a .errors, li.required;\n@{sel} {}\n', ['1 possible', '1 possible']],
+    ['less', '@sel: .has-error; /* .errors */\n@icon: url(form.errors.png);\n', ['1 flagged']],
+  ])('reports a class in a %s variable with no quotes, and leaves it alone: %s', (extension, source, expected) => {
+    const result = run(source, 'core', `app.${extension}`);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(expected);
+  });
+
+  it.each([
+    ['scss', '@each $n in errors, required {\n  .#{$n} {}\n}\n', ['errors', 'required']],
+    ['scss', '$m: (errors: red);\n@each $k, $v in $m { .a .#{$k}:hover {} }\n', ['errors']],
+    ['scss', "$kind: 'add';\n.btn-#{$kind} {}\n", ['btn-add']],
+    ['less', '@name: errors;\n.@{name} {}\n', ['errors']],
+    ['scss', '$block: field;\n$part: radio-group;\n.#{$block}-#{$part} {}\n', ['field-radio-group']],
+    ['scss', "$block: btn;\n$suffix: '-add';\n.#{$block}#{$suffix} {}\n", ['btn-add']],
+    ['scss', '@each $kind in now, add {\n  .btn { &-#{$kind} {} }\n}\n', ['btn-now', 'btn-add']],
+    ['scss', '$kind: add;\n.btn { @at-root #{&}-#{$kind} {} }\n', ['btn-add']],
+  ])('reports the classes interpolation may make in %s as one possible entry: %s', (extension, source, names) => {
+    const result = run(source, 'core', `app.${extension}`);
+    expect(result.output).toBe(source);
+    expect(result.entries.map(({ status, note }) => `${status}: ${note}`)).toEqual([
+      `possible: interpolation may make this class ${names.map((name) => `\`.${name}\``).join(' or ')}; v7 core renders each with the \`rjsf-\` prefix`,
+    ]);
+  });
+
+  it('flags `.has-error` where interpolation may make it, except under bootstrap3', () => {
+    const source = '@each $state in error, warning {\n  .has-#{$state} {}\n}\n';
+    expect(statuses(run(source, 'core', 'app.scss'))).toEqual(['2 flagged']);
+    expect(run(source, 'bootstrap3', 'app.scss').entries).toEqual([]);
+  });
+
+  it('reports no interpolated class where no word in the stylesheets makes it one of core’s', () => {
+    const scss =
+      '$errors: my-errors; // required\n.#{$errors} {}\n.col-#{$i} {}\n.btn-#{$kind} {}\n.#{$ns}-errors-list {}\n';
+    expect(run(scss, 'core', 'app.scss').entries).toEqual([]);
+    expect(run('@errors: my-errors;\n.@{errors} {}\n', 'core', 'app.less').entries).toEqual([]);
+    expect(run('$n: errors;\n.#{$n} {}\n', 'antd', 'app.scss').entries).toEqual([]);
+  });
+
+  it.each([
+    ['`@each`', "@each $s in '.errors', '.required' { #{$s} {} }\n", 2],
+    ['a mixin’s argument', "@include form-text('.errors');\n", 1],
+    ['a mixin’s parameter', "@mixin form-text($s: '.errors') {}\n", 1],
+    ['`@return`', "@function f() { @return '.errors'; }\n", 1],
+    ['an interpolated selector', "li { @at-root #{selector.unify(&, '.errors')} {} }\n", 1],
+    ['an interpolated `@extend`', ".a { @extend #{'.errors'}; }\n", 1],
+  ])('reports a class in a string in %s as possible, and leaves it alone', (_title, source, count) => {
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(Array.from({ length: count }, () => '1 possible'));
+  });
+
+  it('flags a class v7 replaced in a string or a `class` attribute selector, whatever its operator', () => {
+    const source =
+      '$e: ".has-error";\n[class~="has-danger"] {}\n[class*="has-error"] {}\n[class^="glyphicon-"] {}\n[class*=checkbox] {}\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 flagged', '2 flagged', '3 flagged', '4 flagged']);
+    expect(run(source, 'bootstrap3', 'app.scss').entries).toEqual([]);
+  });
+
+  it('reports a Tailwind `@utility` that defines a marker class as possible, and leaves it alone', () => {
+    const source = '@utility btn-add { color: red; }\n@utility errors-list { color: red; }\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible']);
+  });
+
+  it('reports no path, message or other value in a string', () => {
+    const scss =
+      '$icon: "img/form.errors.svg";\n$list: ".errors-list";\n.a { content: ".errors"; }\n@warn "No .errors rule";\n';
+    expect(run(scss, 'core', 'app.scss').entries).toEqual([]);
+  });
+
+  it('notes on each rename that the app’s own markup may use the old name', () => {
+    expect(run('.required {}\n').entries[0].note).toBe(
+      'where the app’s own markup uses `required` too, keep a rule for the old name beside this one',
+    );
+  });
+
+  it('keeps a class a nested `&-` selector appends to wherever it is named, and reports it as possible', () => {
+    const source =
+      '.errors {\n  @media print { &-list { color: red; } }\n  &.a {}\n}\n.b { @extend .errors; }\n.required { &:hover {} }\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source.replace('.required', '.rjsf-required'));
+    expect(statuses(result)).toEqual(['1 possible', '5 possible', '6 fixed']);
+  });
+
+  it('keeps a class `@at-root &-`, `#{&}__` or a Less `&-` `:extend` appends to, and only the last class of the parent', () => {
+    const scss = '.errors { @at-root &-list {} }\n.required { #{&}__item {} }\n.error-detail .x { &-y {} }\n';
+    expect(run(scss, 'core', 'app.scss').output).toBe(scss.replace('.error-detail', '.rjsf-error-detail'));
+    const less = '.errors { &-list:extend(.x); }\n';
+    expect(run(less, 'core', 'app.less').output).toBe(less);
+  });
+
+  it.each([
+    ['a variable holding `&`', 'scss', '.errors {\n  $self: &;\n  &:hover #{$self}-icon {}\n}\n'],
+    ['a quoted `&` in a variable', 'scss', '.errors { $self: "#{&}"; .x #{$self}-icon {} }\n'],
+    ['a Sass function given `&`', 'scss', '.errors { @at-root #{selector.append(&, "-icon")} {} }\n'],
+    ['a variable a function given `&` sets', 'scss', '.errors { $icon: selector.append(&, "-icon"); }\n'],
+    ['a Less variable holding `&`', 'less', '.errors { @self: ~"&"; @{self}-icon {} }\n'],
+    ['interpolation after `&`', 'scss', '.errors { &#{$suffix} {} }\n'],
+    ['Less interpolation after `&`', 'less', '.errors { &@{suffix} {} }\n'],
+    ['a selector ending in `&`', 'scss', '.errors { .dark & { &-icon {} } }\n'],
+    ['a selector ending in `#{&}`', 'scss', '.errors { .dark #{&} { &-icon {} } }\n'],
+    ['spaced interpolation of `&`', 'scss', '.errors { @at-root #{ & }-icon {} }\n'],
+    ['`&` added to a string', 'scss', '.errors { @at-root #{& + "-icon"} {} }\n'],
+    ['a string that `&` ends', 'scss', '.errors { $self: ".dark #{&}"; @at-root #{$self}-icon {} }\n'],
+    ['an escape after `&`', 'scss', '.errors { &\\:x {} }\n'],
+    ['an `@at-root` around it', 'scss', '.a { @at-root .errors { &-icon {} } }\n'],
+    ['any mixin its rule calls', 'scss', '.errors { @include media(print) {} }\n'],
+    ['any Less mixin its rule calls', 'less', '.errors { .el(icon); }\n'],
+    ['rules given to a Less mixin', 'less', '.errors { .tablet({ &-icon {} }); }\n'],
+    ['a Less guard', 'less', '.errors when (@a = 1) { &-icon {} }\n'],
+    ['a Less `:extend` on it', 'less', '.errors:extend(.b, .c) { &-icon {} }\n'],
+    ['a Less id mixin', 'less', '.errors { #el(icon); }\n'],
+    ['a Less detached ruleset', 'less', '.errors { @icon(); }\n'],
+    ['`@each` over `&`', 'scss', '.errors { @each $part in & { @at-root #{$part}-icon {} } }\n'],
+    ['a block given to the mixin it is in', 'scss', '@mixin el { .errors { @content; } }\n@include el { &-icon {} }\n'],
+  ])('keeps a class that may be appended to through %s, and reports it as possible', (_title, extension, source) => {
+    const result = run(source, 'core', `app.${extension}`);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible']);
+  });
+
+  it('renames a class whose nested rules use `&` without appending to it', () => {
+    const source =
+      '.errors { $gap: 4px; :not(&) {} &#{&} {} .x & {} li { @include media(md) {} } @at-root #{$root} & {} &:is(.a, &) {} }\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source.replace('.errors', '.rjsf-errors'));
+    expect(statuses(result)).toEqual(['1 fixed']);
+  });
+
+  it('leaves a class interpolation may go on with alone, and reports it as possible', () => {
+    const scss = '.required#{$suffix} {}\n.required {}\n';
+    const result = run(scss, 'core', 'app.scss');
+    expect(result.output).toBe('.required#{$suffix} {}\n.rjsf-required {}\n');
+    expect(statuses(result)).toEqual(['1 possible', '2 fixed']);
+    const less = '.errors@{suffix} {}\n';
+    expect(run(less, 'core', 'app.less').output).toBe(less);
+    expect(run(less, 'antd', 'app.less').entries).toEqual([]);
+  });
+
+  it('leaves a Sass module’s member in an interpolation alone', () => {
+    const source = '.x#{forms.errors()} {}\n';
+    expect(run(source, 'core', 'app.scss')).toEqual({ output: source, entries: [], exportedForms: [] });
+  });
+
+  it('keeps a class another stylesheet appends to', () => {
+    const source = '.b { @extend .errors; }\n';
+    expect(run(source, 'core', 'app.scss').output).toBe('.b { @extend .rjsf-errors; }\n');
+    expect(cssClasses.run(source, 'app.scss', 'core', ['errors']).output).toBe(source);
+  });
+
+  it('leaves a class whose name goes on past a marker in an escape or a non-ASCII letter alone', () => {
+    const source = '.errors\\:hover, .requiredé, .has-error\\:x, .checkbox\\/2 {}\n';
+    expect(run(source)).toEqual({ output: source, entries: [], exportedForms: [] });
+  });
+
+  it('leaves an escaped dot alone, and a value that looks like a Less `:extend` outside Less', () => {
+    const source = '.foo\\.errors, .a\\.has-error {}\n.x { --v: extend(.errors); }\n';
+    expect(run(source)).toEqual({ output: source, entries: [], exportedForms: [] });
+  });
+
+  it('reports a nested `&-` selector that builds one of core’s classes as possible, and leaves it alone', () => {
+    const source = '.field {\n  &-description { color: grey; }\n  &-other {}\n}\n.btn { &-now {} }\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source);
+    expect(result.entries.map(({ line, status, note }) => `${line} ${status}: ${note}`)).toEqual([
+      '2 possible: this nesting builds or may build `.field-description`, which v7 core renders as `.rjsf-field-description`; write that class out instead',
+      '5 possible: this nesting builds or may build `.btn-now`, which v7 core renders as `.rjsf-btn-now`; write that class out instead',
+    ]);
+    expect(statuses(run(source, 'antd', 'app.scss'))).toEqual(['2 possible']);
+  });
+
+  it('keeps a class nesting builds wherever it is named, so an `@extend` still finds it', () => {
+    const source = '.file { &-info {} }\n.a { @extend .file-info; }\n.required {}\n';
+    const result = run(source, 'core', 'app.scss');
+    expect(result.output).toBe(source.replace('.required', '.rjsf-required'));
+    expect(statuses(result)).toEqual(['1 possible', '2 possible', '3 fixed']);
+    expect(run('.btn { &-now {} }\n.a { @extend .btn-now; }\n', 'antd', 'app.scss').entries).toEqual([]);
+  });
+
+  it('reads a class built or appended to over several levels of nesting', () => {
+    const built = run('.array { &-item {\n &-list {} } }\n', 'core', 'app.scss');
+    expect(statuses(built)).toEqual(['2 possible']);
+    const appended = '.file { &-info { &-text {} } }\n.a { @extend .file-info; }\n';
+    expect(run(appended, 'core', 'app.scss').output).toBe(appended);
+  });
+
+  it('renames a class in `@at-root`, `@scope` and `@nest`', () => {
+    const source = '.a { @at-root .errors {} }\n@scope (.required) to (.b) {}\n.c { @nest .btn-add & {} }\n';
+    expect(run(source, 'core', 'app.scss').output).toBe(
+      source
+        .replace('.errors', '.rjsf-errors')
+        .replace('.required', '.rjsf-required')
+        .replace('.btn-add', '.rjsf-btn-add'),
+    );
+  });
+
+  it('renames a class in `@custom-selector` and in the `selector()` of `@supports`', () => {
+    const source =
+      '@custom-selector :--err .errors, .error-detail;\n@supports (display: grid) and selector(:has(.errors)) {}\n@supports (background: url(x.errors.svg)) {}\n';
+    const result = run(source);
+    expect(result.output).toBe(
+      '@custom-selector :--err .rjsf-errors, .rjsf-error-detail;\n@supports (display: grid) and selector(:has(.rjsf-errors)) {}\n@supports (background: url(x.errors.svg)) {}\n',
+    );
+    expect(statuses(result)).toEqual(['1 fixed', '1 fixed', '2 fixed']);
+  });
+
+  it('renames both sides of a Less `:extend` on any selector with no block', () => {
+    const source = '.errors:extend(.required);\n.a { &-b:extend(.errors); }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source.replaceAll('.errors', '.rjsf-errors').replace('.required', '.rjsf-required'));
+    expect(statuses(result)).toEqual(['1 fixed', '1 fixed', '2 fixed']);
+  });
+
+  it('renames a Less mixin and the namespaced call to it alike', () => {
+    const source = '#ns {\n  .errors() { color: red; }\n}\n.a { #ns.errors(); #ns > .errors(); }\n';
+    expect(run(source, 'core', 'app.less').output).toBe(source.replaceAll('.errors', '.rjsf-errors'));
+  });
+
+  it('leaves every other Less mixin call as written, and a byte order mark', () => {
+    const source =
+      '\uFEFF.errors {}\n.a { #ns > .m((1 + 2)) !important; #ns .m((1)) !important; #ns > .m(darken(#fff, 1%)); .m() !important }\n';
+    expect(run(source, 'core', 'app.less').output).toBe(source.replace('.errors', '.rjsf-errors'));
+  });
+
+  it('renames a Less mixin and each lookup in it alike', () => {
+    const source = '.errors() { @w: 1px; }\n@r: .errors();\n.a { width: .errors[@w]; height: .errors()[@w]; }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source.replaceAll('.errors', '.rjsf-errors'));
+    expect(statuses(result)).toEqual(['1 fixed', '2 fixed', '3 fixed', '3 fixed']);
+  });
+
+  it('renames a Less lookup or mixin call in a variable with no space after its colon', () => {
+    const source =
+      '.errors() { @w: 1px; }\n@r:.errors();\n.a { @x:.errors[@w]; @y:1px + .errors[@w]; @z: /* .errors */ .errors[@w]; }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(
+      '.rjsf-errors() { @w: 1px; }\n@r:.rjsf-errors();\n.a { @x:.rjsf-errors[@w]; @y:1px + .rjsf-errors[@w]; @z: /* .errors */ .rjsf-errors[@w]; }\n',
+    );
+    expect(statuses(result)).toEqual(['1 fixed', '2 fixed', '3 fixed', '3 fixed', '3 fixed']);
+  });
+
+  it('renames a Less mixin call given to a function with no rules', () => {
+    const source = '.errors() {}\n.a { if((@a), .errors()); }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source.replaceAll('.errors', '.rjsf-errors'));
+    expect(statuses(result)).toEqual(['1 fixed', '2 fixed']);
+  });
+
+  it('renames a Less mixin call in a variable with a comment before it and another in its arguments', () => {
+    const source = '@r: /* a */ .errors(1, /* b */ 2);\n';
+    expect(run(source, 'core', 'app.less').output).toBe(source.replace('.errors', '.rjsf-errors'));
+  });
+
+  it.each([
+    ['.a { background: .errors[@c] url(img/form.errors.png); }\n'],
+    ['.a { background: url(http://a.b/c.png) .errors[@c]; }\n'],
+    ['@bg: url(//a.b/form.errors.png) .errors[@c];\n'],
+    ['.a { .m(url(//a.b/form.errors.png), .errors[@c]); }\n'],
+  ])('renames a Less lookup beside an unquoted `url()`, and nothing in the `url()`: %s', (source) => {
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source.replace('.errors[', '.rjsf-errors['));
+    expect(result.entries.map((entry) => entry.status)).toEqual(['fixed']);
+  });
+
+  it('keeps a class `composes` names in a CSS module whose file isn’t named `.module`', () => {
+    const source = '.errors {}\n.a { composes: errors; }\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 possible']);
+  });
+
+  it('renames a Less lookup in a property with an old IE hack', () => {
+    const result = run('.a { *width: .errors[@w]; _width: .errors[@w]; }\n', 'core', 'app.less');
+    expect(result.output).toBe('.a { *width: .rjsf-errors[@w]; _width: .rjsf-errors[@w]; }\n');
+  });
+
+  it('renames a Less lookup in a mixin call’s arguments and in an at-rule', () => {
+    const source =
+      '.errors() { @w: 1px; }\n.a { .m(.errors[@w], ~"@{b}"); }\n@media (min-width: .errors()[@w]) {}\n.b { .m(~".errors"); }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(
+      '.rjsf-errors() { @w: 1px; }\n.a { .m(.rjsf-errors[@w], ~"@{b}"); }\n@media (min-width: .rjsf-errors()[@w]) {}\n.b { .m(~".errors"); }\n',
+    );
+    expect(statuses(result)).toEqual(['1 fixed', '2 fixed', '3 fixed', '4 possible']);
+  });
+
+  it('reports a class in the rules given to a Less function as possible, and leaves it alone', () => {
+    const source = 'each(@list, {\n  .errors {}\n});\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['2 possible']);
+  });
+
+  it('reports a class in the rules given to a Less mixin as possible, and leaves it alone', () => {
+    const source = '.a { .tablet({\n  .errors {}\n}); }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['2 possible']);
+  });
+
+  it.each([
+    ['Tailwind’s `@apply`', 'css', '.errors {}\n.a { @apply mt-2 errors; }\n', ['1 possible']],
+    ['`@apply` under a variant', 'css', '.btn-add {}\n.a { @apply hover:btn-add; }\n', ['1 possible']],
+    [
+      'an important `@apply`',
+      'css',
+      '.btn-add, .errors {}\n.a { @apply !btn-add errors!; }\n',
+      ['1 possible', '1 possible'],
+    ],
+    [
+      'an `:extend` in rules given to a Less mixin',
+      'less',
+      '.errors, .required {}\n.tablet({ .a { &:extend(.errors all, .required, .b); } });\n',
+      ['1 possible', '1 possible', '2 possible', '2 possible'],
+    ],
+    [
+      'a call in rules given to a Less mixin',
+      'less',
+      '.errors() {}\n.a { .tablet({ .errors(); }); }\n',
+      ['1 possible', '2 possible'],
+    ],
+    [
+      'a call in rules given to a Less function',
+      'less',
+      '.errors {}\n.a { each(@list, { .errors }); }\n',
+      ['1 possible', '2 possible'],
+    ],
+  ])('keeps a class %s names, and reports it as possible', (_title, extension, source, expected) => {
+    const result = run(source, 'core', `app.${extension}`);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(expected);
+  });
+
+  it('renames a class only a selector in rules given to a Less mixin, or a variant in `@apply`, names', () => {
+    const less = '.errors {}\n.a { .tablet({ .errors { color: red; } }); }\n';
+    expect(run(less, 'core', 'app.less').output).toBe(less.replace('.errors', '.rjsf-errors'));
+    const css = '.required {}\n.a { @apply required:mt-2; }\n';
+    expect(run(css).output).toBe(css.replace('.required', '.rjsf-required'));
+  });
+
+  it('leaves a Less id mixin and the call to it alone', () => {
+    const source = '#errors() { color: red; }\n.a { #errors(); #required; }\n';
+    expect(run(source, 'core', 'app.less')).toEqual({ output: source, entries: [], exportedForms: [] });
+  });
+
+  it('renames a Less `&:extend` that spans lines', () => {
+    const source = '.a { &:extend(.b,\n .errors); }\n';
+    const result = run(source, 'core', 'app.less');
+    expect(result.output).toBe(source.replace('.errors', '.rjsf-errors'));
+    expect(statuses(result)).toEqual(['2 fixed']);
+  });
+
+  it('flags .has-error and a glyphicon, and reports a legend selector as possible', () => {
+    const source =
+      '.has-error .control-label, .has-danger {}\n.glyphicon-plus, .glyphicon {}\nlegend, .legend, fieldset > legend {}\n';
+    const result = run(source);
+    expect(result.output).toBe(source);
+    expect(statuses(result)).toEqual(['1 flagged', '1 flagged', '2 flagged', '2 flagged', '3 possible', '3 possible']);
+  });
+
+  it('reports `legend` only where it is an element selector', () => {
+    const scss = '.a-#{$legend} {}\n%legend {}\n[data-x=legend] {}\n.b { @extend %legend; }\n';
+    expect(run(scss, 'core', 'app.scss').entries).toEqual([]);
+    expect(run('.a-@{legend} {}\n', 'core', 'app.less').entries).toEqual([]);
+    expect(statuses(run('.a>legend {}\n:is(legend) {}\nlegend.b {}\n'))).toEqual([
+      '1 possible',
+      '2 possible',
+      '3 possible',
+    ]);
+  });
+
+  it('reports `legend` only under core, whose title it is, or where the theme isn’t known', () => {
+    expect(run('legend {}\n', 'mui').entries).toEqual([]);
+    expect(statuses(run('legend {}\n', null))).toEqual(['1 possible']);
+  });
+
+  it('names only classes each theme still renders unprefixed', () => {
+    const missing = Object.entries(THEME_UNPREFIXED).flatMap(([theme, names]) => {
+      const source = sourceOf(theme);
+      return names.filter((name) => !new RegExp(`className='[^']*\\b(?<!rjsf-)${name}\\b`).test(source));
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps a class the theme renders unprefixed, and reports it as possible where the theme isn’t known', () => {
+    const source = '.errors, .required, .btn-now {}\n';
+    expect(run(source, 'core').output).toBe('.rjsf-errors, .rjsf-required, .rjsf-btn-now {}\n');
+    expect(run(source, 'antd').output).toBe(source);
+    expect(run(source, 'mantine').output).toBe(source);
+    expect(run('.errors, .file-info {}\n', 'antd').output).toBe('.errors, .rjsf-file-info {}\n');
+    const unknown = run(source, null);
+    expect(unknown.output).toBe(source);
+    expect(unknown.entries.map(({ status }) => status)).toEqual(['possible', 'possible', 'possible']);
+  });
+
+  it('keeps a class the theme never rendered in v6, and reports it as possible', () => {
+    const result = run('.required, .errors {}\n.file-info {}\n', 'mui');
+    expect(result.output).toBe('.required, .errors {}\n.rjsf-file-info {}\n');
+    expect(statuses(result)).toEqual(['1 possible', '1 possible', '2 fixed']);
+    expect(result.entries[0].note).toMatch(/^`@rjsf\/mui` rendered no `required` in v6/);
+    expect(run(':global(.required) {}\n', 'mui', 'Form.module.css').entries).toEqual([]);
+  });
+
+  it('renames every class under a theme v6 didn’t have, or that it doesn’t know', () => {
+    expect(run('.required {}\n', 'bootstrap3').output).toBe('.rjsf-required {}\n');
+    expect(run('.required {}\n', 'acme').output).toBe('.rjsf-required {}\n');
+  });
+
+  it('leaves .has-error and a glyphicon alone under bootstrap3, which still renders them, and reports them as possible where the theme isn’t known', () => {
+    const source = '.has-error {}\n.glyphicon-#{$name} {}\n';
+    expect(run(source, 'bootstrap3', 'app.scss').entries).toEqual([]);
+    expect(run(source, null, 'app.scss').entries.map(({ status }) => status)).toEqual(['possible', 'possible']);
+    expect(run(source, 'core', 'app.scss').entries.map(({ status }) => status)).toEqual(['flagged', 'flagged']);
+  });
+
+  it('reports Bootstrap’s checkbox and radio classes as possible, and leaves them alone under bootstrap3', () => {
+    const source = '.checkbox, .radio-inline {}\n.checkboxes {}\n';
+    const result = run(source);
+    expect(result.output).toBe('.checkbox, .radio-inline {}\n.rjsf-checkboxes {}\n');
+    expect(statuses(result)).toEqual(['1 possible', '1 possible', '2 fixed']);
+    expect(run(source, 'bootstrap3').entries.map(({ status }) => status)).toEqual(['fixed']);
+  });
+
+  it('leaves .checkbox and .radio alone under daisyui, whose own classes they are, and not the -inline forms', () => {
+    const source = '.checkbox, .radio {}\n.checkbox-inline, .radio-inline {}\n';
+    expect(statuses(run(source, 'daisyui'))).toEqual(['2 possible', '2 possible']);
+    expect(run('.checkbox {}\n', null).entries[0].note).toMatch(
+      /, unless `@rjsf\/bootstrap3` or `@rjsf\/daisyui` renders it$/,
+    );
+  });
+
+  it('names the one theme or the two that keep a class where the theme isn’t known', () => {
+    expect(run('.errors, .required {}\n', null).entries.map(({ note }) => note)).toEqual([
+      '`@rjsf/antd` still renders `errors` unprefixed; give it the `rjsf-` prefix where core renders it',
+      '`@rjsf/mantine` and `@rjsf/react-bootstrap` still render `required` unprefixed; give it the `rjsf-` prefix where core renders it',
+    ]);
+  });
+
+  describe('the list classes v6 gave the date parts', () => {
+    const CORE = 'core-marker-classes-carry-rjsf-prefix';
+    const ALT_DATE = 'alt-date-parts-render-in-a-row';
+    const source = '.list-inline .a {}\n.list-inline-item, .list-inline-group {}\n[class*="list-inline"] {}\n';
+
+    it.each([
+      ['core', [CORE]],
+      ['shadcn', [CORE]],
+      ['mui', [ALT_DATE]],
+      ['fluentui-rc', [ALT_DATE]],
+      // Either entry may apply where the theme isn't known
+      [null, [CORE, ALT_DATE]],
+    ])('are reported as possible under %s', (theme, slugs) => {
+      const { output, entries } = run(source, theme);
+      expect(output).toBe(source);
+      expect(entries.map(({ line, slug, status }) => `${line} ${status} ${slug}`)).toEqual(
+        [1, 2, 3].flatMap((line) => slugs.map((slug) => `${line} possible ${slug}`)),
+      );
+    });
+
+    it.each(['react-bootstrap', 'bootstrap3', 'antd'])('are left alone under %s', (theme) => {
+      expect(run(source, theme).entries).toEqual([]);
+    });
+  });
+
+  it('reports a list class under :global in a CSS module beside the module’s own flag, and not as a class to prefix', () => {
+    const list = ':global(.list-inline) {}\n';
+    const slugs = (source: string) =>
+      run(source, 'mui', 'Form.module.css').entries.map(({ line, slug, status }) => `${line} ${status} ${slug}`);
+    expect(slugs(list)).toEqual(['1 possible alt-date-parts-render-in-a-row']);
+    expect(slugs(`:global(.btn-now) {}\n:global(.btn-clear) {}\n${list}.list-inline {}\n`)).toEqual([
+      '1 flagged core-marker-classes-carry-rjsf-prefix',
+      '3 possible alt-date-parts-render-in-a-row',
+    ]);
+  });
+
+  it('flags a CSS module once, and only where a class or element it looks for is under :global', () => {
+    const flaggedIn = (source: string, theme?: string) => statuses(run(source, theme, 'Form.module.scss'));
+    expect(flaggedIn(':global(body) { margin: 0; }\n.errors :global(.ant-btn) {}\n')).toEqual([]);
+    expect(flaggedIn(':global(.ant-form) { .errors {} }\n')).toEqual([]);
+    expect(flaggedIn(':global(body) {}\n:global(.has-error) {}\n:global(.errors) {}\n')).toEqual(['2 flagged']);
+    expect(flaggedIn(':global {\n  .errors {}\n}\n')).toEqual(['2 flagged']);
+    expect(flaggedIn(':global(.dark) .errors, .required:global(.b) {}\n')).toEqual([]);
+    expect(flaggedIn(':global(.dark) .a :global(li:not(:is(.errors))) {}\n')).toEqual(['1 flagged']);
+    expect(flaggedIn(':global .dark .errors {}\n')).toEqual(['1 flagged']);
+    expect(flaggedIn(':global(.errors) {}\n', 'antd')).toEqual([]);
+    expect(flaggedIn('.a { @at-root :global(.errors) {} }\n')).toEqual(['1 flagged']);
+    expect(flaggedIn('.a { @extend :global(.errors); }\n')).toEqual(['1 flagged']);
+  });
+
+  it('leaves a CSS module alone, and flags one with a :global selector, pointing at the guide', () => {
+    const local = '.errors { color: red; }\n';
+    expect(run(local, 'core', 'Form.module.scss')).toEqual({ output: local, entries: [], exportedForms: [] });
+    const global = `${local}\n:global(.required) {}\n`;
+    expect(run(global, 'core', 'Form.module.css').output).toBe(global);
+    expect(
+      run(global, 'core', 'Form.module.css').entries.map(({ line, status, note }) => `${line} ${status}: ${note}`),
+    ).toEqual([
+      '3 flagged: a CSS module isn’t rewritten; give core’s marker classes in its `:global` selectors the `rjsf-` prefix yourself, see https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/core-marker-classes-carry-rjsf-prefix',
+    ]);
+  });
+});

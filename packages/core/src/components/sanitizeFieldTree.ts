@@ -1042,7 +1042,8 @@ function fillsMatch<S>(pair: FieldPair<S>): boolean {
     oldFill.isRequired === newFill.isRequired &&
     oldFill.isParentRequired === newFill.isParentRequired &&
     deepEquals(oldFill.inheritedDefault, newFill.inheritedDefault) &&
-    deepEquals(oldFill.inheritedConst, newFill.inheritedConst)
+    deepEquals(oldFill.inheritedConst, newFill.inheritedConst) &&
+    oldFill.inheritedConstWins === newFill.inheritedConstWins
   );
 }
 

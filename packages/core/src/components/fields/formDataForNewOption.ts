@@ -120,8 +120,8 @@ function optionFillOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (option === undefined) {
     return {};
   }
-  const { inheritedDefault, inheritedConst, isRequired } = schemaUtils.childFillOf(option, {}, key);
-  return { inheritedDefault, inheritedConst, isRequired };
+  const { inheritedDefault, inheritedConst, inheritedConstWins, isRequired } = schemaUtils.childFillOf(option, {}, key);
+  return { inheritedDefault, inheritedConst, inheritedConstWins, isRequired };
 }
 
 /** Whether two options' schemas for `key` describe the same field, so a clear of it carries over a switch. A `Form`

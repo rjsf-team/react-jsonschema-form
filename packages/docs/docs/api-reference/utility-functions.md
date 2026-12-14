@@ -36,7 +36,7 @@ These types are defined in [`packages/utils/src/types.ts`](https://github.com/rj
 
 **`SchemaContext`** — The settings every [validator-based utility function](#validator-based-utility-functions) resolves schemas with: the `validator`, and the optional `customMergeAllOf`, `defaultFormStateBehavior`, `additionalPropertiesWhenAbsent` and `widgets`, the form's registered widgets, as a widget registered under a built-in alias keeps a `type` list on the type it resolves to (see the `Form` documentation for the [customMergeAllOf](./form-props.md#custommergeallof), [defaultFormStateBehavior](./form-props.md#defaultformstatebehavior) and [additionalPropertiesWhenAbsent](./form-props.md#additionalpropertieswhenabsent) props), and `REUSES_DEFAULTS_FLAG`, which `Form` sets (see [the constants](#constants)). Each of those functions takes it as its first parameter and passes it along whole to every schema function it calls.
 
-**`FieldFill`** — What the defaults hand a field, which [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) and `constrainsAlike()` fill it by: `inheritedDefault`, the default the field holding it hands it; `inheritedConst`, the value an ancestor's `const` gives it, which wins over the field's own `default`; `isRequired`, whether it is required where it sits, a property its object lists in `required`, left out where that object lists none, or an item whose array is required; `isParentRequired`, for a property, whether the object holding it is required itself; and `isProperty`, whether it is a property, whose default is written only where `emptyObjectFields` lets it be. `{}` is the root's. A field's children get theirs from [`childFillOf()`](#childfillofs-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), which reads what the field's own fill hands each only once something asks. A fill can be reused under another `SchemaContext` or root schema, which fills it anew, though a child's `inheritedDefault` and `inheritedConst` stay those of the fill `childFillOf()` read them from.
+**`FieldFill`** — What the defaults hand a field, which [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) and `constrainsAlike()` fill it by: `inheritedDefault`, the default the field holding it hands it; `inheritedConst`, the value an ancestor's `const` gives it, which wins over the field's own `default`; `inheritedConstWins`, whether `inheritedConst` wins over a `const` of the field's own too, as inside the `anyOf`/`oneOf` option a field shows under an object `const`; `isRequired`, whether it is required where it sits, a property its object lists in `required`, left out where that object lists none, or an item whose array is required; `isParentRequired`, for a property, whether the object holding it is required itself; and `isProperty`, whether it is a property, whose default is written only where `emptyObjectFields` lets it be. `{}` is the root's. A field's children get theirs from [`childFillOf()`](#childfillofs-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype), which reads what the field's own fill hands each only once something asks. A fill can be reused under another `SchemaContext` or root schema, which fills it anew, though a child's `inheritedDefault`, `inheritedConst` and `inheritedConstWins` stay those of the fill `childFillOf()` read them from.
 
 **`SchemaFieldPath`** — Used when navigating a JSON Schema subtree (for example with `getFromSchema` and `findFieldInSchema` on `SchemaUtilsType`, documented under [Validator-based utility functions](#validator-based-utility-functions)). It is `string | FieldPathList`: either a dotted path or an array of segments with the same rules as `FieldPathList` (`(string | number)[]`). A numeric segment denotes an array index or an object key that is numeric. `getFromSchema` skips only `undefined` or empty-string segments, so segment **`0`** is always honored (this avoids the bug from treating `0` as a falsy path unit).
 
@@ -1073,6 +1073,19 @@ Without a plan, the label is marked only where the box is natively required.
 #### Returns
 
 - \{ trueValueRequired: boolean, marksRequired: boolean }: `trueValueRequired`, for the box's native `required`, and `marksRequired`, for its label's marker
+
+### getConditionBranches\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns the `then` and `else` of each `if` that `retrieveSchema()` resolved `retrieved` by, wherever the `if` is written: the branch merged in and the one left out alike.
+It leaves out the `if` of a field that takes neither branch while it has no data, which is one that lists its own values or whose `type` allows no object or array.
+
+#### Parameters
+
+- retrieved: S - A schema `retrieveSchema()` returned
+
+#### Returns
+
+- S[]: The branches as written, or an empty list for any other schema
 
 ### getContainerAttributes()
 
@@ -2351,6 +2364,19 @@ Checks to see if the `uiSchema` names a `widget` and that the widget is not `hid
 #### Returns
 
 - boolean: True if the `uiSchema` describes a custom widget, false otherwise
+
+### isDecidedByData\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns whether `retrieveSchema()` read the data to resolve `retrieved`: to check an `if`, wherever it is written, or to apply `dependencies`.
+Where it read none, it resolves the schema alike for any data, but for its `properties`: the extra keys of the data are added to them, and one a `patternProperties` matches is resolved for the data it holds.
+
+#### Parameters
+
+- retrieved: S - A schema `retrieveSchema()` returned
+
+#### Returns
+
+- boolean: Whether the data decided it, or true for any other schema, of which nothing is known
 
 ### isEnumOptionsGroup\<S extends StrictRJSFSchema = RJSFSchema>()
 

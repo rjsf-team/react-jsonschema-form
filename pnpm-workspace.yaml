@@ -24,4 +24,14 @@ packageExtensions:
     peerDependencies:
       react-dom: '*'
 
+# The playground has to share antd's copy of cssinjs, or antd's styles miss the preview's iframe. antd allows only one
+# minor of it, so `pnpm update` skips it: when antd moves to a new minor, change the playground's range to match
+update:
+  ignoreDeps:
+    - '@ant-design/cssinjs'
+
 virtualStoreType: global
+
+permissions:
+  tsdown:
+    skills: false

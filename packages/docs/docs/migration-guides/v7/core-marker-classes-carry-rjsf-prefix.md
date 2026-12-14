@@ -11,7 +11,9 @@ codemod: css-classes
 
 ## Detect
 
-- Selectors in your CSS or tests for `has-error`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `glyphicon`, or a `legend` heading a layout grid.
+- Selectors in your CSS or tests for `has-error`, `has-danger`, `field-description`, `error-detail`, `errors`, `required`, `unsupported-field`, `field-radio-group`, `checkboxes`, `file-info`, `range-view`, `btn-now`, `btn-clear`, `btn-add`, `array-item-list`, `array-item-toolbox`, `field-range-wrapper`, `file-download`, `file-preview`, `rating-widget`, `glyphicon`, or a `legend` heading a layout grid.
+- Selectors for `checkbox`, `checkbox-inline`, `radio` or `radio-inline` aimed at core's checkboxes and radios. Rules for Bootstrap's or daisyUI's own classes of those names stay.
+- Selectors for `list-inline` or `list-inline-item` aimed at the date parts of an `alt-date` or `alt-datetime` widget in `@rjsf/core` or `@rjsf/shadcn`. Rules for your own lists stay.
 - Snapshot tests of forms rendered by `@rjsf/core`, or by a theme's components that fall back to core.
 - CSS giving the `<form>` a `className` to keep `.rjsf` rules off it.
 
@@ -19,7 +21,7 @@ codemod: css-classes
 
 Every marker class core renders carries the `rjsf-` prefix. Rename the unprefixed ones in your selectors:
 
-```diff
+```diff codemod
 -.field-description,
 -.error-detail {
 +.rjsf-field-description,
@@ -41,7 +43,9 @@ The `<form>` keeps its `rjsf` class beside the `className` prop. A form given a 
 
 `TitleField` renders a `<div class="rjsf-title">` where it heads no `<fieldset>`, as in a layout grid's header. Aim a `legend` selector for that title at `.rjsf-title`.
 
-The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/fluentui-rc`, `@rjsf/mui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](./daisyui-renders-core-components.md) and [shadcn](./shadcn-renders-core-templates.md).
+Core's `AltDateWidget` lists its date parts in a `<ul class="rjsf-alt-date-list">`, without `list-inline` on the list or `list-inline-item` on its items. `@rjsf/shadcn` renders the same list. Aim a selector for the list at `.rjsf-alt-date-list`, and one for its items at `.rjsf-alt-date-list > li`.
+
+The other themes fall back to core for a few components, which render the prefixed markers too: `UnsupportedField` in every theme, `FileWidget` and `ColorWidget` in most, and `AltDateWidget` in `@rjsf/daisyui`, `@rjsf/react-bootstrap` and `@rjsf/shadcn`. `@rjsf/react-bootstrap` gives `AltDateWidget` Bootstrap 5 classes through its `classMap`, and `@rjsf/daisyui` and `@rjsf/shadcn` give it their own. Those two themes render most of core's templates through a class map of their own, see [daisyUI](./daisyui-renders-core-components.md) and [shadcn](./shadcn-renders-core-templates.md).
 
 Update snapshots after renaming selectors.
 

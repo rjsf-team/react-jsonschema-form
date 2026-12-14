@@ -676,6 +676,12 @@ describe('ui-schema', () => {
         'flagged ui-global-options-hold-only-global-options',
       ],
       [
+        'a collapsible array item option in ui:globalOptions',
+        `'ui:globalOptions': { autoCollapse: true }`,
+        'core',
+        'flagged ui-global-options-hold-only-global-options',
+      ],
+      [
         'a theme’s option in ui:globalOptions',
         `'ui:globalOptions': { block: true }`,
         'antd',

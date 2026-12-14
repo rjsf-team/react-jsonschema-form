@@ -1159,17 +1159,20 @@ describe('StringField', () => {
       expectToHaveBeenCalledWithFormData(onSubmit, {}, true);
     });
     describe('of constants beside an if/then/else on its own value (#6087)', () => {
-      const offered = () =>
-        screen
+      const optionsOf = (select: HTMLElement) =>
+        within(select)
           .getAllByRole('option')
           .map((option) => option.textContent)
           .filter(Boolean);
+      const offered = () => optionsOf(document.body);
+      const names: UiSchema = { 'ui:enumNames': ['A', 'B', 'X'] };
       const formOf = (p: RJSFSchema, value?: unknown, uiSchema: UiSchema = {}) =>
         createFormComponent({
           schema: { type: 'object', properties: { p } },
           uiSchema: { p: uiSchema },
           formData: value === undefined ? {} : { p: value },
         });
+      const constants = (...values: string[]): RJSFSchema => ({ oneOf: values.map((value) => ({ const: value })) });
       // The validator accepts `a` and `x` only
       const branched: RJSFSchema = {
         type: 'string',
@@ -1344,37 +1347,374 @@ describe('StringField', () => {
             />
           );
         }
-        // Holding `x` labels its one option `A` (#6103): the fallback reads `ui:enumNames` against `x`'s branch
+        // Holding `x` labels its one option `A`: the fallback reads `ui:enumNames` against `x`'s branch
         formOf(branched, 'a', { 'ui:field': Labelled });
         expect(offered()).toEqual(['A', 'B']);
       });
-      // #6103 tracks these: each hands the field a schema already resolved for its value
-      it.each<[string, RJSFSchema, unknown]>([
-        ['an array item', { type: 'array', items: branched }, ['x']],
-        ['a $ref', { $ref: '#/$defs/P' }, 'x'],
-        [
-          'an allOf',
-          {
-            type: 'string',
-            enum: ['a', 'b', 'x'],
-            allOf: [{ if: { const: 'a' }, then: { enum: ['a', 'b'] }, else: { enum: ['x'] } }],
-          },
-          'x',
-        ],
-        ['an anyOf option', { anyOf: [branched, { type: 'number' }] }, 'x'],
-      ])('still offers only the options of its value’s branch for an if reached through %s', (_, p, value) => {
+      // #6103: each hands the field a schema that shows no `if` of its own
+      const inAllOf: RJSFSchema = {
+        type: 'string',
+        enum: ['a', 'b', 'x'],
+        allOf: [{ if: { const: 'a' }, then: { enum: ['a', 'b'] }, else: { enum: ['x'] } }],
+      };
+      const reached: [string, RJSFSchema, unknown, UiSchema][] = [
+        ['a $ref', { $ref: '#/$defs/P' }, 'x', names],
+        ['an allOf', inAllOf, 'x', names],
+        ['an array item', { type: 'array', items: branched }, ['x'], { items: names }],
+        ['a tuple item', { type: 'array', items: [branched] }, ['x'], { items: [names] }],
+        ['an anyOf option', { anyOf: [branched, { type: 'number' }] }, 'x', { anyOf: [names] }],
+      ];
+      // An `anyOf` renders its option selector before the field's own select
+      const ownSelect = () => screen.getAllByRole<HTMLSelectElement>('combobox').at(-1)!;
+      const formReaching = (p: RJSFSchema, value: unknown, uiSchema: UiSchema = {}) =>
         createFormComponent({
           schema: { type: 'object', properties: { p }, $defs: { P: branched } },
-          formData: { p: value },
+          uiSchema: { p: uiSchema },
+          initialFormData: { p: value },
         });
-        // An `anyOf` renders its option selector before the field's own select
-        const select = screen.getAllByRole('combobox').at(-1)!;
-        expect(
-          within(select)
-            .getAllByRole('option')
-            .map((option) => option.textContent)
-            .filter(Boolean),
-        ).toEqual(['x']);
+      it.each(reached)('labels each option by its own entry for an if reached through %s', (_, p, value, uiSchema) => {
+        formReaching(p, value, uiSchema);
+        expect(optionsOf(ownSelect())).toEqual(['A', 'X']);
+      });
+      it.each(reached)('moves to the other branch for an if reached through %s', async (_, p, value) => {
+        const { onChange } = formReaching(p, value);
+        await user.selectOptions(ownSelect(), 'a');
+        expect(onChange).toHaveBeenLastCalledWith(
+          expect.objectContaining({ formData: { p: Array.isArray(value) ? ['a'] : 'a' } }),
+          expect.any(String),
+        );
+        expect(optionsOf(ownSelect())).toEqual(['a', 'x']);
+      });
+      it('offers the option of each branch for a $ref resolved within the resource of its own $id', () => {
+        createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              inner: {
+                $id: 'https://example.com/inner',
+                type: 'object',
+                $defs: { P: branched },
+                properties: { p: { $ref: '#/$defs/P' } },
+              },
+            },
+          },
+          formData: { inner: { p: 'x' } },
+        });
+        expect(offered()).toEqual(['a', 'x']);
+      });
+      it.each(['a', 'b', undefined])('offers no value only a branch lists while it holds %s', (value) => {
+        formOf({ type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then: {}, else: { enum: ['b', 'c'] } }, value);
+        expect(offered()).toEqual(['a', 'b']);
+      });
+      it('offers no option every value’s branch rejects while it holds no value', () => {
+        formOf({
+          type: 'string',
+          enum: ['a', 'b', 'x'],
+          allOf: [{ if: { type: 'string' }, then: { enum: ['a', 'b'] } }],
+        });
+        expect(offered()).toEqual(['a', 'b']);
+      });
+      describe('where only the branches of an object list constants', () => {
+        const constant = (k: string): RJSFSchema => ({ const: { k }, title: k.toUpperCase() });
+        const isK = (k: string): RJSFSchema => ({ properties: { k: { const: k } } });
+        const listing = (...keys: string[]): RJSFSchema => ({ oneOf: keys.map(constant) });
+        const condition: RJSFSchema = { if: isK('a'), then: listing('a'), else: listing('x', 'y') };
+        const nested: RJSFSchema = {
+          if: isK('a'),
+          then: listing('a'),
+          else: { if: isK('x'), then: listing('x'), else: listing('y') },
+        };
+        it.each<[string, RJSFSchema]>([
+          ['of its own', { type: 'object', ...condition }],
+          ['in an allOf', { type: 'object', allOf: [condition] }],
+          ['behind a $ref', { $ref: '#/$defs/C' }],
+          ['inside another branch', { type: 'object', ...nested }],
+          ['in an option', { anyOf: [{ type: 'object', ...condition }, { type: 'number' }] }],
+          ['in an option with a parent type', { type: ['object', 'number'], anyOf: [condition, { type: 'number' }] }],
+        ])('offers the options of each branch for an if %s', (_, p) => {
+          for (const k of ['a', 'x', 'y']) {
+            const { unmount } = createFormComponent({
+              schema: { type: 'object', properties: { p }, $defs: { C: { type: 'object', ...condition } } },
+              formData: { p: { k } },
+            });
+            expect(optionsOf(ownSelect())).toEqual(['A', 'X', 'Y']);
+            expect(ownSelect()).toHaveDisplayValue(k.toUpperCase());
+            unmount();
+          }
+        });
+        describe.each([
+          ['an empty object meets the if', {}],
+          ['an empty object fails the if', { required: ['k'] }],
+        ])('where %s', (_, required: RJSFSchema) => {
+          const branches: RJSFSchema = {
+            if: { ...isK('a'), ...required },
+            then: listing('a'),
+            else: listing('x', 'y'),
+          };
+          it.each<[string, RJSFSchema, string[]]>([
+            ['of its own', { type: 'object', ...branches }, ['A', 'X', 'Y']],
+            [
+              'inside another branch',
+              {
+                type: 'object',
+                ...branches,
+                else: { if: { ...isK('x'), ...required }, then: listing('x'), else: listing('y') },
+              },
+              ['A', 'X', 'Y'],
+            ],
+            [
+              'in an option with a parent type',
+              { type: ['object', 'number'], anyOf: [branches, { type: 'number' }] },
+              ['A', 'X', 'Y'],
+            ],
+            [
+              'beside options of its own, which keep their order',
+              { type: 'object', ...listing('y', 'a', 'x'), ...branches },
+              ['Y', 'A', 'X'],
+            ],
+            [
+              'in an option whose parent lists the options, which keep their order',
+              {
+                type: ['object', 'number'],
+                enum: [{ k: 'y' }, { k: 'a' }, { k: 'x' }],
+                anyOf: [branches, { type: 'number' }],
+              },
+              ['{"k":"y"}', '{"k":"a"}', '{"k":"x"}'],
+            ],
+          ])('offers the options in the order the branches are written for an if %s', (__, p, options) => {
+            createFormComponent({ schema: { type: 'object', properties: { p } }, formData: { p: { k: 'a' } } });
+            expect(optionsOf(ownSelect())).toEqual(options);
+          });
+          it('labels an option both branches list by the branch its own value takes', () => {
+            const titled = (k: string, title: string): RJSFSchema => ({ const: { k }, title });
+            formOf(
+              {
+                type: 'object',
+                ...branches,
+                then: { oneOf: [titled('a', 'A'), titled('s', 'S of then')] },
+                else: { oneOf: [titled('x', 'X'), titled('s', 'S of else')] },
+              },
+              { k: 'a' },
+            );
+            expect(offered()).toEqual(['A', 'S of else', 'X']);
+          });
+        });
+        it.each<[string, RJSFSchema]>([
+          ['meets', { maxItems: 1 }],
+          ['fails', { type: 'array', maxItems: 1 }],
+        ])('offers a held value its own branch rejects where an empty object %s the if', (_, condition) => {
+          formOf({ type: 'array', if: condition, then: { enum: [[1], [1, 2]] }, else: { enum: [[9, 9]] } }, [1, 2]);
+          expect(offered()).toEqual(['[1]', '[1,2]', '[9,9]']);
+        });
+        it('moves to the other branch, and labels and orders the options by the uiSchema', async () => {
+          const { onChange } = createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...condition } } },
+            uiSchema: { p: { oneOf: [{ 'ui:title': 'First' }], 'ui:enumOrder': [{ k: 'y' }, '*'] } },
+            initialFormData: { p: { k: 'a' } },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'First']);
+          await user.selectOptions(ownSelect(), 'Y');
+          expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'y' } }, 'root_p');
+          expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'First']);
+        });
+        it.each(['a', 'x'])(
+          'reads the not of each branch of an option with a parent type for its own values holding %s',
+          (k) => {
+            const rejecting = (listed: RJSFSchema, rejected: string): RJSFSchema => ({
+              ...listed,
+              not: { const: { k: rejected } },
+            });
+            const branches: RJSFSchema = {
+              if: isK('a'),
+              then: rejecting(listing('a'), 'x'),
+              else: rejecting(listing('x', 'y'), 'a'),
+            };
+            formOf({ type: ['object', 'number'], anyOf: [branches, { type: 'number' }] }, { k });
+            expect(optionsOf(ownSelect())).toEqual(['A', 'X', 'Y']);
+          },
+        );
+        it('offers no value a branch lists but its own value’s branch rejects', () => {
+          formOf({ type: 'object', if: isK('a'), then: listing('a', 'b'), else: listing('x') }, { k: 'x' });
+          expect(offered()).toEqual(['A', 'X']);
+        });
+        it('offers a value a branch lists whose own branch lists none', () => {
+          const requiresK = (k: string): RJSFSchema => ({ ...isK(k), required: ['k'] });
+          formOf(
+            {
+              type: 'object',
+              allOf: [
+                { if: requiresK('a'), then: listing('a', 'b') },
+                { if: { anyOf: [requiresK('a'), requiresK('b')] }, else: listing('x') },
+              ],
+            },
+            { k: 'a' },
+          );
+          expect(offered()).toEqual(['A', 'B', 'X']);
+        });
+        it('reads a branch holding a $ref back to the schema once', () => {
+          const C: RJSFSchema = { type: 'object', if: isK('a'), then: listing('a'), else: { $ref: '#/$defs/C' } };
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { $ref: '#/$defs/C' } }, $defs: { C } },
+            formData: { p: { k: 'a' } },
+          });
+          expect(offered()).toEqual(['A']);
+        });
+        it.each(['a', 's', 'x', undefined])('offers an option both branches list while it holds %s', (k) => {
+          formOf(
+            { type: 'object', if: isK('a'), then: listing('a', 's'), else: listing('x', 's') },
+            k === undefined ? undefined : { k },
+          );
+          expect(new Set(offered())).toEqual(new Set(['A', 'S', 'X']));
+        });
+        it('reads a long list once where each object has an extra key of its own', () => {
+          const longList = (k: string) => Array.from({ length: 300 }, (_, i) => ({ k, [`x${i}`]: i }));
+          // Each object's keys resolve to a schema of their own, and reading the list for each outlasts the test's timeout
+          formOf(
+            {
+              type: 'object',
+              additionalProperties: true,
+              if: isK('a'),
+              then: { enum: longList('a') },
+              else: { enum: longList('x') },
+            },
+            { k: 'a', x1: 1 },
+          );
+          expect(offered()).toHaveLength(600);
+        });
+        it('reads the options once as the value moves between objects with an extra key of their own', async () => {
+          const titled = (...keys: string[]): RJSFSchema => ({
+            oneOf: keys.map((x) => ({ const: { k: x[0], [x]: 1 }, title: x })),
+          });
+          const firstOptions: unknown[] = [];
+          function Recorded({ options, onChange }: WidgetProps) {
+            const enumOptions = options.enumOptions ?? [];
+            firstOptions.push(enumOptions[0]);
+            return enumOptions.map(({ label, value }) => (
+              <button key={label} type='button' onClick={() => onChange(value)}>
+                {label}
+              </button>
+            ));
+          }
+          const { onChange } = createFormComponent({
+            schema: {
+              type: 'object',
+              additionalProperties: true,
+              if: isK('a'),
+              then: titled('a1', 'a2'),
+              else: titled('x1', 'x2'),
+            },
+            uiSchema: { 'ui:widget': Recorded },
+            initialFormData: { k: 'a', a1: 1 },
+          });
+          await user.click(screen.getByRole('button', { name: 'x2' }));
+          expectToHaveBeenCalledWithFormData(onChange, { k: 'x', x2: 1 }, 'root');
+          expect(firstOptions.length).toBeGreaterThan(1);
+          expect(firstOptions.at(-1)).toBe(firstOptions[0]);
+        });
+        it('offers no value the options of its own leave out', () => {
+          formOf({ type: 'object', ...listing('a', 'x'), allOf: [condition] }, { k: 'x' });
+          expect(offered()).toEqual(['A', 'X']);
+        });
+      });
+      it('offers every option while it holds a value that is none, whose branch no option takes', () => {
+        const values = ['a', 'b', 'c'];
+        formOf({ type: 'string', enum: values, if: { enum: values }, else: { enum: ['c'] } }, 'z');
+        expect(offered()).toEqual(values);
+      });
+      it.each<[string, RJSFSchema, unknown]>([
+        ['an array item', { type: 'array', items: { ...branched, not: { const: 'b' } } }, ['x']],
+        ['an anyOf option', { anyOf: [{ ...branched, not: { const: 'b' } }, { type: 'number' }] }, 'x'],
+      ])('offers the option of each branch for an if beside a not reached through %s', (_, p, value) => {
+        formReaching(p, value);
+        expect(optionsOf(ownSelect())).toEqual(['a', 'x']);
+      });
+      // The option renders with its parent's keywords merged in, a copy of it as resolved for the value held
+      const { type: _type, ...untyped } = branched;
+      const other: RJSFSchema = { minLength: 3 };
+      it.each<[string, RJSFSchema, string[]]>([
+        ['a type, which the option repeats', { type: 'string', anyOf: [branched, other] }, ['a', 'x']],
+        ['a type the option takes', { type: 'string', oneOf: [untyped, other] }, ['a', 'x']],
+        ['a list of types', { type: ['string', 'number'], anyOf: [branched, { type: 'number' }] }, ['a', 'x']],
+        ['a type beside a $ref option', { type: 'string', anyOf: [{ $ref: '#/$defs/P' }, other] }, ['a', 'x']],
+        ['a type above nested options', { type: 'string', anyOf: [{ anyOf: [untyped, other] }, other] }, ['a', 'x']],
+        [
+          'a type above options nested beside an if',
+          {
+            type: 'string',
+            anyOf: [{ if: { const: 'x' }, then: { not: { const: 'a' } }, anyOf: [untyped, other] }, other],
+          },
+          ['a', 'x'],
+        ],
+        ['a not of an option', { type: 'string', not: { const: 'a' }, anyOf: [branched, other] }, ['x']],
+        [
+          'an if of its own',
+          {
+            type: 'string',
+            if: { const: 'x' },
+            then: { not: { const: 'a' } },
+            else: { not: { const: 'x' } },
+            anyOf: [branched, other],
+          },
+          ['a', 'x'],
+        ],
+      ])('offers the option of each branch for an if in an option whose parent declares %s', (_, p, options) => {
+        formReaching(p, 'x');
+        expect(optionsOf(ownSelect())).toEqual(options);
+      });
+      it('labels and moves between the branches of an option whose parent declares a type', async () => {
+        const { onChange } = formReaching({ type: 'string', anyOf: [untyped, other] }, 'x', { anyOf: [names] });
+        expect(optionsOf(ownSelect())).toEqual(['A', 'X']);
+        await user.selectOptions(ownSelect(), 'A');
+        expectToHaveBeenCalledWithFormData(onChange, { p: 'a' }, 'root_p');
+        expect(optionsOf(ownSelect())).toEqual(['A', 'X']);
+      });
+      it('offers the option of each branch of a schema a custom field hands down with entries of its own', () => {
+        const schema: RJSFSchema = {
+          type: 'string',
+          ...constants('a', 'b', 'x'),
+          if: { const: 'a' },
+          then: constants('a', 'b'),
+          else: constants('x'),
+        };
+        const entries: UiSchema = { oneOf: [{ 'ui:title': 'A' }, { 'ui:title': 'B' }, { 'ui:title': 'X' }] };
+        function Own(props: FieldProps) {
+          const { SchemaField: Field } = props.registry.fields;
+          return <Field {...props} schema={schema} uiSchema={entries} />;
+        }
+        formOf({ type: 'string', ...constants('a', 'b', 'x') }, 'x', { 'ui:field': Own });
+        expect(offered()).toEqual(['A', 'X']);
+      });
+      it('keeps to its value’s branch where a custom field hands its own schema the entries it was handed', () => {
+        const schema: RJSFSchema = {
+          type: 'string',
+          ...constants('a', 'b', 'x'),
+          if: { const: 'a' },
+          then: constants('a', 'b'),
+          else: constants('x'),
+        };
+        function Own(props: FieldProps) {
+          const { SchemaField: Field } = props.registry.fields;
+          return <Field {...props} schema={schema} />;
+        }
+        const entries = [{ 'ui:title': 'A' }, { 'ui:title': 'B' }, { 'ui:title': 'X' }];
+        formOf(schema, 'x', { 'ui:field': Own, oneOf: entries });
+        expect(offered()).toEqual(['X']);
+      });
+      it('keeps to its value’s branch where a custom field hands down the entries ordered for that branch', () => {
+        function Copied(props: FieldProps) {
+          const { SchemaField: Field } = props.registry.fields;
+          return <Field {...props} uiSchema={{ ...props.uiSchema, 'ui:field': undefined }} />;
+        }
+        formOf(
+          {
+            type: 'string',
+            ...constants('a', 'b', 'x'),
+            allOf: [{ if: { const: 'a' }, then: constants('a', 'b'), else: constants('x') }],
+          },
+          'x',
+          { 'ui:field': Copied, oneOf: [{ 'ui:title': 'A' }, { 'ui:title': 'B' }, { 'ui:title': 'X' }] },
+        );
+        expect(offered()).toEqual(['X']);
       });
     });
   });
