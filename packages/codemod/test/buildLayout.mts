@@ -16,8 +16,8 @@ import type { PackageLayout } from '../src/v7/v6Layout.ts';
 
 export const ROOT = join(import.meta.dirname, '../../..');
 export const V6_TAG = 'v6.11.1';
-/** The v6 packages an app could import from; the removed themes are reported by their own entries instead */
-const SKIPPED_V6 = new Set(['docs', 'playground', 'snapshot-tests', 'primereact', 'semantic-ui']);
+/** The packages no app imports from; the removed themes are reported by their own entries instead */
+const SKIPPED = new Set(['codemod', 'docs', 'playground', 'snapshot-tests', 'primereact', 'semantic-ui']);
 /** A theme's component dictionaries, whose keys are where `imports` sends a theme component's v6 path */
 const GROUPS = ['Widgets', 'Templates'] as const;
 
@@ -33,7 +33,7 @@ function readV6Defaults(): Record<string, Record<string, string>> {
     .split('\n')
     .filter(
       (file) =>
-        /^packages\/[^/]+\/src\/.*\.tsx?$/.test(file) && !file.endsWith('.d.ts') && !SKIPPED_V6.has(file.split('/')[1]),
+        /^packages\/[^/]+\/src\/.*\.tsx?$/.test(file) && !file.endsWith('.d.ts') && !SKIPPED.has(file.split('/')[1]),
     );
   const sources = new Map(files.map((file) => [file, git('show', `${V6_TAG}:${file}`)]));
   const resolve = (from: string, specifier: string) => {
@@ -131,7 +131,7 @@ export function readV7Exports(): Record<string, PackageLayout> {
     const layout: Record<string, PackageLayout> = {};
     const manifests = readdirSync(join(ROOT, 'packages'))
       .toSorted()
-      .filter((dir) => !SKIPPED_V6.has(dir))
+      .filter((dir) => !SKIPPED.has(dir))
       .map((dir) => ({
         dir,
         ...(JSON.parse(readFileSync(join(ROOT, 'packages', dir, 'package.json'), 'utf8')) as {

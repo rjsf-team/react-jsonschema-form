@@ -3,18 +3,20 @@
 Codemods for upgrading an app to react-jsonschema-form v7. The plan and its progress are in
 [#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067).
 
-This package is not published yet: it is `private` until its transforms cover enough of the
-[v7 upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide) to be worth running.
+The codemod rewrites or reports v6 code that entries of the
+[v7 upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide)
+describe. Run it on a Node version v7 supports, `^22.18.0 || ^24.11.0 || >=26.0.0`, whatever the app itself runs on: an older
+one skips files or fails. It edits files in place, so commit or stash your changes first:
 
 ```sh
-rjsf-codemod v7 src/                  # run every transform
-rjsf-codemod v7 src/ --only form-props   # a finding another transform owns is left to it
-rjsf-codemod v7 src/ --dry            # report only, change nothing
-rjsf-codemod v7 src/ --form AppForm   # also treat <AppForm> as a Form
-rjsf-codemod v7 src/ --theme mui      # the theme that renders the files
-rjsf-codemod v7 src/ --strict         # exit 1 when a file couldn't be read, parsed or written
-rjsf-codemod v7 src/ --css src/styles # also rename core's marker classes in these stylesheets
-rjsf-codemod v7 src/ --report up.json # add to the report an earlier run left in this file
+npx @rjsf/codemod@next v7 src/                   # run every transform
+npx @rjsf/codemod@next v7 src/ --only form-props # a finding another transform owns is left to it
+npx @rjsf/codemod@next v7 src/ --dry             # report only, change nothing
+npx @rjsf/codemod@next v7 src/ --form AppForm    # also treat <AppForm> as a Form
+npx @rjsf/codemod@next v7 src/ --theme mui       # the theme that renders the files
+npx @rjsf/codemod@next v7 src/ --strict          # exit 1 when a file couldn't be read, parsed or written
+npx @rjsf/codemod@next v7 src/ --css src/styles  # also rename core's marker classes in these stylesheets
+npx @rjsf/codemod@next v7 src/ --report up.json  # add to the report an earlier run left in this file
 ```
 
 Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
@@ -50,7 +52,7 @@ dot-directories and symlinked directories are skipped; pass a symlink's target t
 ## Comparing what v6 and v7 compute for a schema
 
 ```sh
-rjsf-codemod v7-diff cases.json
+npx @rjsf/codemod@next v7-diff cases.json
 ```
 
 `cases.json` is an array of `{ "name", "schema", "formData"?, "v6Options"?, "v7Options"? }`: a name no other case has, a
@@ -68,9 +70,8 @@ one's settings over the others'. They are copied into a temporary directory, so 
 `skills/rjsf-v7-upgrade/` is an agent skill for what the codemod leaves: it runs the codemod, works through its report,
 filters the upgrade guide to the app, and fixes the rest from type errors, run-time migration warnings and the guide's
 entries. `SKILL.md` is the main file, and `references/` holds the loops it runs; `schema-audit.md` runs `v7-diff`. It
-reads the entries from the published guide and copies none of them. It isn't distributed yet: it will ship in this
-package, under `node_modules/@rjsf/codemod/skills/`, once the package is published, and until then its `npx` commands
-find nothing.
+reads the entries from the published guide and copies none of them. It ships in this package, under
+`node_modules/@rjsf/codemod/skills/` where the package is installed.
 
 ## How it is built
 

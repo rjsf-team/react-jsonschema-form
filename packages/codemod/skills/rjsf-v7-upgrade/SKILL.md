@@ -24,6 +24,9 @@ tests while v6 is still installed, and note which fail, so that no later step ta
 
 ## 2. Run the codemod
 
+Check the Node version with `node -v` first. The codemod needs Node `^22.18.0 || ^24.11.0 || >=26.0.0`, whatever
+the app itself runs on, and an older one skips files or fails, so switch to one of those for every `npx` command here.
+
 From the workspace root, where the lockfile is, run the codemod over the source folders, not over `node_modules` or build output:
 
 ```sh
