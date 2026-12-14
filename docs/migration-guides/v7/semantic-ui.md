@@ -9250,7 +9250,7 @@ A key's own `default` used to win over an object `const` above it, starting the 
 #### Detect
 
 - In your schema, an object `const` whose keys have a `default` of their own: a declared property's, an `additionalProperties` or `patternProperties` default, or one nested deeper.
-- In your schema, an object `const` on a field with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where the option gives a value the `const` names a `const` of its own, or on an object with a `dependencies` entry offering `anyOf` or `oneOf` whose key the `const` names, where a property the object declares itself has a `const` of its own.
+- In your schema, an object `const` on a field with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where the option gives a value the `const` names a `const` of its own, or on an object with a `dependencies` entry offering `anyOf` or `oneOf` whose key the `const` names, where the `oneOf` option the `const`'s value at that key picks declares a key the `const` names that a property the object declares itself gives a `const` of its own, or that holds an object with a `const` anywhere inside it, or where that option, or the one your data's value at that key picks, has a `const` of its own for a key the `const` names.
 - In your schema under `constAsDefaults: 'always'`, an object `const` that names a key whose property has a `const` of its own.
 - In your tests or stored values, the starting data of such a form.
 
@@ -9330,6 +9330,29 @@ Under `constAsDefaults: 'always'`, an object `const` now wins over the `const` o
 ```
 
 To keep the property's `const`, leave `constAsDefaults` unset, give the key the property's value in the object's `const`, or remove the object's `const`.
+
+Where a draft-07 `dependencies` entry's `oneOf` options each declare the entry's key, the `const`'s value at that key picks one. The value the `const` gives another key that option declares, through `properties`, `patternProperties` or `additionalProperties`, wins on every pass over that option's own `const` for it, over the `const` of a property the object declares itself, and over any `const` inside that key's value, such as one on a property of a nested object or in a `then` of it. A `then` or `else` of the option declares a key only where your data applies it. For a key the option doesn't declare, a `const` from elsewhere still applies, as it did before. Under an ancestor's `const` the form started with the option's value. Data holding another value at the key picks another option, whose own `const` applies under the object's own `const` too, where the form used to keep the `const`'s value. With `formData` of `{ "p": { "t": "y" } }` and a second option giving `k` a `const` of `"c"`, `k` was `"a"` with the `const` on `p` itself and is now `"c"`. Where the `const`'s value at the key meets two options, it picks neither, so the option your data picks keeps its own `const` in the same way. Where your data at a key already differs from the `const`, the `const`'s value still wins over a `const` that data picks for a key the option the `const`'s value picks declares too. That happens for an option of another `dependencies` entry of the object, for the `then` or `else` of an `if` of the object or of that option, and, where that key holds an object, for any `const` inside it, an option of a `dependencies` entry of that object or of one nested inside it included. The same rule applies to a `dependencies` entry that only your data brings in, such as one inside the option your data picks: where the `const` names that entry's key, its value there picks the inner option, whose own `const` it wins over. With this schema, the form started as `{ "p": { "t": "x", "k": "b", "q": "Q" } }` and now starts as `{ "p": { "t": "x", "k": "a" } }`:
+
+```json
+{
+  "type": "object",
+  "const": { "p": { "t": "x", "k": "a" } },
+  "properties": {
+    "p": {
+      "type": "object",
+      "properties": { "t": { "type": "string", "enum": ["x", "y"] }, "k": { "type": "string" } },
+      "dependencies": {
+        "t": {
+          "oneOf": [
+            { "properties": { "t": { "const": "x" }, "k": { "const": "b" }, "q": { "default": "Q" } } },
+            { "properties": { "t": { "const": "y" } } }
+          ]
+        }
+      }
+    }
+  }
+}
+```
 
 To start the form with the key's default, pass it in `formData`, or set [`constAsDefaults`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#constasdefaults) to `'never'`:
 
