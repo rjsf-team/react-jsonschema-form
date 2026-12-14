@@ -89,6 +89,7 @@ import { isHandedOut } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
   checkCondition,
+  givesKey,
   mergeAllOf,
   asTarget,
   cachedPolicy,
@@ -126,7 +127,7 @@ import type { Provenance } from './graph/provenance.ts';
 import { collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge } from './graph/recursionRule.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
-import { declaredProperties, declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
+import { declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import { resolveDeclaredConstantOptions } from './resolveConstantOptions.ts';
 import {
@@ -842,7 +843,7 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    */
   constOverOption?: boolean;
   /** The children whose own `const` the field's `const` wins over though `constOverOption` is unset: those the option a
-   * draft-07 `dependencies` entry's `oneOf` merged by the value the `const` gives the entry's key declares, see
+   * draft-07 `dependencies` entry's `oneOf` merged by the value the `const` gives the entry's key gives a schema, see
    * `keysOfKeyedOption()`
    */
   constOverKeys?: ReadonlySet<string>;
@@ -4994,36 +4995,34 @@ function mergesBesideDependencies(choices: readonly OptionChoice[], givenConst: 
 }
 
 /** The parts of a plan that tell which option a draft-07 `dependencies` entry's `oneOf` merged */
-type KeyedOptionPlan<S extends StrictRJSFSchema> = Pick<MergePlan<S>, 'graph' | 'chains' | 'checked'>;
+type KeyedOptionPlan<S extends StrictRJSFSchema> = Pick<MergePlan<S>, 'graph' | 'checked'>;
 
-/** The keys `givenConst` names that the option `plan` merged for a draft-07 `dependencies` entry's `oneOf` declares,
- * where the value `givenConst` gives the entry's key picks that option too, so the `const`'s value rather than the
- * user's picked it. The option merged is the one whose condition the data met, alone of its `oneOf`, whose properties
- * drop the key; data holding another value at the key picks another option, which stays the user's. The `const`'s value
- * picks an option only where it meets that option's condition and no other's of the same `oneOf`, as the plan picks
- * one. A key the option doesn't declare takes its `const` from elsewhere, which the option doesn't decide
+/** The keys `givenConst` names that the option `plan` merged for a draft-07 `dependencies` entry's `oneOf` gives a
+ * schema in what the plan merged of it, where the value `givenConst` gives the entry's key picks that option too, so
+ * the `const`'s value rather than the user's picked it. Data holding another value at the key picks another option,
+ * which stays the user's. The `const`'s value picks an option only where it meets that option's condition and no
+ * other's of the same `oneOf`, as the plan picks one. A key the merged part of the option gives no schema takes its
+ * `const` from elsewhere, which the option doesn't decide
  */
 function keysOfKeyedOption<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
-  { graph, chains, checked }: KeyedOptionPlan<S>,
+  { graph, checked }: KeyedOptionPlan<S>,
   givenConst: unknown,
 ): string[] {
   const named = isObject(givenConst) ? Object.keys(givenConst) : [];
   return checked.flatMap((condition) => {
-    const { entry, option } = condition;
+    const { entry, merged } = condition;
     return entry !== undefined &&
-      option !== undefined &&
-      condition.satisfied === true &&
+      merged !== undefined &&
       getByPath(givenConst, entry) !== undefined &&
-      chains.some((chain) => chain.get(PROPERTIES_KEY)?.drops === entry) &&
       checkCondition<S, F>(context, graph, condition, givenConst) === true &&
       checked.every(
         (other) =>
           other.options !== condition.options ||
           other.site === condition.site ||
-          (other.satisfied !== true && checkCondition<S, F>(context, graph, other, givenConst) !== true),
+          checkCondition<S, F>(context, graph, other, givenConst) !== true,
       )
-      ? named.filter((key) => declaredProperties<S>(graph, option, key).length > 0)
+      ? named.filter((key) => merged.some((chain) => givesKey<S>(graph, chain, key)))
       : [];
   });
 }

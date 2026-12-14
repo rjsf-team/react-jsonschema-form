@@ -802,6 +802,49 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
                 }
               });
             });
+            it.each<[string, RJSFSchema]>([
+              ['patternProperties', { patternProperties: { '^k$': { const: 'b' } } }],
+              ['additionalProperties', { additionalProperties: { const: 'b' } }],
+            ])(
+              "takes the const's value over the own const the picked option gives the key through %s, on every pass",
+              (_keyword, gives) => {
+                const pConst = { t: 'x', k: 'a' };
+                const p: RJSFSchema = {
+                  ...keyed,
+                  dependencies: {
+                    t: {
+                      oneOf: [{ properties: { t: { const: 'x' } }, ...gives }, { properties: { t: { const: 'y' } } }],
+                    },
+                  },
+                };
+                expect(passes(placed(pConst, p))).toStrictEqual([{ p: pConst }, { p: pConst }]);
+              },
+            );
+            it("keeps a property's own const for a key only a then of the picked option names, where its if isn't met, on every pass", () => {
+              const p: RJSFSchema = {
+                type: 'object',
+                properties: {
+                  t: { type: 'string', enum: ['x', 'y'] },
+                  m: { type: 'string' },
+                  j: { type: 'string', const: 'own' },
+                },
+                dependencies: {
+                  t: {
+                    oneOf: [
+                      {
+                        properties: { t: { const: 'x' } },
+                        if: { required: ['m'], properties: { m: { const: '2' } } },
+                        then: { properties: { j: { title: 'J' } } },
+                      },
+                      { properties: { t: { const: 'y' } } },
+                    ],
+                  },
+                },
+              };
+              for (const filled of passes(placed({ t: 'x', m: '1', j: 'a' }, p))) {
+                expect(filled).toHaveProperty(['p', 'j'], 'own');
+              }
+            });
             it("takes the const's value over a property's own const beside the picked option, on every pass", () => {
               const pConst = { t: 'x', k: 'a' };
               const own: RJSFSchema = {
