@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  definitionRefs,
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
@@ -900,6 +901,20 @@ export function optionDefinitionRef<S extends StrictRJSFSchema>(
   return typeof ref === 'string' && uiSchemaDefinitions && Object.hasOwn(uiSchemaDefinitions, ref) ? ref : undefined;
 }
 
+/** Returns the `ui:definitions` keys of an option that `ui:definitions` has an entry for, several for one merged from
+ * options naming a `$ref` each, see `definitionRefs()`
+ *
+ * @param option - The option, with its own `$ref` resolved, if one is
+ * @param [uiSchemaDefinitions] - The form's `ui:definitions`
+ * @returns - The keys
+ */
+export function optionDefinitionRefs<S extends StrictRJSFSchema>(
+  option: S,
+  uiSchemaDefinitions: object | undefined,
+): string[] {
+  return definitionRefs(option).filter((ref) => uiSchemaDefinitions && Object.hasOwn(uiSchemaDefinitions, ref));
+}
+
 /** Returns `uiSchema` with the `ui:definitions` entry of each option `view` offers merged under that option's entry, as
  * `mergeOptionDefinitions()` merges it, for entries in the order of those options. `resolveUiSchema()` merges none for
  * a field whose schema as written offers two lists, as one with an `allOf` list beside its own does
@@ -920,7 +935,7 @@ export function withOptionDefinitions<T, S extends StrictRJSFSchema, F extends F
   const merged =
     listed &&
     mergeOptionDefinitions<T, S, F>(
-      listed.options.map((option) => optionDefinitionRef<S>(option, registry.uiSchemaDefinitions)),
+      listed.options.map((option) => optionDefinitionRefs<S>(option, registry.uiSchemaDefinitions)),
       entries,
       registry,
     );

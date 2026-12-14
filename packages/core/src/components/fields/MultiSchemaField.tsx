@@ -36,6 +36,7 @@ import {
   getWidgetErrorProps,
   getWidgetLabelProps,
   optionDefinitionRef,
+  optionDefinitionRefs,
   optionsKeywordOf,
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
@@ -130,7 +131,7 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
   // field's schema as written offers the options, so one it doesn't reach, such as an option a `then` branch offers, is
   // merged by `mergeOptionDefinitions()`, as the `ui:required` walk merges it. Keyed on the refs, as a string, rather
   // than on the options, which are retrieved afresh as the data changes
-  const optionRefs = JSON.stringify(options.map((opt) => optionDefinitionRef(opt, uiSchemaDefinitions) ?? null));
+  const optionRefs = JSON.stringify(options.map((opt) => optionDefinitionRefs(opt, uiSchemaDefinitions)));
   const { rootSchema } = registry;
   // First we will check to see if there is an anyOf/oneOf override for the UI schema. Computed here, ahead of
   // `onOptionChange`, so that callback can pass the old and new options' own uiSchemas to `formDataForNewOption`,

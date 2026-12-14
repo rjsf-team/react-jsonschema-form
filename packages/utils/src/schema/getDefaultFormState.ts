@@ -77,7 +77,7 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside, writtenOptionIndices } from './fieldShownOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import {
@@ -151,7 +151,7 @@ import {
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS, holdsDependencies } from './schemaKeywords.ts';
-import { seedsWrittenList } from './writtenTrace.ts';
+import { seedsWrittenList, writtenOptionIndices } from './writtenTrace.ts';
 
 const PRIMITIVE_TYPES = ['string', 'number', 'integer', 'boolean', 'null'];
 

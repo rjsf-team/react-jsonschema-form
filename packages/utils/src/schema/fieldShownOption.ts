@@ -24,7 +24,6 @@ import {
   builtFrom,
   declaredOption,
   definitionOf,
-  entryIndices,
   optionName,
   orderedEntries,
   writtenIndices,
@@ -81,25 +80,6 @@ export function optionPlace<S extends StrictRJSFSchema = RJSFSchema>(option: S, 
   }
   const places = builtFrom<S>(option, rootSchema).map((source) => placeOf(source) ?? '');
   return places.some((place) => place !== '') ? places.join('+') : '';
-}
-
-/** Returns the index in `written`, a field's list as written, of the uiSchema entry each of `options` reads, as
- * `renderedOptionsUiSchema()` reads them, -1 for one reading none, or undefined where an option can't be traced to one
- * of them
- *
- * @param options - The options the field renders, or a list a plan merged them into
- * @param written - The field's list as written
- * @param rootSchema - The root schema
- * @returns - The index of each option's entry in `written`, or undefined
- */
-export function writtenOptionIndices<S extends StrictRJSFSchema>(
-  options: readonly unknown[],
-  written: readonly unknown[],
-  rootSchema: S,
-): number[] | undefined {
-  const built = options.map((option) => builtFrom<S>(option, rootSchema));
-  const traced = writtenIndices<S>(built, written, rootSchema);
-  return traced && entryIndices<S>(built, written, traced, rootSchema);
 }
 
 /** Returns the `anyOf`/`oneOf` entries of `uiSchema` in the order of the options `view`, a field's schema

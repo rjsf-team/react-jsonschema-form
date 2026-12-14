@@ -31,6 +31,7 @@ import isObject, { isSchemaObject } from '../../isObject.ts';
 import isPlainObject from '../../isPlainObject.ts';
 import logOnce from '../../logOnce.ts';
 import { getByPath } from '../../pathUtils.ts';
+import { MERGED_REFS_KEY } from '../../schemaMarkers.ts';
 import setOwn from '../../setOwn.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
@@ -1788,6 +1789,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const ref: unknown = Reflect.get(node.raw, REF_KEY);
     if (typeof ref === 'string') {
       Reflect.set(schema, RJSF_REF_KEY, ref);
+      const refs: unknown = Reflect.get(node.raw, MERGED_REFS_KEY);
+      if (refs !== undefined) {
+        Reflect.set(schema, MERGED_REFS_KEY, refs);
+      }
     }
     let part: Part<S> = { schema, chains: [keywords] };
     const oneOf = keywords.get(ONE_OF_KEY);

@@ -7,7 +7,7 @@ import { getFieldTypeForUiSchema } from './getWidget.tsx';
 import { isSchemaObject } from './isObject.ts';
 import { withoutConstants } from './keepsOwnFields.ts';
 import { getByPath } from './pathUtils.ts';
-import resolveUiSchema, { definitionRef, mergeOptionDefinitions } from './resolveUiSchema.ts';
+import resolveUiSchema, { definitionRefs, mergeOptionDefinitions } from './resolveUiSchema.ts';
 import fieldShownOption, { renderedOptionsUiSchema, shownOrOutside } from './schema/fieldShownOption.ts';
 import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
 import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
@@ -136,7 +136,7 @@ export default function createFieldTitleLookup<
     let entries = optionEntries.get(read);
     if (entries === undefined) {
       entries = mergeOptionDefinitions<unknown, S, F>(
-        options.map(definitionRef),
+        options.map(definitionRefs),
         renderedOptionsUiSchema<unknown, S, F>(read.uiSchema, read.retrieved.schema, rootSchema) ?? [],
         registry,
       );

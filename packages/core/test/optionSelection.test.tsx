@@ -4740,6 +4740,76 @@ describe('option selection as form state', () => {
 
       expect(onSubmit.mock.lastCall?.[0].formData).toEqual({ p: { kind: 'a', x: 'dx' } });
     });
+
+    it('renders the fields of both by the ui:definitions entry of each, and names the one holding a mistake', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { node } = createFormComponent({
+        schema,
+        uiSchema: {
+          'ui:definitions': {
+            '#/definitions/A': { aa: { 'ui:title': 'uiA', 'ui:FieldTemplate': 'TypoA' } },
+            '#/definitions/X': { x: { 'ui:title': 'uiX', 'ui:FieldTemplate': 'TypoX' } },
+          },
+        },
+      });
+
+      expect(node.querySelector('label[for="root_p_aa"]')).toHaveTextContent('uiA');
+      expect(node.querySelector('label[for="root_p_x"]')).toHaveTextContent('uiX');
+      const warnings = warn.mock.calls.map(([message]) => String(message));
+      expect(warnings.filter((message) => message.includes("['#/definitions/A'].aa"))).toHaveLength(1);
+      expect(warnings.filter((message) => message.includes("['#/definitions/X'].x"))).toHaveLength(1);
+      warn.mockRestore();
+    });
+  });
+
+  describe('an option merged from two that each hold a list of their own (#6033)', () => {
+    const string: RJSFSchema = { type: 'string' };
+    const holding = (title: string, ...keys: string[]): RJSFSchema => ({
+      title,
+      type: 'object',
+      oneOf: keys.map((key) => ({ title: key, properties: { v: string, w: string, [key]: string }, required: [key] })),
+    });
+    const definitions = { A: holding('A', 'p', 'q'), X: holding('X', 'r', 't') };
+    const [A, X] = ['A', 'X'].map((name): RJSFSchema => ({ $ref: `#/definitions/${name}` }));
+    const titling = (key: string, ...titles: string[]): UiSchema => ({
+      oneOf: titles.map((title) => ({ [key]: { 'ui:title': title } })),
+    });
+    const ofA = titling('v', 'P value', 'Q value');
+    const ofX = titling('w', 'R value', 'T value');
+    const branches: [string, (other: RJSFSchema) => RJSFSchema][] = [
+      ['a then', (other) => ({ if: true, then: { oneOf: [other] } })],
+      ['an allOf entry', (other) => ({ allOf: [{ oneOf: [other] }] })],
+    ];
+    const spellings: [string, RJSFSchema, RJSFSchema, UiSchema][] = [
+      ['two $refs', A, X, { 'ui:definitions': { [A.$ref!]: ofA, [X.$ref!]: ofX } }],
+      ['an inline option and a $ref', definitions.A, X, { p: { oneOf: [ofA] }, 'ui:definitions': { [X.$ref!]: ofX } }],
+    ];
+
+    it.each(spellings.flatMap((spelling) => branches.map((branch) => [...spelling, ...branch] as const)))(
+      "gives each pair of %s's lists the entry of each option it was built from",
+      (_, own, other, uiSchema, __, branch) => {
+        const p: RJSFSchema = { type: 'object', oneOf: [own], ...branch(other) };
+        const schema: RJSFSchema = { definitions, type: 'object', properties: { p } };
+        const labels = ['p', 'q'].flatMap((first) =>
+          ['r', 't'].map((second) => {
+            const { node, unmount } = createFormComponent({
+              schema,
+              uiSchema,
+              initialFormData: { p: { [first]: 'x', [second]: 'x' } },
+            });
+            const texts = ['v', 'w'].map((key) => node.querySelector(`label[for="root_p_${key}"]`)?.textContent);
+            unmount();
+            return texts;
+          }),
+        );
+        expect(labels).toEqual([
+          ['P value', 'R value'],
+          ['P value', 'T value'],
+          ['Q value', 'R value'],
+          ['Q value', 'T value'],
+        ]);
+      },
+    );
   });
 
   it('offers each pair of the lists both options of a merged pair hold, labelled after both (#5979)', () => {

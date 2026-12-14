@@ -434,6 +434,20 @@ Implements a deep equals that treats all functions as equivalent and tracks circ
 
 - boolean: True if the `a` and `b` are deeply equal, false otherwise
 
+### definitionRefs()
+
+Returns the `$ref`s whose `ui:definitions` entries describe a schema, those whose values win first: the one a schema `retrieveSchema()` returned was resolved from, or else its own.
+An `anyOf`/`oneOf` option merged from options that each name a `$ref` gives each of theirs, that of a `then`, `else` or `dependencies` option before the field's option's, and the field's option's before an `allOf` entry's.
+Pass the result for each option to `mergeOptionDefinitions()` to merge their entries.
+
+#### Parameters
+
+- schema: unknown - The schema, as written or as `retrieveSchema()` returned it
+
+#### Returns
+
+- readonly string[]: The `$ref`s, as the schema writes them, or an empty list where nothing names it
+
 ### describeUnresolvedComponent()
 
 Describes a value given in place of a component, either directly or as a name to look one up by, that did not resolve to anything `isComponentType()` accepts, for a warning that it was ignored. Every option that takes a component or a name uses it, so their warnings read alike. A React element, such as `<MyField />`, is called out on its own, whether given directly or found under a name, and `null` is called out as `null`, since "got object" would not say what to change.
@@ -2725,7 +2739,7 @@ The `anyOf`/`oneOf` field and `getUiRequiredErrorSchema()` call this, so they ag
 
 #### Parameters
 
-- refs: readonly (string | null | undefined)[] - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, if any
+- refs: readonly (string | readonly string[] | null | undefined)[] - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, or the keys of one merged from options naming several, those whose values win first, if any
 - optionsUiSchema: UiSchema&lt;T, S, F>[] - The field's `uiSchema.anyOf`/`oneOf` entries, or `[]` where it gives none
 - registry: Pick&lt;Registry&lt;T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'> - The registry containing `uiSchemaDefinitions`
 
