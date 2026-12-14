@@ -926,7 +926,10 @@ export function withOptionDefinitions<T, S extends StrictRJSFSchema, F extends F
   const merged =
     listed &&
     mergeOptionDefinitions<T, S, F>(
-      listed.options.map((option) => optionDefinitionRef<S>(option, registry.uiSchemaDefinitions)),
+      // A `true` or `false` among the options names no definition
+      listed.options.map((option) =>
+        isSchemaObject<S>(option) ? optionDefinitionRef<S>(option, registry.uiSchemaDefinitions) : undefined,
+      ),
       entries,
       registry,
     );

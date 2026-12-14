@@ -19,17 +19,26 @@ import type {
 import { withOptionSelectorSchemas } from './withOptionSelectorSchema.ts';
 
 /** Groups the objects and arrays among `values` by hash, so one is found in a long list without comparing it with the
- * rest
+ * rest. They are hashed when one is first looked for, so a list whose values are all found as they are is hashed for
+ * nothing
+ *
+ * @param values - The values
+ * @returns - A function returning the values hashing as an object or array does
  */
 function hashed(values: unknown[]) {
-  const byHash = new Map<string, unknown[]>();
-  for (const value of values) {
-    if (typeof value === 'object') {
-      const hash = hashObject(value);
-      byHash.set(hash, [...(byHash.get(hash) ?? []), value]);
+  let byHash: Map<string, unknown[]> | undefined;
+  return (like: object | null): unknown[] => {
+    if (!byHash) {
+      byHash = new Map<string, unknown[]>();
+      for (const value of values) {
+        if (typeof value === 'object') {
+          const hash = hashObject(value);
+          byHash.set(hash, [...(byHash.get(hash) ?? []), value]);
+        }
+      }
     }
-  }
-  return byHash;
+    return byHash.get(hashObject(like)) ?? [];
+  };
 }
 
 /** Reads the constant options of `base` and whether each is listed: whether `written`
@@ -53,7 +62,10 @@ export default function getListedOptions<
   schemaUtils: Pick<SchemaUtilsType<T, S, F>, 'getRootSchema' | 'retrieveSchema'>,
 ): { option: EnumOptionsType<S>; listed: boolean }[] | undefined {
   // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
-  const valuesListed = new Map<S, { values: Set<unknown>; byHash: Map<string, unknown[]>; schemas: S[] }[]>();
+  const valuesListed = new Map<
+    S,
+    { values: Set<unknown>; hashingAs: (like: object | null) => unknown[]; schemas: S[] }[]
+  >();
   const rootSchema = schemaUtils.getRootSchema();
   // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
   // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
@@ -152,7 +164,7 @@ export default function getListedOptions<
         const key = Array.isArray(only.enum) ? undefined : getXxxOfKey<S>(only);
         const asWritten: unknown[] = key ? (only[key] as unknown[]) : [];
         return values
-          ? [{ values: new Set(values), byHash: hashed(values), schemas: asWritten.filter(namesData) as S[] }]
+          ? [{ values: new Set(values), hashingAs: hashed(values), schemas: asWritten.filter(namesData) as S[] }]
           : [];
       });
       valuesListed.set(resolved, lists);
@@ -191,10 +203,8 @@ export default function getListedOptions<
     const listed =
       !rejected &&
       lists.every(
-        ({ values, byHash, schemas }) =>
-          schemas.some(namesOtherField) ||
-          values.has(value) ||
-          (typeof value === 'object' && holds(byHash.get(hashObject(value)) ?? [])),
+        ({ values, hashingAs, schemas }) =>
+          schemas.some(namesOtherField) || values.has(value) || (typeof value === 'object' && holds(hashingAs(value))),
       );
     return { option, listed };
   });

@@ -1,7 +1,6 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getByPath,
-  getListedOptions,
   toPath,
   deepEquals,
   getItemSchema,
@@ -352,10 +351,8 @@ function ArrayAsMultiSelect<
   // Where an `if` decides the options, those of every branch are read, since items resolved with no value list only those
   // of the branch `{}` takes. Memoized apart from the selection, which only adds back the options it holds or held
   const listedOptions = useMemo(
-    () =>
-      readListedOptions<T[], S, F>(schema.items as S, itemsUiSchema, orderedItemsUiSchema, optionsRegistry) ??
-      getListedOptions<T[], S, F>(schema.items as S, itemsSchema, orderedItemsUiSchema, schemaUtils),
-    [schema.items, itemsUiSchema, itemsSchema, orderedItemsUiSchema, optionsRegistry, schemaUtils],
+    () => readListedOptions<T[], S, F>(schema.items as S, itemsUiSchema, orderedItemsUiSchema, optionsRegistry),
+    [schema.items, itemsUiSchema, orderedItemsUiSchema, optionsRegistry],
   );
   // A selected value keeps its option where the items don't list it for itself, so it can be cleared
   const enumOptions = useKeptOptions<S>(listedOptions, items);

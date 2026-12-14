@@ -92,6 +92,11 @@ export default function App() {
 }
 ```
 
+A select, radio buttons and a multi-select offer each listed value that the rest of the field's schema accepts: every other list of constants, its `const` and a `not` naming values by `const` or `enum`, whether the field holds them itself or gets them from an `allOf` entry, a `$ref` or the branch of an `if` that value takes.
+So `{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }` offers `a` and `x`.
+A keyword that lists no values, such as `minLength`, leaves out no option, and validation reports a value it rejects.
+What a field offers depends on its schema, not on the value it holds, with one exception: a value the schema rejects stays offered while the field holds it, so it can be seen and changed.
+
 ### Custom labels for `enum` fields
 
 JSON Schema supports the following approaches to enumerations using `oneOf`/`anyOf`; react-jsonschema-form supports it as well.

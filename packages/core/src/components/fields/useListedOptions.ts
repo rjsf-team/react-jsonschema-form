@@ -31,26 +31,37 @@ type OptionFinder<S extends StrictRJSFSchema> = ReturnType<typeof optionFinder<S
 /** A rendered option apart from the field it is rendered in, which one read to seed a new key has none of */
 export type OptionReader = Omit<RenderedOption, 'fieldPath'>;
 
-/** Holds `listed` by the hash of each option's value, so one is found in a long list without comparing it with the rest
+/** Holds `listed` by the hash of each option's value, so one is found in a long list without comparing it with the rest.
+ * The options are hashed when one is first looked for, so a long list none is looked for in, as that of a select no `if`
+ * decides, is hashed for nothing
  *
  * @param listed - The options
  * @returns - The options, `add()`, which appends one, and `find()`, which returns the first holding a value
  */
 function optionFinder<S extends StrictRJSFSchema>(listed: ListedOption<S>[]) {
-  const options: ListedOption<S>[] = [];
-  const byHash = new Map<string, ListedOption<S>[]>();
+  const options = [...listed];
+  let byHash: Map<string, ListedOption<S>[]> | undefined;
   // In a list, since `hashObject()` throws for an `undefined` of its own, which an `enum` written in code can hold
   const hashOf = (value: unknown) => hashObject([value]);
-  const add = (each: ListedOption<S>) => {
-    const hash = hashOf(each.option.value);
-    options.push(each);
-    byHash.set(hash, [...(byHash.get(hash) ?? []), each]);
+  const hold = (each: ListedOption<S>) => {
+    if (byHash) {
+      const hash = hashOf(each.option.value);
+      byHash.set(hash, [...(byHash.get(hash) ?? []), each]);
+    }
   };
-  listed.forEach(add);
   return {
     options,
-    add,
-    find: (value: unknown) => byHash.get(hashOf(value))?.find(({ option }) => deepEquals(option.value, value)),
+    add: (each: ListedOption<S>) => {
+      options.push(each);
+      hold(each);
+    },
+    find: (value: unknown) => {
+      if (!byHash) {
+        byHash = new Map();
+        options.forEach(hold);
+      }
+      return byHash.get(hashOf(value))?.find(({ option }) => deepEquals(option.value, value));
+    },
   };
 }
 
@@ -84,8 +95,10 @@ export function describeRenderedOption<T, S extends StrictRJSFSchema, F extends 
   };
 }
 
-/** Reads the options of a select of constants whose `if`s decide which it offers, those of every branch. A plain function,
- * so `ArrayField` reads a multi-select's from its `items`, which no field is rendered for
+/** Reads the options of a select of constants, those of every branch where `if`s decide which it offers, each with
+ * whether the rest of the schema accepts it. Every select, radios and multi-select reads them here, so each offers what
+ * its schema accepts whether or not an `if` decides it. A plain function, so `ArrayField` reads a multi-select's from
+ * its `items`, which no field is rendered for
  *
  * @param writtenSchema - The schema before its conditions are resolved for any value
  * @param writtenUiSchema - The uiSchema before its entries are ordered against the options of a branch
@@ -93,7 +106,8 @@ export function describeRenderedOption<T, S extends StrictRJSFSchema, F extends 
  * @param registry - The parts of the registry the options are read from
  * @param [option] - The option `writtenSchema` is rendered from, where it is a rendered one
  * @param [booleanOptions] - For `BooleanField`, reads the options it labels from a schema and its uiSchema
- * @returns - Each option with whether the branch its value takes lists it, or `undefined` where no `if` decides them
+ * @returns - Each option with whether the branch its value takes lists it, or `undefined` where the schema lists none
+ *        and rules none out
  */
 export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   writtenSchema: S,
@@ -125,12 +139,22 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   };
   const rejecting = { not: {} } as S;
   const resolvedOrRejecting = (resolve: () => S): S => unlessUnknown(resolve) ?? rejecting;
+  const retrieveOwn = (value?: unknown) =>
+    resolvedOrRejecting(() =>
+      schemaUtils.retrieveSchema(option ? (option.forValue(value) as S) : writtenSchema, value as T),
+    );
+  // With no data a field whose values are listed takes neither branch, so every option is read
+  const base = retrieveOwn();
+  // Where no data decides the schema, that of no value is every value's, as resolving one for each is slow for a long
+  // list. `base` doesn't say so for an option met with its parent's keywords, since it is a merged copy
+  const isDecided = option ? option.isDecidedByData() : isDecidedByData<S>(base);
   const retrieveFor = (value?: unknown) => {
+    if (value === undefined || !isDecided) {
+      return base;
+    }
     let retrieved = retrievedFor.get(value);
     if (!retrieved) {
-      const own = resolvedOrRejecting(() =>
-        schemaUtils.retrieveSchema(option ? (option.forValue(value) as S) : writtenSchema, value as T),
-      );
+      const own = retrieveOwn(value);
       // An object's extra keys are added to its `properties`, which hold no option, so one schema stands for the
       // objects that differ only in those, whose options are then read once
       const withoutKeys = { ...own, properties: undefined };
@@ -139,9 +163,7 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
           [...ofValues].find((each) => deepEquals({ ...each, properties: undefined }, withoutKeys))) ||
         own;
       retrievedFor.set(value, retrieved);
-      if (value !== undefined) {
-        ofValues.add(retrieved);
-      }
+      ofValues.add(retrieved);
     }
     return retrieved;
   };
@@ -155,13 +177,6 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
       : resolvedOrRejecting(() => schemaUtils.retrieveSchema(each, value));
   };
   const lists = (each: S) => isConstantSelect<S>(each, true);
-  // With no data a field whose values are listed takes neither branch, so every option is read
-  const base = retrieveFor();
-  // Where no `if` decides the options, those of the value's own schema stand, as resolving one for each value is slow
-  // for a long list. `base` doesn't say so for an option met with its parent's keywords, since it is a merged copy
-  if (!(option ? option.isDecidedByData() : isDecidedByData<S>(base))) {
-    return undefined;
-  }
   const baseLists = lists(base);
   const valuesOf = (each: S): unknown[] => {
     const options = booleanOptions ? booleanOptions(each, undefined) : lists(each) && optionsList<T, S, F>(each);
@@ -210,8 +225,10 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // Where only the validator can resolve the branch a value takes, the one written stands in for it
   const leavesOut = resolved.includes(rejecting);
   const everyBranch = [...new Set([...resolved, ...(leavesOut ? branches : []), base])];
-  // A boolean no branch lists still has to leave out such a value
-  if (!(leavesOut || everyBranch.some(lists))) {
+  // A boolean no branch lists still has to leave out such a value, and one its `const` or `not` rejects
+  const rulesOut = (each: S) =>
+    lists(each) || (!!booleanOptions && (each.const !== undefined || each.not !== undefined));
+  if (!(leavesOut || everyBranch.some(rulesOut))) {
     return undefined;
   }
   // A list of `ui:enumNames` labels by position the `enum` holding every value a branch lists, or where each holds only
@@ -280,11 +297,17 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
             (labelling) => booleanOptions(labelling, eachUiSchema) ?? [],
           )
         : undefined;
-      // A boolean reads its constants before an `enum` beside them, so its options keep the order of those
+      // A boolean reads its constants before an `enum` beside them, so its options keep the order of those. One the
+      // `enum` leaves out is read too, for the field to keep showing it while it is held
       const order = labelled?.map(({ value }): unknown => value);
       const ordered =
         order && Array.isArray(each.enum)
-          ? { ...each, enum: [...each.enum].sort((a, b) => order.indexOf(a) - order.indexOf(b)) }
+          ? {
+              ...each,
+              enum: booleanListsConstantOptions<S>(each)
+                ? [...new Set(order)]
+                : [...each.enum].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+            }
           : each;
       options = optionFinder(
         (
@@ -334,15 +357,15 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   return optionsList<T, S, F>(ordering, uiSchema)?.map(({ value }) => offered.find(value)!);
 }
 
-/** Returns the options of a select of constants whose `if`s decide which it offers: each option is offered by the branch
- * its own value takes rather than the one the value held takes
+/** Returns the options of a select of constants: each is offered where the schema accepts it, by the branch its own
+ * value takes rather than the one the value held takes where an `if` decides them
  *
  * @param props - The props of the field
  * @param listsOptions - Whether the field renders options
  * @param [booleanOptions] - For `BooleanField`, reads the options it labels from a schema and its uiSchema
  * @param [mayIgnoreOptions] - Whether the field's widget may show no options, so one that can't be resolved leaves it none
  * rather than throwing
- * @returns - The options, or `undefined` where no `if` decides them and the options of the field's `schema` stand
+ * @returns - The options, or `undefined` where none are read and the options of the field's `schema` stand
  */
 export default function useListedOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   { schema, uiSchema, fieldPath, formData, registry }: FieldProps<T, S, F>,

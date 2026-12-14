@@ -325,6 +325,7 @@
   "schema-utils-type-gains-get-field-title-lookup",
   "schema-with-anyof-and-oneof-reads-anyof-first",
   "select-of-object-constants-stores-the-constant",
+  "select-offers-only-values-its-schema-accepts",
   "select-open-list-named-by-field-label",
   "selected-option-stays-while-you-type",
   "semantic-ui-theme-removed",
