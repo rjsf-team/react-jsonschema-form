@@ -20,7 +20,6 @@ import {
   getTemplates,
   getUiOptions,
   getUnionTypes,
-  getWidgetType,
   getXxxOfKey,
   GUESSED_TYPE_FLAG,
   hasOwnContentBesideOptions,
@@ -32,7 +31,6 @@ import {
   isFormDataAvailable,
   isLabelledByTemplate,
   isSchemaObject,
-  keepsOwnFields,
   logOnce,
   omitConsumedStyling,
   ONE_OF_KEY,
@@ -87,6 +85,7 @@ import getFieldWidget, {
   getDeprecatedTemplateProps,
   getFallbackTypes,
   getFieldErrorProps,
+  getFieldSchemaInfo,
   getSelectSchemaInfo,
   getTemplateParts,
   allowsValueWithoutOwn,
@@ -749,26 +748,13 @@ function getFieldComponent<
 } {
   const { widget } = uiOptions;
   const { fields, globalFormOptions } = registry;
-  const isUnion = getUnionTypes<S>(schema) !== undefined;
-  const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey]);
-  // A list only the branch the data takes holds comes and goes as the field is typed into, so the field is picked, and an
-  // option selector rendered, as without it: another field or no selector would take the focus from the input
-  const withoutList = isSelectSchema
-    ? { ...schema, enum: undefined, ...(xxxOfKey && !offersOptions && { [xxxOfKey]: undefined }) }
-    : schema;
-  const keepsFields = hasConstantOptions && keepsOwnFields<T, S, F>(schema, registry.schemaUtils);
-  const unlisted = isUnion || offersOptions || keepsFields ? withoutList : schema;
-  // One a `ui:widget` has typed into keeps its type's field, as `StringField` would store the `2` typed into a number's
-  // `text` as a string
-  const isTypedInto =
-    typeof widget === 'string' && !namesSelectOrRadio(widget) && getWidgetType<S>(unlisted, widget) !== undefined;
-  const isListedForData =
-    keepsFields ||
-    (unlisted !== schema &&
-      !(isTypedInto
-        ? registry.schemaUtils.isSelect(schema)
-        : resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions));
-  const fieldSchema = isListedForData ? unlisted : schema;
+  const { fieldSchema, isUnion, offersOptions, keepsFields, isTypedInto, isListedForData } = getFieldSchemaInfo<
+    T,
+    S,
+    F
+  >(schema, widget, registry, { xxxOfKey, isSelectSchema, hasConstantOptions });
+  /** Whether the field lists its values whichever it holds, rather than only while its data takes a branch listing some */
+  const isSelectField = isSelectSchema && !isListedForData;
 
   // A select's options pin its value, so a select whose declared type list names several non-null types is rendered
   // by StringField, which keeps each option's value as it is, and one naming a single non-null type by that type's
@@ -844,15 +830,18 @@ function getFieldComponent<
         : undefined,
     ) !== undefined;
   const mayDivert =
-    globalFormOptions.useFallbackUiForUnsupportedType && !isSelectSchema && !branchesList && !offersListed();
+    globalFormOptions.useFallbackUiForUnsupportedType && !isSelectField && !branchesList && !offersListed();
   const optionsTakeOverSelector =
     mayDivert &&
     optionsTakeOverTypeSelector<T, S, F>(schema, registry.schemaUtils, namedField === fields.FallbackField);
+  // A `const` only the branch the data takes gives comes and goes as a list does, so only one the field holds with no
+  // data pins its value
+  const pinsValue = () => isConstant<S>(fieldSchema) && isConstant<S>(registry.schemaUtils.retrieveSchema(schema));
   const isDivertedToFallbackUi =
     mayDivert &&
     (isNamedWidget || hasGuessedType) &&
-    !schema.enum &&
-    !isConstant<S>(schema) &&
+    !fieldSchema.enum &&
+    !pinsValue() &&
     ((isUnion && !optionsTakeOverSelector) || hasGuessedType);
   if (isDivertedToFallbackUi) {
     componentName = 'FallbackField';
