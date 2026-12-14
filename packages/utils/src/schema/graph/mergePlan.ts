@@ -1119,7 +1119,7 @@ function flattenRef<S extends StrictRJSFSchema>(
   const keywords = new Map<string | symbol, Provider<S>>();
   const target = node.ref === undefined ? undefined : graph.node(node.ref);
   if (target?.kind === 'invalid') {
-    throw new Error(target.message);
+    throw new Error(target.message, { cause: target.reason });
   }
   if (target !== undefined) {
     const path = [...refPath, target.id];
@@ -1465,7 +1465,7 @@ function definitionOf<S extends StrictRJSFSchema>(
   }
   const node = graph.node(id);
   if (node.kind === 'invalid') {
-    throw new Error(node.message);
+    throw new Error(node.message, { cause: node.reason });
   }
   if (node.kind === 'boolean' || node.ref === undefined) {
     return node.kind === 'boolean' ? booleanSchema(node, graph.rawRoot) : node.raw;

@@ -2762,6 +2762,203 @@ describe('ArrayField', () => {
 
         expect(optionLabels()).toEqual(['One', 'Three']);
       });
+      // #6181: `{}` meets the `if`, so items resolved with no data list the options of the `then` alone
+      describe("of object constants only the items' then and else list", () => {
+        const optionOf = (k: string): RJSFSchema => ({ const: { k }, title: k.toUpperCase() });
+        const perBranch: RJSFSchema = {
+          type: 'object',
+          if: { properties: { k: { const: 'a' } } },
+          then: { oneOf: [optionOf('a')] },
+          else: { oneOf: [optionOf('x')] },
+        };
+
+        it.each<[string, RJSFSchema, string[]]>([
+          ['the items themselves', perBranch, ['A', 'X']],
+          ['a $ref', { $ref: '#/$defs/PerBranch' }, ['A', 'X']],
+          ['an allOf', { allOf: [perBranch] }, ['A', 'X']],
+          [
+            'an if within the else',
+            {
+              ...perBranch,
+              else: {
+                if: { properties: { k: { const: 'x' } } },
+                then: { oneOf: [optionOf('x')] },
+                else: { oneOf: [optionOf('z')] },
+              },
+            },
+            ['A', 'X', 'Z'],
+          ],
+          [
+            "a branch listing the other's option too, which that option's own branch rejects",
+            { ...perBranch, then: { oneOf: [optionOf('a'), { const: { k: 'x' }, title: 'rejected' }] } },
+            ['A', 'X'],
+          ],
+        ])('offers the options of every branch, for %s', (_, items, offered) => {
+          createFormComponent({
+            schema: { ...langsOf(items), $defs: { PerBranch: perBranch } },
+            formData: { langs: [{ k: 'x' }] },
+          });
+
+          expect(optionLabels()).toEqual(offered);
+          expect(screen.getByRole('option', { name: 'X', selected: true })).toBeInTheDocument();
+        });
+        it('offers the options of the then where the else is a $ref only the validator can resolve', () => {
+          const $id = 'https://example.com/else.json';
+          createFormComponent(
+            { schema: langsOf({ ...perBranch, else: { $ref: $id } }) },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, enum: [{ k: 'x' }] }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['A']);
+        });
+        it('throws for a $ref the schema itself should define in a branch no option takes', () => {
+          expect(() =>
+            createFormComponent({ schema: langsOf({ ...perBranch, then: { $ref: '#/$defs/Typo' } }) }),
+          ).toThrow('Could not find a definition for #/$defs/Typo.');
+        });
+        it('offers a held option beside a nested branch that is a $ref only the validator can resolve', () => {
+          const $id = 'https://example.com/then.json';
+          const inner: RJSFSchema = {
+            if: { properties: { k: { const: 'x' } } },
+            then: { $ref: $id },
+            else: { oneOf: [optionOf('y')] },
+          };
+          createFormComponent(
+            { schema: langsOf({ ...perBranch, else: inner }), formData: { langs: [{ k: 'y' }] } },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'X' }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['A', 'Y']);
+          expect(screen.getByRole('option', { name: 'Y', selected: true })).toBeInTheDocument();
+        });
+        it('counts the names of the values listed beside such a $ref, which are left out', () => {
+          const $id = 'https://example.com/then.json';
+          const inner: RJSFSchema = {
+            if: { properties: { k: { const: 'x' } } },
+            then: { $ref: $id, enum: [{ k: 'x' }] },
+            else: { enum: [{ k: 'y' }] },
+          };
+          createFormComponent(
+            {
+              schema: langsOf({ ...perBranch, then: { enum: [{ k: 'a' }] }, else: inner }),
+              uiSchema: { langs: { items: { 'ui:enumNames': ['1', '2', '3'] } } },
+              formData: { langs: [{ k: 'y' }] },
+            },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'X' }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['1', '3']);
+          expect(screen.getByRole('option', { name: '3', selected: true })).toBeInTheDocument();
+        });
+        it('leaves out only an option that takes a $ref only the validator can resolve, and keeps the names in place', () => {
+          const $id = 'https://example.com/then.json';
+          createFormComponent(
+            {
+              schema: langsOf({
+                ...perBranch,
+                else: {
+                  oneOf: [optionOf('y'), optionOf('x')],
+                  if: { properties: { k: { const: 'y' } } },
+                  then: { $ref: $id },
+                },
+              }),
+              uiSchema: { langs: { items: { oneOf: ['1', '2', '3'].map((title) => ({ 'ui:title': title })) } } },
+            },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Y' }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['1', '3']);
+        });
+        it('labels each option by its position among those of every branch', async () => {
+          const { onChange } = createFormComponent({
+            schema: langsOf({ ...perBranch, then: { enum: [{ k: 'a' }, { k: 'b' }] }, else: { enum: [{ k: 'x' }] } }),
+            uiSchema: { langs: { items: { 'ui:enumNames': ['Alpha', 'Bravo', 'X-ray'] } } },
+          });
+
+          // `b` fails the `if`, and the `else` leaves it out
+          expect(optionLabels()).toEqual(['Alpha', 'X-ray']);
+          await user.selectOptions(screen.getByRole('listbox'), 'X-ray');
+
+          expectToHaveBeenCalledWithFormData(onChange, { langs: [{ k: 'x' }] }, 'root_langs');
+        });
+        it('offers the options of the branches within one whose type allows no object', () => {
+          createFormComponent({
+            schema: langsOf({
+              if: { type: 'object' },
+              then: { enum: [{ k: 'a' }] },
+              else: { type: 'string', if: { const: 'x' }, then: { enum: ['x'] }, else: { enum: ['y'] } },
+            }),
+            uiSchema: { langs: { items: { 'ui:enumNames': ['1', '2', '3'] } } },
+            formData: { langs: ['x'] },
+          });
+
+          expect(optionLabels()).toEqual(['1', '2', '3']);
+          expect(screen.getByRole('option', { name: '2', selected: true })).toBeInTheDocument();
+        });
+        it('keeps the value held when one of the other branch is selected', async () => {
+          const { onChange } = createFormComponent({ schema: langsOf(perBranch), formData: { langs: [{ k: 'x' }] } });
+
+          await user.selectOptions(screen.getByRole('listbox'), 'A');
+
+          expectToHaveBeenCalledWithFormData(onChange, { langs: [{ k: 'a' }, { k: 'x' }] }, 'root_langs');
+        });
+        it('offers them as checkboxes', async () => {
+          const { onChange } = createFormComponent({
+            schema: langsOf(perBranch),
+            uiSchema: { langs: { 'ui:widget': 'checkboxes' } },
+            formData: { langs: [{ k: 'a' }] },
+          });
+
+          expect(screen.getByRole('checkbox', { name: 'A' })).toBeChecked();
+          expect(screen.getByRole('checkbox', { name: 'X' })).not.toBeChecked();
+          await user.click(screen.getByRole('checkbox', { name: 'X' }));
+
+          expectToHaveBeenCalledWithFormData(onChange, { langs: [{ k: 'a' }, { k: 'x' }] }, 'root_langs');
+        });
+        it('orders the options of the branches together by the items ui:enumOrder', () => {
+          createFormComponent({
+            schema: langsOf({ ...perBranch, else: { oneOf: [optionOf('x'), optionOf('y')] } }),
+            uiSchema: { langs: { items: { 'ui:enumOrder': [{ k: 'y' }, { k: 'a' }, { k: 'x' }] } } },
+          });
+
+          expect(optionLabels()).toEqual(['Y', 'A', 'X']);
+        });
+        it.each<[string, RJSFSchema, UiSchema]>([
+          ['a discriminator', { discriminator: { propertyName: 'k' } }, {}],
+          ['ui:optionsSchemaSelector', {}, { 'ui:optionsSchemaSelector': 'k' }],
+        ])(
+          'leaves the options read through %s in schema order, whatever ui:enumOrder names',
+          (_, selector, uiItems) => {
+            const keyed = (k: string): RJSFSchema => ({ ...optionOf(k), properties: { k: { const: k } } });
+            createFormComponent({
+              schema: langsOf({
+                ...perBranch,
+                ...selector,
+                then: { oneOf: [keyed('a')] },
+                else: { oneOf: [keyed('x'), keyed('y')] },
+              }),
+              uiSchema: { langs: { items: { ...uiItems, 'ui:enumOrder': ['y', 'x', 'a'] } } },
+            });
+
+            expect(optionLabels()).toEqual(['A', 'X', 'Y']);
+          },
+        );
+        it('reads them once as the form context changes', () => {
+          const firstOptions: unknown[] = [];
+          function Recorded({ options }: WidgetProps) {
+            firstOptions.push(options.enumOptions?.[0]);
+            return null;
+          }
+          const props = { schema: langsOf(perBranch), uiSchema: { langs: { 'ui:widget': Recorded } } };
+          const { rerender } = createFormComponent({ ...props, formContext: { locale: 'en' } });
+
+          rerender({ ...props, formContext: { locale: 'fr' } });
+
+          expect(firstOptions.length).toBeGreaterThan(1);
+          expect(firstOptions[0]).toBeDefined();
+          expect(firstOptions.at(-1)).toBe(firstOptions[0]);
+        });
+      });
       it.each<[string, RJSFSchema]>([
         ['false', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: false }],
         ['another constant', { type: 'string', enum: ['a', 'b'], if: { const: 'b' }, then: { const: 'a' } }],
