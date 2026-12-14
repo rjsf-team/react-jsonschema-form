@@ -42,26 +42,48 @@ export const RENAMED = [
   'file-preview',
   'rating-widget',
 ];
+/** What parentheses hold, with any two deep in it, as in `:not(:has(li:nth-child(2)))` */
+const HELD = '(?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*';
 /** The rest of a compound selector, which ends at a combinator, a comma or the `)` of what holds it */
-const COMPOUND = '(?:\\([^()]*\\)|[^\\s>+~(),])*';
+const COMPOUND = `(?:\\(${HELD}\\)|[^\\s>+~(),])*`;
+/** What leads into a `:has()`, up to any one of the selectors it lists */
+const HAS = `:has\\((?:${HELD},)?\\s*`;
+/** What leads from an element to one inside it, in a `:has()` too */
+const INSIDE = `(?:\\s+|${HAS})`;
 /** A pseudo-class that counts an element among its siblings, as `:last-child` and `:not(:last-child)` do */
 const AMONG_SIBLINGS = '(?::not\\()?:(?:first|last|only|nth)(?:-last)?-(?:child|of-type)';
 /**
  * The marker classes only v6's `@rjsf/daisyui` rendered, what v7 renders for each, and what else changed there. `moved`
- * matches a selector that names the part v7 moved or dropped, so that with the v7 name it would not match what it did
+ * matches a selector that names the part v7 moved or dropped, so that with the v7 name it would not match what it did,
+ * in any case, as a tag may be written in capitals
  */
 export const DAISYUI_RENAMED: Record<string, { to: string; note?: string; moved?: RegExp }> = {
-  'error-list': { to: 'rjsf-errors' },
+  'error-list': {
+    to: 'rjsf-errors',
+    note: 'v7 renders a heading before the `<ul>` inside it, so aim a rule that finds the list by its place, as `.error-list > :first-child` does, at the `ul`',
+    moved: new RegExp(
+      `\\.error-list(?![\\w-])${COMPOUND}(?:${INSIDE}?>\\s*|${INSIDE})(?!li(?![\\w-]))${COMPOUND}:(?:first|only|nth)(?:-last)?-child`,
+      'i',
+    ),
+  },
   'description-field': {
     to: 'rjsf-field-description',
-    note: 'v7 renders no `<div>` inside it, so aim a rule for that one at the class itself',
-    moved: new RegExp(`\\.description-field(?![\\w-])${COMPOUND}(?:\\s+|\\s*>\\s*)div(?![\\w-])`),
+    note: 'v7 renders no `<div>` inside it, so aim a rule for that one at the class itself, and puts the class on an array’s description too, which had none in v6, so add `:not(.array-field-template > *)` to a rule that should leave those out',
+    // That `<div>` was its only child, so a bare `*` or `:first-child` named it too, and v7 puts its classes on the
+    // description's own element
+    moved: new RegExp(
+      `\\.description-field(?![\\w-])${COMPOUND}(?:${INSIDE}?>|${INSIDE}(?:[*:]|(?:div|${COMPOUND}\\.text-(?:sm|base-content\\\\/80))(?![\\w-])))`,
+      'i',
+    ),
   },
   'rjsf-field-error-template': {
     to: 'rjsf-error-detail',
     note: 'v7 puts this class on the `<ul>` itself, where v6 put it on the `<div>` around it, so aim a rule for the `ul` inside it at the class, and one that names the `<div>` by its tag, or as a child or a sibling, as `.field-template > .rjsf-field-error-template` does, at `div:has(> .rjsf-error-detail)`',
+    // A `:not()` of the class no longer leaves out that `<div>`, which has none, and a bare `*` or `:first-child` inside it
+    // named the `<ul>` too
     moved: new RegExp(
-      `(?:[>+~]\\s*|(?<![\\w.#:-])div)${COMPOUND}\\.rjsf-field-error-template(?![\\w-])|\\.rjsf-field-error-template(?![\\w-])${COMPOUND}(?:${AMONG_SIBLINGS}|\\s*[>+~]|\\s+ul(?![\\w-]))`,
+      `:not\\(${HELD}\\.rjsf-field-error-template(?![\\w-])${COMPOUND}\\s*[,)]|(?:[>+~]\\s*|(?<![\\w.#:-])div|:not\\(${AMONG_SIBLINGS}${HELD}\\)|${AMONG_SIBLINGS})${COMPOUND}\\.rjsf-field-error-template(?![\\w-])|\\.rjsf-field-error-template(?![\\w-])${COMPOUND}(?:${AMONG_SIBLINGS}|${INSIDE}?[>+~]|${INSIDE}(?:\\*|:(?!:)|(?:ul|${COMPOUND}\\.list-(?:disc|inside))(?![\\w-])))`,
+      'i',
     ),
   },
   'rjsf-field-help-template': { to: 'rjsf-field-help' },
@@ -113,12 +135,14 @@ const APPENDS = /&((?:[\w\u0080-\uFFFF-]|\\.)+)/g;
 /** A selector that appends to its parent or may, as `&-list`, `&#{$suffix}` and `#{selector.append(&, '-icon')}` do */
 const MAY_APPEND = /&(?:[\w\\\u0080-\uFFFF-]|[#@]\{)|#\{[^}]*&/;
 const plainParent = (selector: string) => selector.replace(/#\{\s*&\s*\}/g, '&');
+/** What a Less call or lookup names in the class before it, where that is a namespace, as in `.errors > .m()` */
+const IN_NAMESPACE = '(?:\\s*(?:>\\s*)?[.#][\\w-]+)*';
 /** A Less lookup or a variable set from a mixin call, as `.errors[@w]` and `@r: .errors()`, which name the mixin's rule */
-const LESS_LOOKUP = new RegExp(`\\.(?:${NAMES.join('|')})\\s*[([]`);
+const LESS_LOOKUP = new RegExp(`\\.(?:${NAMES.join('|')})${IN_NAMESPACE}\\s*[([]`);
 /** The rules in a Less mixin's or function's arguments, and not an `@{name}` interpolation */
 const HAS_RULES = /(?<!@)\{/;
 /** A Less mixin call or lookup in rules passed as arguments, as `.errors;` is in `.tablet({ .errors; })` */
-const CALLED = new RegExp(`(?<![-\\\\])\\.(${NAMES.join('|')})(?=\\s*[;([)}!])`, 'g');
+const CALLED = new RegExp(`(?<![-\\\\])\\.(${NAMES.join('|')})(?=${IN_NAMESPACE}\\s*[;([)}!])`, 'g');
 /** A Less `:extend` in a selector */
 const EXTEND = /:extend\((?:[^()]|\([^()]*\))*\)/gi;
 /** The Sass at-rules whose string is a message */
@@ -302,32 +326,43 @@ const FLAGS: {
   },
 ];
 
+/** Where what comes next is no sibling of the element a selector names, in a `:has()` too */
+const NO_SIBLING = `(?!${COMPOUND}(?:\\)*|:has\\()\\s*[+~])`;
+
 /**
  * Selectors of `@rjsf/daisyui`'s v6 markup whose classes v7 still renders, but not together, each read once completed and
  * without what a `:not()` holds
  */
 const DAISYUI_SELECTORS: { pattern: RegExp; status: ReportEntry['status']; note: string; slug: string }[] = [
   {
-    pattern: /\.wrap-if-additional-template(?![\w-])(?:(?!\.grid(?![\w-])).)*[\s>][^\s>+~()]*\.flex(?![\w-])/s,
+    // A sibling of the wrapper is no part of its row
+    pattern: new RegExp(
+      `\\.wrap-if-additional-template(?![\\w-])${NO_SIBLING}(?:(?!\\.grid(?![\\w-])).)*[\\s>]${COMPOUND}\\.flex(?![\\w-])`,
+      's',
+    ),
     status: 'flagged',
     slug: DAISYUI_FIELD_SLUG,
     note: 'v7 lays out an additional property’s row as a grid, so this finds only the element around the remove button; aim a rule for the row at `.wrap-if-additional-template > .grid`, with `column-gap` for `gap`',
   },
   {
-    pattern: /(?=[^\s>+~()]*\.field-template(?![\w-]))[^\s>+~()]*\.rjsf-field(?![\w]|-(?:error|help)-template)/,
+    pattern: new RegExp(
+      `(?=${COMPOUND}\\.field-template(?![\\w-]))${COMPOUND}\\.rjsf-field(?![\\w]|-(?:error|help)-template)`,
+    ),
     status: 'flagged',
     slug: DAISYUI_WRAPPER_SLUG,
     note: 'v7 puts a field’s own classes only on the wrapper above `.field-template`; aim `.field-template.rjsf-field-error` at `.rjsf-field-error > .field-template`, and an additional property’s as the guide entry says',
   },
   {
-    pattern: /\.(?:radio|checkbox)(?![\w-])[^\s>+~]*\s*[+~]\s*[^\s>+~()]*\.label-text(?![\w-])/,
+    pattern: new RegExp(
+      `\\.(?:radio|checkbox)(?![\\w-])${COMPOUND}(?:${HAS})?\\s*[+~]\\s*${COMPOUND}\\.label-text(?![\\w-])`,
+    ),
     status: 'possible',
     slug: DAISYUI_SLUG,
     note: 'v7 renders the text of a radio or checkboxes option in a plain `<span>`; aim `.radio + .label-text` at `.radio + span`, and `.checkbox + .label-text` at `.rjsf-checkboxes .checkbox + span`, since `.checkbox + .label-text` now matches the label of a single checkbox, which it didn’t in v6',
   },
   {
     // A sibling of the list holds no array item of it
-    pattern: new RegExp(`\\.rjsf-array-item-list(?![\\w-])(?!${COMPOUND}\\s*[+~]).*[\\s>]fieldset(?![\\w-])`, 's'),
+    pattern: new RegExp(`\\.rjsf-array-item-list(?![\\w-])${NO_SIBLING}.*[\\s>(]fieldset(?![\\w-])`, 'is'),
     status: 'flagged',
     slug: DAISYUI_SLUG,
     note: 'v7 renders an array item in a `<div class="rjsf-array-item">`; aim at `.rjsf-array-item` in place of `fieldset`',
@@ -360,6 +395,12 @@ const atRootSelector = (node: Node) =>
 
 /** The selector a node nests what it holds in, where it is a rule or an `@at-root` with one */
 const selectorOf = (node: Node) => (node.type === 'rule' ? (node as Rule).selector : atRootSelector(node));
+
+/** The selector of an `@scope`'s root, which `:scope`, `&` or nothing stands for in the rules it holds */
+const scopeRoot = (node: Node) =>
+  node.type === 'atrule' && (node as AtRule).name === 'scope'
+    ? new RegExp(`^\\(${HELD}\\)`).exec((node as AtRule).params)?.[0].slice(1, -1)
+    : undefined;
 
 /** The `.` or `#` a Less mixin call starts with, which postcss-less leaves out of its name */
 const identifierOf = ({ raws }: AtRule) => (typeof raws.identifier === 'string' ? raws.identifier : '.');
@@ -424,9 +465,10 @@ function completed(selector: string, node: Node): string[] {
   // What an `@extend` or a mixin call names is no part of the selector around it
   const isNested = selectorOf(node) !== undefined;
   for (let at: Node | undefined = isNested ? node : undefined; at; at = at.parent) {
-    const around = selectorOf(at);
+    const root = scopeRoot(at);
+    const around = root ?? selectorOf(at);
     if (at !== node && around !== undefined && !LESS_MIXIN.test(around)) {
-      const inners = nested;
+      const inners = root === undefined ? nested : nested.map((inner) => inner.replaceAll(':scope', '&'));
       nested = cssList
         // Without a Less guard, as in `.errors when (@a)`
         .comma(plainParent(masked(around)).replace(/\s+when\b[\s\S]*$/, ''))
@@ -450,7 +492,7 @@ function completed(selector: string, node: Node): string[] {
  */
 function selectorsWith(name: string, selector: string, node: Node): string[] {
   const selectors = completed(selector, node);
-  if (selectorOf(node) !== undefined) {
+  if ((selectorOf(node) ?? scopeRoot(node)) !== undefined) {
     (node as Rule | AtRule).walk((child) => {
       const inner = selectorOf(child);
       if (inner !== undefined) {
@@ -461,22 +503,29 @@ function selectorsWith(name: string, selector: string, node: Node): string[] {
   return selectors;
 }
 
+/** A selector's last compound, after what leads to it or opens the parentheses that hold it */
+const LAST_COMPOUND = new RegExp(`^([\\s\\S]*[\\s>+~(,])?(${COMPOUND})$`);
+
 /**
  * A selector with its attributes taken out, since `masked` leaves spaces for a quoted value, which would read as a
- * descendant combinator, once for each selector its `:is()` and `:where()` hold, with that one in their place
+ * descendant combinator, once for each selector its `:is()` and `:where()` hold, with that one in their place. Only the
+ * last compound of one such as `.dark *` is the element's own, so what leads to it goes before the element's compound, and
+ * is left out in a second reading, where it would part that compound from what leads to it outside
  */
 function unwrapped(selector: string): string[] {
   const plain = selector.replace(/\[[^\]]*\]/g, '');
-  const holder = /:(?:is|where)\(((?:[^()]|\([^()]*\))*)\)/.exec(plain);
+  const holder = new RegExp(`:(?:is|where)\\((${HELD})\\)`).exec(plain);
   if (!holder) {
     return [plain];
   }
-  const before = plain.slice(0, holder.index);
+  const start = plain.slice(0, holder.index);
+  const [, before = '', element = ''] = LAST_COMPOUND.exec(start) ?? ['', start];
   const after = plain.slice(holder.index + holder[0].length);
   return cssList.comma(holder[1]).flatMap((held) => {
+    const [, around = '', last = ''] = LAST_COMPOUND.exec(held) ?? ['', held];
     // A tag, as in `.radio:where(input)`, would go on with the name before it
-    const joins = /^\w/.test(held) && /[\w-]$/.test(before);
-    return unwrapped(`${before}${joins ? ':' : ''}${held}${after}`);
+    const joined = `${element}${/^\w/.test(last) && /[\w-]$/.test(element) ? ':' : ''}${last}${after}`;
+    return [...new Set([`${before}${around}${joined}`, ...(element ? [`${before}${joined}`] : [])])].flatMap(unwrapped);
   });
 }
 
@@ -716,11 +765,11 @@ export function classesExtendedByInterpolation(sources: readonly string[]): stri
 }
 
 /**
- * A Less mixin call or lookup, as in `.errors;`, `.errors[@w]` and `.errors[color];`, where `.errors[title] {}` and
- * `:not(.errors)` are selectors
+ * A Less mixin call or lookup, as in `.errors;`, `.errors[@w]` and `.errors[color];`, or the namespace of one, as in
+ * `.errors > .m();`, where `.errors[title] {}` and `:not(.errors)` are selectors
  */
 const CALLED_ANYWHERE = new RegExp(
-  `(?<![-\\\\])\\.(${NAMES.join('|')})(?=\\s*(?:[;(}!]|\\[(?:[@$\\]]|[^\\]]*\\][^{;}]*[;}])))`,
+  `(?<![-\\\\])\\.(${NAMES.join('|')})(?=${IN_NAMESPACE}\\s*(?:[;(}!]|\\[(?:[@$\\]]|[^\\]]*\\][^{;}]*[;}])))`,
   'g',
 );
 
@@ -1026,13 +1075,14 @@ function run(
   if (!theme || theme === 'daisyui') {
     const found = DAISYUI_SELECTORS.map(() => new Set<Node>());
     root.walk((node) => {
-      const selector = selectorOf(node);
+      const isCustom = node.type === 'atrule' && node.name === 'custom-selector';
+      const selector = isCustom ? node.params : selectorOf(node);
       if (selector === undefined) {
         return;
       }
       const readable = (text: string) =>
         unwrapped(isModule ? withoutLocals(text) : text).map((each) =>
-          each.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, ''),
+          each.replace(new RegExp(`:not\\(${HELD}\\)`, 'g'), ''),
         );
       const own = cssList.comma(masked(selector)).flatMap(readable);
       const full = completed(masked(selector), node).flatMap(readable);

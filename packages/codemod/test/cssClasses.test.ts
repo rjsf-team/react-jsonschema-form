@@ -739,6 +739,40 @@ describe('css-classes', () => {
       ':is(.rjsf-field-error-template, .mine) > ul',
       '.description-field > div',
       '.description-field[title="a b"] div.mine',
+      '.description-field > *',
+      '.description-field > :first-child',
+      '.description-field .text-sm',
+      '.rjsf-field-error-template .mine.list-disc',
+      '.field-template > :not(.rjsf-field-error-template)',
+      '.field-template > div:not(.label, .rjsf-field-error-template.mine)',
+      '.rjsf-field-error-template:not(:has(li:nth-child(2))) > ul',
+      '.rjsf-field-error-template:where(:not(.mine:has(.other))) > ul',
+      '.description-field:not(:has(p)) > div',
+      '.description-field *',
+      '.description-field :first-child',
+      '.description-field .text-base-content\\/80',
+      '.description-field:has(> div)',
+      '.description-field:has(div)',
+      '.rjsf-field-error-template:has(ul)',
+      '.rjsf-field-error-template:has(> ul)',
+      '.rjsf-field-error-template:has(+ .mine)',
+      ':last-child.rjsf-field-error-template',
+      ':not(:last-child).rjsf-field-error-template',
+      ':not(:nth-child(2)).mine.rjsf-field-error-template',
+      '.rjsf-field-error-template *',
+      '.rjsf-field-error-template :first-child',
+      '.rjsf-field-error-template:has(:first-child)',
+      '.error-list > :first-child',
+      '.error-list > ul:first-child',
+      '.error-list .list-disc:only-child',
+      '.error-list:has(> :nth-child(1))',
+      '.rjsf-field-error-template:has(.mine, > ul)',
+      '.description-field:has(p, div)',
+      '.rjsf-field-error-template UL',
+      '.field-template > .rjsf-field-error-template:is(.dark *)',
+      '.rjsf-field-error-template:is(.field-template > *)',
+      'ul:is(.rjsf-field-error-template *)',
+      ':not(:is(.dark *):not(.rjsf-field-error-template))',
     ])('are flagged and left alone where `%s` names the part that moved', (selector) => {
       const source = `${selector} {}\n`;
       const result = run(source, 'daisyui');
@@ -758,10 +792,71 @@ describe('css-classes', () => {
       ['.rjsf-field-error-template, .mine ul', '.rjsf-error-detail, .mine ul'],
       ['.description-field + div', '.rjsf-field-description + div'],
       ['.description-field .divider', '.rjsf-field-description .divider'],
+      ['.description-field .text-sm-mine', '.rjsf-field-description .text-sm-mine'],
+      ['.description-field a', '.rjsf-field-description a'],
+      ['.description-field:has(a:first-child)', '.rjsf-field-description:has(a:first-child)'],
+      ['.rjsf-field-error-template:has(li)', '.rjsf-error-detail:has(li)'],
+      ['.rjsf-field-error-template ::marker', '.rjsf-error-detail ::marker'],
+      [':has(:last-child).rjsf-field-error-template', ':has(:last-child).rjsf-error-detail'],
+      ['.error-list > ul', '.rjsf-errors > ul'],
+      ['.description-field:is(.dark *)', '.rjsf-field-description:is(.dark *)'],
+      ['.rjsf-field-error-template:where(.dark, .dark *)', '.rjsf-error-detail:where(.dark, .dark *)'],
+      ['.error-list:first-child > ul', '.rjsf-errors:first-child > ul'],
+      ['.error-list li:first-child', '.rjsf-errors li:first-child'],
+      ['.error-list > ul > li:first-child', '.rjsf-errors > ul > li:first-child'],
+      ['.field-template:not(:has(.rjsf-field-error-template))', '.field-template:not(:has(.rjsf-error-detail))'],
     ])('are renamed in `%s`, which still matches', (selector, renamed) => {
       const result = run(`${selector} {}\n`, 'daisyui');
       expect(result.output).toBe(`${renamed} {}\n`);
       expect(found(result)).toEqual([`1 fixed ${DAISYUI}`]);
+    });
+
+    it('say that v7 puts the class of a description on an array’s too', () => {
+      expect(run('.description-field {}\n', 'daisyui').entries[0].note).toContain('on an array’s description too');
+    });
+
+    it.each([
+      '@scope (.rjsf-field-error-template) {\n  ul {}\n}\n',
+      '@scope (.description-field, .mine) to (.other) {\n  :scope > div {}\n}\n',
+      '@scope (.description-field) {\n  & > div {}\n}\n',
+    ])('are left alone where a rule in an `@scope` names the part that moved: %s', (source) => {
+      const result = run(source, 'daisyui');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([`1 flagged ${DAISYUI}`]);
+    });
+
+    it('are renamed in an `@scope` whose rules still match, and the selectors v7 splits are read in one', () => {
+      const renamed = run('@scope (.rjsf-field-error-template) {\n  :scope, li {}\n}\n', 'daisyui');
+      expect(renamed.output).toBe('@scope (.rjsf-error-detail) {\n  :scope, li {}\n}\n');
+      const split = run('@scope (.rjsf-array-item-list) {\n  fieldset {}\n}\n', 'daisyui');
+      expect(found(split)).toEqual([`2 flagged ${DAISYUI}`]);
+    });
+
+    it.each(['.description-field > .m();', '.description-field.m();', '.description-field .m;'])(
+      'are left alone in the Less call `%s`, whose namespace keeps its name',
+      (call) => {
+        const source = `.description-field { .m() { color: red } > div {} }\n.x { ${call} }\n`;
+        const result = run(source, 'daisyui', 'app.less');
+        expect(result.output).toBe(source);
+        expect(found(result)).toEqual([`1 possible ${DAISYUI}`, `2 possible ${DAISYUI}`]);
+      },
+    );
+
+    it.each(['error-list', 'errors'])('rename the namespace `%s` in a Less call or lookup with its rule', (name) => {
+      const source = `.${name} { .m() { @w: 1px; } }
+.x { width: .${name}.m()[@w]; height: .${name} > .m[@w]; .t(.${name}.m[@w]); }
+@r: .${name}.m();
+@media (min-width: .${name}.m[@w]) {}
+`;
+      const result = run(source, name === 'errors' ? 'core' : 'daisyui', 'app.less');
+      expect(result.output).toBe(source.replaceAll(`.${name}`, '.rjsf-errors'));
+    });
+
+    it('are kept where rules given to a Less mixin call one as a namespace', () => {
+      const source = '.error-list { .m() { color: red; } }\n.x { .t({ .error-list > .m(); }); }\n';
+      const result = run(source, 'daisyui', 'app.less');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([`1 possible ${DAISYUI}`, `2 possible ${DAISYUI}`]);
     });
 
     it('are left alone where a nested rule names the part that moved, in that selector of the list alone', () => {
@@ -858,6 +953,14 @@ describe('css-classes', () => {
       }
     });
 
+    it('are read in an `@custom-selector`, as the selectors v7 splits are', () => {
+      const source =
+        '@custom-selector :--row .wrap-if-additional-template .flex;\n@custom-selector :--a .radio + span;\n';
+      const result = run(source, 'daisyui');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([`1 flagged ${FIELD}`]);
+    });
+
     it('are flagged in a CSS module apart from core’s', () => {
       const source = ':global(.error-list) {}\n:global(.btn-add) {}\n:global(.description-field) {}\n.error-list {}\n';
       const result = run(source, 'daisyui', 'Form.module.css');
@@ -879,9 +982,19 @@ describe('css-classes', () => {
       ['.rjsf-array-item-list > fieldset', `flagged ${DAISYUI}`],
       ['.rjsf-array-item-list > * + fieldset', `flagged ${DAISYUI}`],
       ['.field-template:where(.rjsf-field-error) > label', `flagged ${WRAPPER}`],
+      ['.field-template:has(> label).rjsf-field-error', `flagged ${WRAPPER}`],
       [':is(.field-template).rjsf-field-error', `flagged ${WRAPPER}`],
       ['.radio:where(input) + .label-text', `possible ${DAISYUI}`],
       ['.wrap-if-additional-template:not(.grid) .flex', `flagged ${FIELD}`],
+      ['.wrap-if-additional-template:not(:has(.grid:nth-child(2))) .flex', `flagged ${FIELD}`],
+      ['.wrap-if-additional-template > :nth-child(1).flex', `flagged ${FIELD}`],
+      ['.radio:nth-child(2n + 1) + .label-text', `possible ${DAISYUI}`],
+      ['.radio + span:not(.a).label-text', `possible ${DAISYUI}`],
+      ['.mine:has(.rjsf-array-item-list) fieldset', `flagged ${DAISYUI}`],
+      ['.rjsf-array-item-list:has(fieldset)', `flagged ${DAISYUI}`],
+      ['.radio:has(+ .label-text)', `possible ${DAISYUI}`],
+      ['.mine .label-text:is(.radio + span)', `possible ${DAISYUI}`],
+      ['.rjsf-array-item-list > FIELDSET', `flagged ${DAISYUI}`],
     ])('reports `%s` under daisyui only, and leaves it alone', (selector, expected) => {
       const source = `.a, ${selector} {}\n`;
       const result = run(source, 'daisyui');
@@ -928,6 +1041,13 @@ describe('css-classes', () => {
         '.rjsf-array-item-list:hover ~ .mine fieldset',
         '.field-template:not(.rjsf-field-error)',
         '.wrap-if-additional-template, .flex',
+        '.wrap-if-additional-template + .flex',
+        '.wrap-if-additional-template:hover ~ .mine .flex',
+        '.mine:has(.wrap-if-additional-template) + .flex',
+        '.mine:has(.rjsf-array-item-list) + fieldset',
+        '.rjsf-array-item-list:has(+ fieldset)',
+        '.wrap-if-additional-template:has(+ .flex)',
+        '.field-template:is(.rjsf-field-error *)',
       ].join(' {}\n');
       expect(run(`${source} {}\n`, 'daisyui').entries).toEqual([]);
     });

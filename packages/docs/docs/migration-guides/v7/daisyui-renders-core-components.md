@@ -48,11 +48,20 @@ Two of them sit on another element. `rjsf-error-detail` is on the `<ul>` itself,
 +.rjsf-field-description
 ```
 
-The `<div>` around that `<ul>` has no class in v7. A selector that names it as a child or a sibling finds it by the list inside it:
+An array's description has `rjsf-field-description` too, where it had no marker class. Add `:not(.array-field-template > *)` to a rule that should leave those out.
+
+The `<div>` around the errors' `<ul>` has no class in v7. A selector that names it as a child or a sibling finds it by the list inside it:
 
 ```diff
 -.field-template > .rjsf-field-error-template
 +.field-template > div:has(> .rjsf-error-detail)
+```
+
+The form's error list has a heading before its `<ul>`, so name the `<ul>` by its tag where a selector finds it by its place:
+
+```diff
+-.error-list > :first-child
++.rjsf-errors > ul
 ```
 
 The text of a radio or checkboxes option is a plain `<span>`, and an array item is a `<div class="rjsf-array-item">` in place of a `<fieldset>`:
