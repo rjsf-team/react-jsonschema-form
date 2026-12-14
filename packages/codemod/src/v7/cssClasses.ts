@@ -42,16 +42,27 @@ export const RENAMED = [
   'file-preview',
   'rating-widget',
 ];
-/** The marker classes only v6's `@rjsf/daisyui` rendered, what v7 renders for each, and what else changed there */
-export const DAISYUI_RENAMED: Record<string, { to: string; note?: string }> = {
+/** The rest of a compound selector, which ends at a combinator, a comma or the `)` of what holds it */
+const COMPOUND = '(?:\\([^()]*\\)|[^\\s>+~(),])*';
+/** A pseudo-class that counts an element among its siblings, as `:last-child` and `:not(:last-child)` do */
+const AMONG_SIBLINGS = '(?::not\\()?:(?:first|last|only|nth)(?:-last)?-(?:child|of-type)';
+/**
+ * The marker classes only v6's `@rjsf/daisyui` rendered, what v7 renders for each, and what else changed there. `moved`
+ * matches a selector that names the part v7 moved or dropped, so that with the v7 name it would not match what it did
+ */
+export const DAISYUI_RENAMED: Record<string, { to: string; note?: string; moved?: RegExp }> = {
   'error-list': { to: 'rjsf-errors' },
   'description-field': {
     to: 'rjsf-field-description',
     note: 'v7 renders no `<div>` inside it, so aim a rule for that one at the class itself',
+    moved: new RegExp(`\\.description-field(?![\\w-])${COMPOUND}(?:\\s+|\\s*>\\s*)div(?![\\w-])`),
   },
   'rjsf-field-error-template': {
     to: 'rjsf-error-detail',
-    note: 'v7 puts this class on the `<ul>` itself, where v6 put it on the `<div>` around it, so aim a rule for the `ul` inside it at the class, and one that names the `<div>` as a child or a sibling, as `.field-template > .rjsf-field-error-template` does, at `div:has(> .rjsf-error-detail)`',
+    note: 'v7 puts this class on the `<ul>` itself, where v6 put it on the `<div>` around it, so aim a rule for the `ul` inside it at the class, and one that names the `<div>` by its tag, or as a child or a sibling, as `.field-template > .rjsf-field-error-template` does, at `div:has(> .rjsf-error-detail)`',
+    moved: new RegExp(
+      `(?:[>+~]\\s*|(?<![\\w.#:-])div)${COMPOUND}\\.rjsf-field-error-template(?![\\w-])|\\.rjsf-field-error-template(?![\\w-])${COMPOUND}(?:${AMONG_SIBLINGS}|\\s*[>+~]|\\s+ul(?![\\w-]))`,
+    ),
   },
   'rjsf-field-help-template': { to: 'rjsf-field-help' },
 };
@@ -291,7 +302,10 @@ const FLAGS: {
   },
 ];
 
-/** Selectors of `@rjsf/daisyui`'s v6 markup whose classes v7 still renders, but not together, each read once completed */
+/**
+ * Selectors of `@rjsf/daisyui`'s v6 markup whose classes v7 still renders, but not together, each read once completed and
+ * without what a `:not()` holds
+ */
 const DAISYUI_SELECTORS: { pattern: RegExp; status: ReportEntry['status']; note: string; slug: string }[] = [
   {
     pattern: /\.wrap-if-additional-template(?![\w-])(?:(?!\.grid(?![\w-])).)*[\s>][^\s>+~()]*\.flex(?![\w-])/s,
@@ -309,15 +323,26 @@ const DAISYUI_SELECTORS: { pattern: RegExp; status: ReportEntry['status']; note:
     pattern: /\.(?:radio|checkbox)(?![\w-])[^\s>+~]*\s*[+~]\s*[^\s>+~()]*\.label-text(?![\w-])/,
     status: 'possible',
     slug: DAISYUI_SLUG,
-    note: 'v7 renders the text of a radio or checkboxes option in a plain `<span>`; aim at `span` in place of `.label-text`',
+    note: 'v7 renders the text of a radio or checkboxes option in a plain `<span>`; aim `.radio + .label-text` at `.radio + span`, and `.checkbox + .label-text` at `.rjsf-checkboxes .checkbox + span`, since `.checkbox + .label-text` now matches the label of a single checkbox, which it didn’t in v6',
   },
   {
-    pattern: /\.rjsf-array-item-list(?![\w-]).*[\s>]fieldset(?![\w-])/s,
+    // A sibling of the list holds no array item of it
+    pattern: new RegExp(`\\.rjsf-array-item-list(?![\\w-])(?!${COMPOUND}\\s*[+~]).*[\\s>]fieldset(?![\\w-])`, 's'),
     status: 'flagged',
     slug: DAISYUI_SLUG,
     note: 'v7 renders an array item in a `<div class="rjsf-array-item">`; aim at `.rjsf-array-item` in place of `fieldset`',
   },
 ];
+
+/** Whether a theme's markup gives no reason to rename a class, which v7 renders as it was or v6 never did */
+const isKeptBy = (theme: string | null | undefined, name: string) =>
+  Boolean(theme && (THEME_UNPREFIXED[theme]?.includes(name) || (isDaisyui(name) && theme !== 'daisyui')));
+/** Whether a class is one the theme never rendered in v6 */
+const isAppsOwnUnder = (theme: string | null | undefined, name: string) =>
+  Boolean(theme && theme in V6_THEME_CLASSES && !V6_THEME_CLASSES[theme].includes(name));
+/** The themes that still render a class without the prefix */
+const unprefixedBy = (name: string) =>
+  Object.keys(THEME_UNPREFIXED).filter((owner) => THEME_UNPREFIXED[owner].includes(name));
 
 const parserOf = (file: string) => PARSERS[STYLESHEET.exec(file)?.[1] ?? 'css'];
 
@@ -403,7 +428,8 @@ function completed(selector: string, node: Node): string[] {
     if (at !== node && around !== undefined && !LESS_MIXIN.test(around)) {
       const inners = nested;
       nested = cssList
-        .comma(plainParent(masked(around)))
+        // Without a Less guard, as in `.errors when (@a)`
+        .comma(plainParent(masked(around)).replace(/\s+when\b[\s\S]*$/, ''))
         .flatMap((outer) =>
           inners.map((inner) => (inner.includes('&') ? inner.replaceAll('&', () => outer) : `${outer} ${inner}`)),
         );
@@ -419,10 +445,10 @@ function completed(selector: string, node: Node): string[] {
 }
 
 /**
- * The Bootstrap classes v7 core dropped that a node's selector of the class `name` names once completed, or that a rule
- * nested in it names with that class, as `.btn` is in `.errors { .btn {} }`
+ * A node's selector of the class `name` once completed, and each a rule nested in it completes that names that class, as
+ * `.errors .btn` is in `.errors { .btn {} }`
  */
-function droppedWith(name: string, selector: string, node: Node): string[] {
+function selectorsWith(name: string, selector: string, node: Node): string[] {
   const selectors = completed(selector, node);
   if (selectorOf(node) !== undefined) {
     (node as Rule | AtRule).walk((child) => {
@@ -432,8 +458,31 @@ function droppedWith(name: string, selector: string, node: Node): string[] {
       }
     });
   }
-  return selectors.flatMap((full) => full.match(DROPPED_CLASS) ?? []);
+  return selectors;
 }
+
+/**
+ * A selector with its attributes taken out, since `masked` leaves spaces for a quoted value, which would read as a
+ * descendant combinator, once for each selector its `:is()` and `:where()` hold, with that one in their place
+ */
+function unwrapped(selector: string): string[] {
+  const plain = selector.replace(/\[[^\]]*\]/g, '');
+  const holder = /:(?:is|where)\(((?:[^()]|\([^()]*\))*)\)/.exec(plain);
+  if (!holder) {
+    return [plain];
+  }
+  const before = plain.slice(0, holder.index);
+  const after = plain.slice(holder.index + holder[0].length);
+  return cssList.comma(holder[1]).flatMap((held) => {
+    // A tag, as in `.radio:where(input)`, would go on with the name before it
+    const joins = /^\w/.test(held) && /[\w-]$/.test(before);
+    return unwrapped(`${before}${joins ? ':' : ''}${held}${after}`);
+  });
+}
+
+/** Whether one of the selectors names the part of a daisyUI class that v7 moved */
+const namesMoved = (name: string, selectors: string[]) =>
+  selectors.flatMap(unwrapped).some((selector) => DAISYUI_RENAMED[name]?.moved?.test(selector));
 
 /** The selector a node nests in its parent's, with where it starts in the node: a rule's, an at-rule's or a Less `:extend`'s */
 function nestedSelector(node: Node, isLess: boolean): { selector: string; start: number } | undefined {
@@ -666,6 +715,67 @@ export function classesExtendedByInterpolation(sources: readonly string[]): stri
   ];
 }
 
+/**
+ * A Less mixin call or lookup, as in `.errors;`, `.errors[@w]` and `.errors[color];`, where `.errors[title] {}` and
+ * `:not(.errors)` are selectors
+ */
+const CALLED_ANYWHERE = new RegExp(
+  `(?<![-\\\\])\\.(${NAMES.join('|')})(?=\\s*(?:[;(}!]|\\[(?:[@$\\]]|[^\\]]*\\][^{;}]*[;}])))`,
+  'g',
+);
+
+/**
+ * The classes an `@extend`, a Less `:extend`, or a Less mixin call or lookup in the stylesheets names, whose rule has to
+ * keep the same name
+ */
+export const classesWrittenOut = (sources: readonly string[]): Set<string> =>
+  new Set(
+    sources
+      .map(masked)
+      .flatMap((source) => [
+        ...(source.match(/@extend\s[^;{}]*/g) ?? []).flatMap(classesIn),
+        ...extendedIn(source),
+        ...[...source.matchAll(CALLED_ANYWHERE)].map(([, name]) => name),
+      ]),
+  );
+
+/**
+ * The classes of `writtenOut` a stylesheet names and keeps, for its theme or since a selector of it names the part v7
+ * moved. `run` keeps them in every stylesheet `--css` names, as it does those of `appendedClasses`
+ */
+export function classesKeptApart(
+  source: string,
+  file: string,
+  theme: string | null | undefined,
+  writtenOut: ReadonlySet<string> = classesWrittenOut([source]),
+): string[] {
+  // `classesFromOthers` finds what a CSS module takes from another stylesheet
+  if (MODULE.test(file)) {
+    return [];
+  }
+  const names = [...new Set(classesIn(source))].filter((name) => writtenOut.has(name));
+  const kept = names.filter(
+    (name) =>
+      isKeptBy(theme, name) ||
+      isAppsOwnUnder(theme, name) ||
+      (theme === null && (isDaisyui(name) || unprefixedBy(name).length > 0)),
+  );
+  const movable = names.filter((name) => !kept.includes(name) && DAISYUI_RENAMED[name]?.moved);
+  if (movable.length > 0) {
+    parserOf(file)(source, { from: file }).walk((node) => {
+      const selectors = cssList.comma(masked(selectorOf(node) ?? ''));
+      kept.push(
+        ...movable.filter((name) =>
+          selectors.some(
+            (selector) => classesIn(selector).includes(name) && namesMoved(name, selectorsWith(name, selector, node)),
+          ),
+        ),
+      );
+    });
+  }
+  return kept;
+}
+
 /** What `:global` takes: the argument of `:global(.a)`, or all that follows a bare one */
 const GLOBAL = /:global\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|:global\b([\s\S]*)/g;
 const GLOBAL_OR_CLASS = new RegExp(`${GLOBAL.source}|\\.[\\w-]+`, 'g');
@@ -698,7 +808,8 @@ const isUnderGlobal = (node: Node) =>
  * Runs `css-classes` over one of the stylesheets `STYLESHEET` matches. It reads only rule selectors, the at-rules that take
  * a selector, and Less's mixin calls, lookups and `:extend`, never any other value, a string or a comment. A `null` theme is
  * one that isn't known, where what a theme decides is reported as `possible` and left alone. `appendedElsewhere` is what
- * `appendedClasses` found in the other stylesheets, and `words` what `wordsIn` found in them all
+ * `appendedClasses` found in the other stylesheets, `words` what `wordsIn` found in them all, and `keptElsewhere` what
+ * `classesKeptApart` did
  */
 function run(
   source: string,
@@ -706,6 +817,7 @@ function run(
   theme?: string | null,
   appendedElsewhere: Iterable<string> = [],
   words: ReadonlySet<string> = wordsIn([source]),
+  keptElsewhere: Iterable<string> = [],
 ): TransformResult {
   const entries: ReportEntry[] = [];
   const edits: Edit[] = [];
@@ -724,11 +836,8 @@ function run(
       ...(note && { note }),
     });
   const madeBy = classMaker(words);
-  /** Whether the theme's markup gives no reason to rename a class, which v7 renders as it was or v6 never did */
-  const isKept = (name: string) =>
-    Boolean(theme && (THEME_UNPREFIXED[theme]?.includes(name) || (isDaisyui(name) && theme !== 'daisyui')));
-  const isAppsOwn = (name: string) =>
-    Boolean(theme && theme in V6_THEME_CLASSES && !V6_THEME_CLASSES[theme].includes(name));
+  const isKept = (name: string) => isKeptBy(theme, name);
+  const isAppsOwn = (name: string) => isAppsOwnUnder(theme, name);
   const flags = FLAGS.filter(({ keptBy, changedBy, needsTheme }) =>
     theme ? !(keptBy.includes(theme) || (changedBy && !changedBy.includes(theme))) : !needsTheme,
   );
@@ -738,6 +847,7 @@ function run(
    * compile
    */
   const appendedTo = new Set([...appendedElsewhere, ...appendedClasses(source, file, words)]);
+  const keptApart = new Set([...keptElsewhere, ...classesKeptApart(source, file, theme)]);
   /**
    * Renames a class in the source, since postcss-less prints some mixin calls it parses back as Less that doesn't
    * compile, such as `#ns > .m((1)) !important;`
@@ -870,12 +980,15 @@ function run(
       // A CSS module is flagged only for a class it has to change
       ({ 1: name }) => name && !isKept(name) && !(isModule && isAppsOwn(name)),
     );
-    const selectors = named.length > 0 && (!theme || theme === 'core') ? cssList.comma(selector) : [];
+    const selectors = named.length > 0 ? cssList.comma(selector) : [];
     for (const { index, 1: name, 2: interpolation } of named) {
-      const keptBy = Object.keys(THEME_UNPREFIXED).filter((owner) => THEME_UNPREFIXED[owner].includes(name));
+      const keptBy = unprefixedBy(name);
       const advice = isDaisyui(name)
         ? `rename it to \`${v7Name(name)}\` where \`@rjsf/daisyui\` rendered it`
         : 'give it the `rjsf-` prefix where core renders it';
+      // The one selector of the list that holds the class
+      const own = selectors[cssList.comma(selector.slice(0, index)).length - 1];
+      const full = own === undefined ? [] : selectorsWith(name, own, node);
       let note;
       if (isAppsOwn(name)) {
         note = `\`@rjsf/${theme}\` rendered no \`${name}\` in v6, so this is probably the app’s own class; give it the \`rjsf-\` prefix only where it styles a core component the app uses`;
@@ -889,13 +1002,23 @@ function run(
         note = `the interpolation after \`.${name}\` may go on with its name; ${advice}`;
       } else if (inRules) {
         note = `rules passed to a Less mixin or function aren’t rewritten; ${advice}`;
+      } else if (keptApart.has(name)) {
+        note = `an \`@extend\` or a Less mixin call names \`.${name}\`, which this or another stylesheet keeps, for its theme or in a selector of an element v7 moved, and one renamed without the other doesn’t compile; ${advice}, in every stylesheet that shares it`;
       }
       if (note) {
         report('possible', node, start + index, `${note}${movedNote(name)}`, slugOf(name));
+      } else if (nestedSelector(node, isLess) && namesMoved(name, full)) {
+        // Only a selector, since the `+` in a Less value such as `.errors[@w] + 2px` is no combinator
+        report(
+          'flagged',
+          node,
+          start + index,
+          `with \`${v7Name(name)}\`, its v7 name, this selector or one nested in it would no longer match what it did, so it is left as it is${movedNote(name)}`,
+          slugOf(name),
+        );
       } else {
-        // The one selector of the list that holds the class, under core or a theme that isn't known
-        const own = selectors[cssList.comma(selector.slice(0, index)).length - 1];
-        const dropped = own === undefined ? [] : droppedWith(name, own, node);
+        // Under core or a theme that isn't known
+        const dropped = !theme || theme === 'core' ? full.flatMap((each) => each.match(DROPPED_CLASS) ?? []) : [];
         rename(name, node, start + index, [...new Set(dropped)]);
       }
     }
@@ -907,13 +1030,12 @@ function run(
       if (selector === undefined) {
         return;
       }
-      const readable = (text: string) => {
-        // `masked` leaves spaces for an attribute's quoted value, which would read as a descendant combinator
-        const plain = text.replace(/\[[^\]]*\]/g, '');
-        return isModule ? withoutLocals(plain) : plain;
-      };
-      const own = cssList.comma(masked(selector)).map(readable);
-      const full = completed(masked(selector), node).map(readable);
+      const readable = (text: string) =>
+        unwrapped(isModule ? withoutLocals(text) : text).map((each) =>
+          each.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, ''),
+        );
+      const own = cssList.comma(masked(selector)).flatMap(readable);
+      const full = completed(masked(selector), node).flatMap(readable);
       DAISYUI_SELECTORS.forEach(({ pattern, status, note, slug }, index) => {
         if (!full.some((text) => pattern.test(text))) {
           return;
@@ -936,6 +1058,10 @@ function run(
   if (isModule) {
     const others = entries.splice(0);
     const renamed: ReportEntry[] = [];
+    // A flag that names its own guide entry is no rename, as `.form-control`'s isn't, though daisyUI's renames share it
+    const ownNotes = new Set(FLAGS.filter(({ slug }) => slug).map(({ note }) => note));
+    const isRename = ({ slug, note = '' }: ReportEntry) =>
+      (slug === SLUG || slug === DAISYUI_SLUG) && !ownNotes.has(note);
     root.walk((node) => {
       let selector = '';
       if (node.type === 'rule') {
@@ -945,7 +1071,7 @@ function run(
       }
       rewrite(isUnderGlobal(node) ? selector : globalIn(selector), node, 0, true);
       const found = entries.splice(0);
-      others.push(...found.filter(({ slug }) => slug !== SLUG && slug !== DAISYUI_SLUG));
+      others.push(...found.filter((entry) => !isRename(entry)));
       for (const [own, advice] of [
         [
           SLUG,
@@ -956,7 +1082,7 @@ function run(
           'give `@rjsf/daisyui`’s marker classes their v7 names yourself, or aim at what v7 renders where more than the name changed',
         ],
       ]) {
-        if (found.some(({ slug }) => slug === own) && !renamed.some(({ slug }) => slug === own)) {
+        if (found.some((entry) => entry.slug === own && isRename(entry)) && !renamed.some(({ slug }) => slug === own)) {
           report(
             own === DAISYUI_SLUG && !theme ? 'possible' : 'flagged',
             node,

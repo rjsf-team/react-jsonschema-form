@@ -712,17 +712,92 @@ describe('css-classes', () => {
 
     it('are renamed under daisyui, with a note where more changed, and a second run changes nothing', () => {
       const result = run(
-        '.error-list li, .my-error-list {}\n.description-field {}\n.rjsf-field-error-template ul {}\n.rjsf-field-help-template {}\n',
+        '.error-list li, .my-error-list {}\n.description-field {}\n.rjsf-field-error-template li {}\n.rjsf-field-help-template {}\n',
         'daisyui',
       );
       expect(result.output).toBe(
-        '.rjsf-errors li, .my-error-list {}\n.rjsf-field-description {}\n.rjsf-error-detail ul {}\n.rjsf-field-help {}\n',
+        '.rjsf-errors li, .my-error-list {}\n.rjsf-field-description {}\n.rjsf-error-detail li {}\n.rjsf-field-help {}\n',
       );
       expect(found(result)).toEqual([1, 2, 3, 4].map((line) => `${line} fixed ${DAISYUI}`));
       expect(result.entries[2].note).toMatch(/; v7 puts this class on the `<ul>` itself/);
       // A `>`, `+` or `~` before or after the class no longer joins what it did
       expect(result.entries[2].note).toContain('at `div:has(> .rjsf-error-detail)`');
       expect(run(result.output, 'daisyui').entries).toEqual([]);
+    });
+
+    it.each([
+      '.field-template > .rjsf-field-error-template',
+      '.rjsf-field-error-template ul',
+      '.rjsf-field-error-template.mine:not(.other) > ul > li',
+      '.rjsf-field-error-template + .mine',
+      '.mine ~ :where(.rjsf-field-error-template)',
+      'div.rjsf-field-error-template',
+      '.rjsf-field-error-template:not(:last-child)',
+      '.rjsf-field-error-template.mine:nth-child(2n + 1)',
+      '.field-template:has(> .rjsf-field-error-template)',
+      '.field-template > :is(.mine, .rjsf-field-error-template)',
+      ':is(.rjsf-field-error-template, .mine) > ul',
+      '.description-field > div',
+      '.description-field[title="a b"] div.mine',
+    ])('are flagged and left alone where `%s` names the part that moved', (selector) => {
+      const source = `${selector} {}\n`;
+      const result = run(source, 'daisyui');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([`1 flagged ${DAISYUI}`]);
+      expect(result.entries[0].note).toMatch(/would no longer match what it did, so it is left as it is; v7 /);
+    });
+
+    it.each([
+      ['.mine .rjsf-field-error-template', '.mine .rjsf-error-detail'],
+      ['.field-template:has(.rjsf-field-error-template) > label', '.field-template:has(.rjsf-error-detail) > label'],
+      [
+        '.field-template:has(.rjsf-field-error-template):last-child',
+        '.field-template:has(.rjsf-error-detail):last-child',
+      ],
+      ['.rjsf-field-error-template li:last-child', '.rjsf-error-detail li:last-child'],
+      ['.rjsf-field-error-template, .mine ul', '.rjsf-error-detail, .mine ul'],
+      ['.description-field + div', '.rjsf-field-description + div'],
+      ['.description-field .divider', '.rjsf-field-description .divider'],
+    ])('are renamed in `%s`, which still matches', (selector, renamed) => {
+      const result = run(`${selector} {}\n`, 'daisyui');
+      expect(result.output).toBe(`${renamed} {}\n`);
+      expect(found(result)).toEqual([`1 fixed ${DAISYUI}`]);
+    });
+
+    it('are left alone where a nested rule names the part that moved, in that selector of the list alone', () => {
+      const source =
+        '.rjsf-field-error-template {\n  ul {}\n}\n.field-template {\n  > .rjsf-field-error-template, .description-field {}\n}\n';
+      const result = run(source, 'daisyui', 'app.scss');
+      expect(result.output).toBe(source.replace('.description-field', '.rjsf-field-description'));
+      expect(found(result)).toEqual([`1 flagged ${DAISYUI}`, `5 flagged ${DAISYUI}`, `5 fixed ${DAISYUI}`]);
+    });
+
+    it('are renamed in a Less lookup with the rule it names, where a `+` after it is no combinator', () => {
+      const source =
+        '.rjsf-field-error-template { @w: 1px; }\n@r: .rjsf-field-error-template[@w] + 2px;\n.x { width: .rjsf-field-error-template[@w] + 2px; }\n';
+      const result = run(source, 'daisyui', 'app.less');
+      expect(result.output).toBe(source.replaceAll('rjsf-field-error-template', 'rjsf-error-detail'));
+    });
+
+    it('are left alone where a rule nested in a guarded Less one names the part that moved', () => {
+      const source = '.rjsf-field-error-template when (@a) { ul {} }\n';
+      const result = run(source, 'daisyui', 'app.less');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([`1 flagged ${DAISYUI}`]);
+    });
+
+    it('are kept where a Less lookup of a property names one that a selector keeps', () => {
+      const source =
+        '.rjsf-field-error-template { color: red; ul {} }\n.x { color: .rjsf-field-error-template[color]; }\n';
+      expect(run(source, 'daisyui', 'app.less').output).toBe(source);
+    });
+
+    it('are kept where an `@extend` names one that a selector keeps', () => {
+      const source =
+        '.field-template > .rjsf-field-error-template {}\n.rjsf-field-error-template {}\n.a { @extend .rjsf-field-error-template; }\n';
+      const result = run(source, 'daisyui', 'app.scss');
+      expect(result.output).toBe(source);
+      expect(found(result)).toEqual([1, 2, 3].map((line) => `${line} possible ${DAISYUI}`));
     });
 
     it('are left alone under another theme, and reported as possible where the theme isn’t known', () => {
@@ -802,6 +877,11 @@ describe('css-classes', () => {
       ['.field-template[data-theme="dark"].rjsf-field-error', `flagged ${WRAPPER}`],
       ['.wrap-if-additional-template > .items-baseline.flex', `flagged ${FIELD}`],
       ['.rjsf-array-item-list > fieldset', `flagged ${DAISYUI}`],
+      ['.rjsf-array-item-list > * + fieldset', `flagged ${DAISYUI}`],
+      ['.field-template:where(.rjsf-field-error) > label', `flagged ${WRAPPER}`],
+      [':is(.field-template).rjsf-field-error', `flagged ${WRAPPER}`],
+      ['.radio:where(input) + .label-text', `possible ${DAISYUI}`],
+      ['.wrap-if-additional-template:not(.grid) .flex', `flagged ${FIELD}`],
     ])('reports `%s` under daisyui only, and leaves it alone', (selector, expected) => {
       const source = `.a, ${selector} {}\n`;
       const result = run(source, 'daisyui');
@@ -825,6 +905,14 @@ describe('css-classes', () => {
       }
     });
 
+    it('keeps the `.form-control` entries of a CSS module apart from its renames', () => {
+      const source = ':global(.form-control) input {}\n:global(.error-list) {}\n:global(.form-control) textarea {}\n';
+      const { entries } = run(source, 'daisyui', 'Form.module.css');
+      expect(entries.map(({ line, status }) => `${line} ${status}`)).toEqual(['1 possible', '2 flagged', '3 possible']);
+      expect(entries[0].note).toBe(run('.form-control {}\n', 'daisyui').entries[0].note);
+      expect(entries[1].note).toMatch(/^a CSS module isn’t rewritten/);
+    });
+
     it('reports none of those selectors as the guide writes them for v7, nor one whose classes are apart', () => {
       const source = [
         '.wrap-if-additional-template > .grid',
@@ -835,6 +923,10 @@ describe('css-classes', () => {
         '.radio + span',
         '.label .label-text',
         '.rjsf-array-item-list .rjsf-array-item',
+        '.rjsf-array-item-list + fieldset',
+        ':is(.rjsf-array-item-list, .mine) + fieldset',
+        '.rjsf-array-item-list:hover ~ .mine fieldset',
+        '.field-template:not(.rjsf-field-error)',
         '.wrap-if-additional-template, .flex',
       ].join(' {}\n');
       expect(run(`${source} {}\n`, 'daisyui').entries).toEqual([]);

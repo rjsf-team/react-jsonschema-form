@@ -970,6 +970,44 @@ describe('run()', () => {
       },
     );
 
+    it.each([
+      ['daisyui', 'error-list', null],
+      ['daisyui', 'error-list', 'mui'],
+      ['core', 'errors', null],
+      ['core', 'errors', 'antd'],
+    ])('keeps a class a %s app extends (`.%s`) where its rule is in a stylesheet under %s', (theme, name, shared) => {
+      const manifest = (of: string | null) =>
+        JSON.stringify({ dependencies: of ? { '@rjsf/core': '^6.0.0', [`@rjsf/${of}`]: '^6.0.0' } : {} });
+      const [partial, app] = [`.${name} {}\n`, `@use "../shared/a";\n.x { @extend .${name}; }\n`];
+      write('package.json', '{}');
+      write('shared/package.json', manifest(shared));
+      write('shared/_a.scss', partial);
+      write('app/package.json', manifest(theme));
+      write('app/b.scss', app);
+      write('app/c.scss', '.description-field, .required {}\n');
+      const { entries } = run({ paths: [], cwd, css: ['shared', 'app'] });
+      expect([read('shared/_a.scss'), read('app/b.scss')]).toEqual([partial, app]);
+      expect(entries).toContainEqual(
+        expect.objectContaining({
+          file: join('app', 'b.scss'),
+          status: 'possible',
+          note: expect.stringContaining('doesn’t compile') as string,
+        }),
+      );
+      // One no `@extend` names is still renamed
+      expect(read('app/c.scss')).toContain('rjsf-');
+    });
+
+    it('renames a class one app’s theme keeps in another app, where no `@extend` names it', () => {
+      for (const theme of ['mui', 'daisyui']) {
+        write(`${theme}/package.json`, `{ "dependencies": { "@rjsf/${theme}": "^6.0.0" } }`);
+        write(`${theme}/app.css`, '.error-list, :not(.error-list) {}\n');
+      }
+      run({ paths: [], cwd, css: ['mui', 'daisyui'] });
+      expect(read('mui/app.css')).toBe('.error-list, :not(.error-list) {}\n');
+      expect(read('daisyui/app.css')).toBe('.rjsf-errors, :not(.rjsf-errors) {}\n');
+    });
+
     it('renames a class a CSS module extends in its own rules', () => {
       write('app.css', '.errors {}\n');
       write('Form.module.scss', '.errors {}\n.a { @extend .errors; composes: errors; }\n');

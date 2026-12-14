@@ -60,9 +60,13 @@ The text of a radio or checkboxes option is a plain `<span>`, and an array item 
 ```diff
 -.radio + .label-text
 +.radio + span
+-.checkbox + .label-text
++.rjsf-checkboxes .checkbox + span
 -.rjsf-array-item-list fieldset
 +.rjsf-array-item-list .rjsf-array-item
 ```
+
+`.checkbox + .label-text` now matches the label of a single checkbox, whose input v6 put in a `<div>` of its own, so name `.rjsf-checkboxes` to style the options alone.
 
 A field's errors carry its error `id` on the `<ul>` itself, as in `ul#root_x__error`.
 
