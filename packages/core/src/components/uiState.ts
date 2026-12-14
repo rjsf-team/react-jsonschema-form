@@ -408,14 +408,16 @@ function heldAfterEdit(selection: OptionSelection, data: unknown): OptionSelecti
   return { ...selection, holdsFor: [data], madeFor: isValueKept ? selection.madeFor : [] };
 }
 
-const EMPTY_SCHEMA: StrictRJSFSchema = Object.freeze({});
+const ANY_VALUE_SCHEMA: StrictRJSFSchema = Object.freeze({});
+const NO_VALUE_SCHEMA: StrictRJSFSchema = Object.freeze({ not: Object.freeze({}) });
 
-/** The empty schema a field renders a boolean option as, one object for every render, so that retrieving it reuses the
- * memos keyed on the schema rather than parsing a new one each time
+/** The schema a field renders a boolean option as, `true` as `{}` and `false` as the `{ not: {} }` `retrieveSchema()`
+ * reads it as, one object each for every render, so that retrieving it reuses the memos keyed on the schema rather than
+ * parsing a new one each time
  */
-function emptySchema<S extends StrictRJSFSchema>(): S;
-function emptySchema(): StrictRJSFSchema {
-  return EMPTY_SCHEMA;
+function booleanOptionSchema<S extends StrictRJSFSchema>(option: boolean): S;
+function booleanOptionSchema(option: boolean): StrictRJSFSchema {
+  return option ? ANY_VALUE_SCHEMA : NO_VALUE_SCHEMA;
 }
 
 /** `options`, each retrieved for `formData` */
@@ -425,7 +427,7 @@ function retrieveEach<T, S extends StrictRJSFSchema, F extends FormContextType>(
   formData: T | undefined,
 ): S[] {
   return options.map((option) =>
-    schemaUtils.retrieveSchema(isSchemaObject<S>(option) ? option : emptySchema<S>(), formData),
+    schemaUtils.retrieveSchema(isSchemaObject<S>(option) ? option : booleanOptionSchema<S>(option !== false), formData),
   );
 }
 

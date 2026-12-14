@@ -9,6 +9,7 @@ import {
   createSchemaUtils,
   englishStringTranslator,
   getByPath,
+  getPropertySchema,
   getRenderedOptionSchema,
   isObject,
   isSchemaObject,
@@ -249,6 +250,30 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
 
       expect(requiredBeside({ a: 1 })).toEqual(['x']);
       expect(requiredBeside({ b: 1 })).toEqual(['y']);
+    });
+  });
+  describe('a field that allows no value (#6085)', () => {
+    const rootSchema: RJSFSchema = {
+      $defs: { Never: false, Alias: { $ref: '#/$defs/Never' } },
+      type: 'object',
+      properties: { gone: false },
+    };
+    const retrieve = (schema: RJSFSchema) => retrieveSchema({ validator: testValidator }, schema, rootSchema);
+
+    it('is read as not: {} where it is false, as a false branch reads', () => {
+      // The property as a parent's field hands it on, `false` itself
+      expect(retrieve(getPropertySchema(rootSchema, 'gone'))).toEqual({ not: {} });
+    });
+    it.each<[string, RJSFSchema, RJSFMarkedSchema]>([
+      ['a $ref to false', { $ref: '#/$defs/Never' }, { not: {}, [RJSF_REF_KEY]: '#/$defs/Never' }],
+      ['a chain of $refs to false', { $ref: '#/$defs/Alias' }, { not: {}, [RJSF_REF_KEY]: '#/$defs/Alias' }],
+      [
+        'a $ref to false beside a title',
+        { $ref: '#/$defs/Never', title: 't' },
+        { title: 't', not: {}, [RJSF_REF_KEY]: '#/$defs/Never' },
+      ],
+    ])('is read with not: {} where it is %s', (_, schema, expected) => {
+      expect(retrieve(schema)).toEqual(expected);
     });
   });
   describe('resolveMergedOwnRef()', () => {

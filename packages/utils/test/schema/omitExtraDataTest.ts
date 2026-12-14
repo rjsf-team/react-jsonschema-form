@@ -1678,6 +1678,60 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         expect(omitExtraData({ validator: testValidator }, schema, schema, formData)).toEqual({});
       });
 
+      // Pinned as both spellings drop today: a branch that rejects the value drops it, and a dependency entry the whole
+      // object, rather than keeping it for the validator to reject, which is left to a follow-up (#6085, #6167)
+      it.each<[string, RJSFSchema | false]>([
+        ['false', false],
+        ['a $ref to false', { $ref: '#/$defs/Never' }],
+      ])('drops what a branch that is %s rejects, as both spellings do', (_, never) => {
+        const ifThen: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { type: 'string', if: { const: 'b' }, then: never }, t: { type: 'string' } },
+        };
+        expect(omitExtraData({ validator: miniValidator() }, ifThen, ifThen, { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+        const dependency: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { name: { type: 'string' }, legacy: { type: 'string' } },
+          dependencies: { legacy: never },
+        };
+        expect(
+          omitExtraData({ validator: miniValidator() }, dependency, dependency, { name: 'n', legacy: 'x' }),
+        ).toBeUndefined();
+      });
+
+      // Pinned with the branch case above: an option that is false, met beside or inside a `dependencies` entry the data
+      // turns on, loses the whole object when the data meets no option (#6167)
+      it.each<[string, 'anyOf' | 'oneOf', RJSFSchema | false]>([
+        ['false', 'anyOf', false],
+        ['a $ref to false', 'anyOf', { $ref: '#/$defs/Never' }],
+        ['false', 'oneOf', false],
+        ['a $ref to false', 'oneOf', { $ref: '#/$defs/Never' }],
+      ])(
+        'drops the object when an option that is %s in %s meets a dependency, as both spellings do',
+        (_, key, never) => {
+          const options = [never, { properties: { z: { type: 'string' } }, required: ['z'] }];
+          const properties: RJSFSchema['properties'] = { s: { type: 'string' }, k: { type: 'string' } };
+          const beside: RJSFSchema = {
+            $defs: { Never: false },
+            type: 'object',
+            properties,
+            dependencies: { k: ['s'] },
+            [key]: options,
+          };
+          const inside: RJSFSchema = {
+            $defs: { Never: false },
+            type: 'object',
+            properties,
+            dependencies: { k: { [key]: options } },
+          };
+          for (const schema of [beside, inside]) {
+            expect(omitExtraData({ validator: miniValidator() }, schema, schema, { s: 'x', k: 'y' })).toBeUndefined();
+          }
+        },
+      );
+
       it('treats every key as optional when a property schema is boolean true (no required list)', () => {
         // boolean true is a JSON Schema shorthand for "allow anything". It carries no required list,
         // so setProperty treats all keys in the object value as optional.
@@ -2583,7 +2637,9 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         });
         expect(asked).toHaveLength(1);
         const [rendered, dependent] = asked[0];
-        expect(rendered).toEqual({});
+        // The false option allows no value, as the field renders it (#6085)
+        expect(Object.keys(rendered)).toEqual(['not']);
+        expect(rendered.not).toEqual({});
         expect(Object.keys(dependent.properties ?? {})).toEqual(expect.arrayContaining(['a', 'b']));
       });
 

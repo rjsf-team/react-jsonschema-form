@@ -1015,7 +1015,8 @@ then nothing will be rendered.
 
 If you provide an empty string as the `name` along with the `render`, then your component will be rendered only with any
 additional properties passed in the `children` object. If you provide a `name` that matches a field in the `schema`,
-then the `render` component won't be used. Otherwise, the `render` component will be passed all of the `FieldProp`s,
+then the `render` component won't be used, unless that field renders nothing, as a property whose schema allows no value
+does (see [objects](../json-schema/objects.md)), in which case the `render` component is used instead. Otherwise, the `render` component will be passed all of the `FieldProp`s,
 including the `schema`, `uiSchema`, `fieldPath`, `id`, `errorSchema`, `formData`, `registry`, etc.
 
 So our example will render the `LineShape` component with `size: 'small-size'` in the second column between the
