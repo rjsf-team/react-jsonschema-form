@@ -6,6 +6,7 @@ uses: [markup]
 schema: []
 affects: [appearance, experience]
 related: [daisyui-date-picker-trigger-and-popup-markup-changed, daisyui-custom-group-widgets-use-get-group-props, object-and-array-groups-have-role-group]
+codemod: css-classes
 ---
 
 ## Detect
