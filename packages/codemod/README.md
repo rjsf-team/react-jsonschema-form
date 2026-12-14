@@ -73,6 +73,19 @@ entries. `SKILL.md` is the main file, and `references/` holds the loops it runs;
 reads the entries from the published guide and copies none of them. It ships in this package, under
 `node_modules/@rjsf/codemod/skills/` where the package is installed.
 
+In Claude Code, install it as a plugin, and run it with `/rjsf-upgrade:rjsf-v7-upgrade`:
+
+```
+/plugin install rjsf-upgrade --marketplace rjsf-team/react-jsonschema-form
+```
+
+Point any other agent at the installed files, or at
+`https://unpkg.com/@rjsf/codemod@next/skills/rjsf-v7-upgrade/SKILL.md`.
+
+The plugin is this package: `.claude-plugin/plugin.json` describes it, and `.claude-plugin/marketplace.json` at the root
+of the repository lists it from npm. `plugin.json` has no `version` on purpose. A release doesn't update one there, and
+Claude Code keeps the copy it has while that version stays the same.
+
 ## How it is built
 
 - `src/run.ts` walks the paths, runs the transforms over each file and builds the report. `src/report.ts` defines the
