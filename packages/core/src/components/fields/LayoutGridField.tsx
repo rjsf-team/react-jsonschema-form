@@ -35,8 +35,6 @@ import {
   UI_FIELD_KEY,
   UI_OPTIONS_KEY,
   ITEMS_KEY,
-  allowsNoValue,
-  ownValueRejectedAt,
 } from '@rjsf/utils';
 import type {
   FieldProps,
@@ -57,8 +55,10 @@ import { optionsMayDisagreeAbout, shownSelection } from '../uiState.ts';
 import type { UiState } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
+  allowsNoValue,
   declaresItems,
   declaresProperty,
+  ownValueRejectedAt,
   storedValue,
   subschemaOf,
   withoutAdditionalFlag,

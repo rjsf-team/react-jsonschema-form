@@ -1,5 +1,6 @@
-import { createSchemaUtils, ownValueRejectedAt } from '../src/index.ts';
+import { createSchemaUtils } from '../src/index.ts';
 import type { RJSFSchema } from '../src/index.ts';
+import ownValueRejectedAt from '../src/ownValueRejectedAt.ts';
 import { miniValidator } from './schema/graph/miniValidator.ts';
 
 describe('ownValueRejectedAt()', () => {

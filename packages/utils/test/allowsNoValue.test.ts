@@ -1,4 +1,4 @@
-import { allowsNoValue } from '../src/index.ts';
+import allowsNoValue from '../src/allowsNoValue.ts';
 import type { RJSFSchema } from '../src/index.ts';
 
 describe('allowsNoValue()', () => {

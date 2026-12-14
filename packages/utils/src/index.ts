@@ -3,7 +3,6 @@ import { getAdditionalPropertySchema, getMatchingPatternProperties } from './add
 import AdditionalPropertyKeySelect from './AdditionalPropertyKeySelect.tsx';
 import type { AdditionalPropertyKeySelectProps } from './AdditionalPropertyKeySelect.tsx';
 import allowAdditionalItems from './allowAdditionalItems.ts';
-import allowsNoValue from './allowsNoValue.ts';
 import allowsNoValueUntyped from './allowsNoValueUntyped.ts';
 import applyValidatorErrorTitles from './applyValidatorErrorTitles.ts';
 import type { ValidatorErrorTitleSource } from './applyValidatorErrorTitles.ts';
@@ -169,7 +168,6 @@ import offsetTimeToLocalTime from './offsetTimeToLocalTime.ts';
 import omitConsumedStyling from './omitConsumedStyling.ts';
 import optionsList from './optionsList.ts';
 import orderProperties from './orderProperties.ts';
-import ownValueRejectedAt from './ownValueRejectedAt.ts';
 import padTimeSeconds from './padTimeSeconds.ts';
 import { getByPath, hasByPath, pathToProperty, propertyToPath, setByPath, toPath, unsetByPath } from './pathUtils.ts';
 import type { ObjectPath } from './pathUtils.ts';
@@ -399,7 +397,6 @@ export {
   additionalKeyId,
   AdditionalPropertyKeySelect,
   acceptAttribute,
-  allowsNoValue,
   allowsNoValueUntyped,
   applyValidatorErrorTitles,
   asNumber,
@@ -544,7 +541,6 @@ export {
   optionSelectorId,
   optionsList,
   orderProperties,
-  ownValueRejectedAt,
   padTimeSeconds,
   partId,
   pickGlobalUiOptions,
