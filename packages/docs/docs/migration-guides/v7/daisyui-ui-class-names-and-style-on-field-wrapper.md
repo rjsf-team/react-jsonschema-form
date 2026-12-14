@@ -6,6 +6,7 @@ uses: [ui-schema, markup]
 schema: []
 affects: [appearance]
 related: [daisyui-wrap-if-additional-template-applies-style]
+codemod: css-classes
 ---
 
 ## Detect

@@ -102,4 +102,17 @@ describe('the rjsf-v7-upgrade skill', () => {
     expect(tags.filter((tag) => !known.includes(tag))).toEqual([]);
     expect(new Set(tags.map((tag) => tag.split(':')[0]))).toEqual(new Set(['uses', 'affects']));
   });
+
+  it('is in the plugin the marketplace file installs, from the npm tag its own commands use', () => {
+    const readJson = (path: string) =>
+      JSON.parse(read(join(import.meta.dirname, path))) as { name: string; files?: string[]; plugins?: unknown[] };
+    const { name, files } = readJson('../package.json');
+    expect(files).toEqual(expect.arrayContaining(['.claude-plugin', 'skills']));
+    expect(readJson('../../../.claude-plugin/marketplace.json').plugins).toEqual([
+      expect.objectContaining({
+        name: readJson('../.claude-plugin/plugin.json').name,
+        source: { source: 'npm', package: name, ...(router.includes(`${name}@next`) && { version: 'next' }) },
+      }),
+    ]);
+  });
 });

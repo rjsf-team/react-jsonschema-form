@@ -9,6 +9,8 @@ import {
   appendedClasses,
   classesExtendedByInterpolation,
   classesInSkipped,
+  classesKeptApart,
+  classesWrittenOut,
   cssClasses,
   STYLESHEET,
   wordsIn,
@@ -301,6 +303,15 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
       }
     }),
   ];
+  const writtenOut = classesWrittenOut(sources);
+  const keptApart = [...stylesheets].flatMap((path) => {
+    try {
+      return classesKeptApart(readStylesheet(path), relative(cwd, path), themes.themeFor(path).theme, writtenOut);
+    } catch {
+      // `kept` has each class it names
+      return [];
+    }
+  });
   const files = new Set([
     ...given.flatMap((path) =>
       filesAt(
@@ -332,7 +343,7 @@ export function runCovering({ paths, only, dry = false, forms, theme, css = [], 
       const source = kind === 'stylesheet' ? readStylesheet(path) : readFileSync(path, 'utf8');
       const transform = (text: string) => {
         if (kind === 'stylesheet') {
-          return cssClasses.run(text, file, themes.themeFor(path).theme, kept, words);
+          return cssClasses.run(text, file, themes.themeFor(path).theme, kept, words, keptApart);
         }
         return kind === 'project'
           ? packageJson.run(text, file)
