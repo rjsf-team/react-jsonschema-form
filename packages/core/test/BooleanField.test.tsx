@@ -144,6 +144,11 @@ describe('BooleanField', () => {
     });
     it.each<[string, RJSFSchema, string[]]>([
       ['both branches', { then: { oneOf: [{ const: true }] }, else: { oneOf: [{ const: false }] } }, ['1', '2']],
+      [
+        'both branches, false first,',
+        { if: { const: false }, then: { oneOf: [{ const: false }] }, else: { oneOf: [{ const: true }] } },
+        ['1', '2'],
+      ],
       ['one branch', { then: {}, else: { oneOf: [{ const: false }] } }, ['Yes', '1']],
       [
         'one branch beside an enum',

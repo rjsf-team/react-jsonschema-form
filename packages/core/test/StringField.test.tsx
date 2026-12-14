@@ -8,6 +8,7 @@ import type {
   UiSchema,
   WidgetProps,
 } from '@rjsf/utils';
+import { customizeValidator } from '@rjsf/validator-ajv8';
 import { fireEvent, act, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -1516,6 +1517,44 @@ describe('StringField', () => {
           await user.selectOptions(ownSelect(), 'Y');
           expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'y' } }, 'root_p');
           expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'X']);
+        });
+        // #6198: `b` takes the `else`
+        it('leaves out an option that takes a $ref only the validator can resolve', () => {
+          const $id = 'https://example.com/else.json';
+          createFormComponent(
+            {
+              schema: {
+                type: 'object',
+                properties: {
+                  p: { type: 'object', if: isK('a'), then: { enum: [{ k: 'a' }, { k: 'b' }] }, else: { $ref: $id } },
+                },
+              },
+            },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, enum: [{ k: 'x' }] }] } }),
+          );
+          expect(optionsOf(ownSelect())).toEqual(['{"k":"a"}']);
+        });
+        it('leaves out such an option beside a not of the root schema', () => {
+          const $id = 'https://example.com/else.json';
+          createFormComponent(
+            {
+              schema: {
+                type: 'object',
+                enum: [{ k: 'a' }, { k: 'b' }],
+                not: { const: { k: 'z' } },
+                if: isK('a'),
+                then: {},
+                else: { $ref: $id },
+              },
+            },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Else' }] } }),
+          );
+          expect(optionsOf(ownSelect())).toEqual(['{"k":"a"}']);
+        });
+        it('throws for an option that takes a $ref the schema itself should define', () => {
+          expect(() =>
+            formOf({ type: 'string', enum: ['a', 'b'], if: { const: 'a' }, then: {}, else: { $ref: '#/$defs/Typo' } }),
+          ).toThrow('Could not find a definition for #/$defs/Typo.');
         });
         it('labels an option that is a $ref by its ui:definitions entry under the entry at its position', () => {
           createFormComponent({

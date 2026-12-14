@@ -2811,6 +2811,25 @@ describe('ArrayField', () => {
 
           expect(optionLabels()).toEqual(['A']);
         });
+        it('leaves out only an option that takes a $ref only the validator can resolve, and keeps the names in place', () => {
+          const $id = 'https://example.com/then.json';
+          createFormComponent(
+            {
+              schema: langsOf({
+                ...perBranch,
+                else: {
+                  oneOf: [optionOf('y'), optionOf('x')],
+                  if: { properties: { k: { const: 'y' } } },
+                  then: { $ref: $id },
+                },
+              }),
+              uiSchema: { langs: { items: { oneOf: ['1', '2', '3'].map((title) => ({ 'ui:title': title })) } } },
+            },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Y' }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['1', '3']);
+        });
         it('labels each option by its position among those of every branch', async () => {
           const { onChange } = createFormComponent({
             schema: langsOf({ ...perBranch, then: { enum: [{ k: 'a' }, { k: 'b' }] }, else: { enum: [{ k: 'x' }] } }),

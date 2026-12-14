@@ -77,10 +77,25 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
   // Those of the values, which share their lists of options. The schema of no value holds copies of them, which are
   // slow to compare with
   const ofValues = new Set<S>();
+  // A value can take a `$ref` to a schema only the validator was given. Its option is left out, as one its own branch
+  // rejects is, since the field throws for it once picked. Any other error, such as for a `$ref` the form's own schema
+  // doesn't define or from a validator compiled for another schema, would leave out options for no reason shown
+  const resolvedOrRejecting = (resolve: () => S): S => {
+    try {
+      return resolve();
+    } catch (error) {
+      if (error instanceof Error && /^Could not find a definition for (?!#)/.test(error.message)) {
+        return { not: {} } as S;
+      }
+      throw error;
+    }
+  };
   const retrieveFor = (value?: unknown) => {
     let retrieved = retrievedFor.get(value);
     if (!retrieved) {
-      const own = schemaUtils.retrieveSchema(option ? (option.forValue(value) as S) : writtenSchema, value as T);
+      const own = resolvedOrRejecting(() =>
+        schemaUtils.retrieveSchema(option ? (option.forValue(value) as S) : writtenSchema, value as T),
+      );
       // An object's extra keys are added to its `properties`, which hold no option, so one schema stands for the
       // objects that differ only in those, whose options are then read once
       const withoutKeys = { ...own, properties: undefined };
@@ -96,10 +111,14 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
     return retrieved;
   };
   // `getListedOptions()` asks for an option merged afresh, for the schema as written, or for its copy without a `not`
-  const retrieveSchema = (each: S, value?: T) =>
-    value !== undefined && (option || each === writtenSchema)
+  const retrieveSchema = (each: S, value?: T) => {
+    if (value === undefined) {
+      return schemaUtils.retrieveSchema(each);
+    }
+    return option || each === writtenSchema
       ? retrieveFor(value)
-      : schemaUtils.retrieveSchema(each, value);
+      : resolvedOrRejecting(() => schemaUtils.retrieveSchema(each, value));
+  };
   const lists = (each: S) => isConstantSelect<S>(each, true);
   // With no data a field whose values are listed takes neither branch, so every option is read
   const base = retrieveFor();

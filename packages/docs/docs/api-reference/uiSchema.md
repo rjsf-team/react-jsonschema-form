@@ -670,6 +670,8 @@ Allows a user to provide labels for enum values in the schema. Can be an array (
 
 A map's keys are strings, so it names a string, number, boolean or `null` value by its `String()` form, and can't name an object or array value; use the array form for those. An object or array value without a name is labelled with its JSON.
 
+Where only the `then` and `else` of the field's `if` list its values, and the field has no `type` or one that allows an object or array, the array form counts the `enum` values of every branch, in the order the schema writes them. A value that two branches list counts once. On a boolean, the array names `true` first and `false` second instead, unless one branch's `enum` lists both, whose order it then follows.
+
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 
