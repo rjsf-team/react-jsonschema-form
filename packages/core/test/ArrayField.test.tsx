@@ -2802,6 +2802,15 @@ describe('ArrayField', () => {
           expect(optionLabels()).toEqual(offered);
           expect(screen.getByRole('option', { name: 'X', selected: true })).toBeInTheDocument();
         });
+        it('offers the options of the then where the else is a $ref only the validator can resolve', () => {
+          const $id = 'https://example.com/else.json';
+          createFormComponent(
+            { schema: langsOf({ ...perBranch, else: { $ref: $id } }) },
+            customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, enum: [{ k: 'x' }] }] } }),
+          );
+
+          expect(optionLabels()).toEqual(['A']);
+        });
         it('labels each option by its position among those of every branch', async () => {
           const { onChange } = createFormComponent({
             schema: langsOf({ ...perBranch, then: { enum: [{ k: 'a' }, { k: 'b' }] }, else: { enum: [{ k: 'x' }] } }),

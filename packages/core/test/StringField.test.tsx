@@ -1572,6 +1572,12 @@ describe('StringField', () => {
             ['1', '2', '3'],
           ],
           [
+            'enumNames in ui:options after a ui:enumNames, as over one of a ui:definitions entry',
+            { then: keys('a'), else: keys('x', 'y') },
+            { 'ui:enumNames': ['other'], 'ui:options': { enumNames: names } },
+            ['1', '2', '3'],
+          ],
+          [
             'ui:enumNames, counting an option its own branch rejects',
             { then: keys('a', 'b'), else: keys('x') },
             { 'ui:enumNames': names },

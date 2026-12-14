@@ -123,8 +123,13 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
         return [];
       }
       branchesRead.add(branch);
-      const retrieved = schemaUtils.retrieveSchema(branch);
-      return [...branchesOf(retrieved), retrieved];
+      try {
+        const retrieved = schemaUtils.retrieveSchema(branch);
+        return [...branchesOf(retrieved), retrieved];
+      } catch {
+        // A `$ref` to a schema only the validator was given, in a branch the values offered needn't take
+        return [];
+      }
     });
   // `base` is a merged copy for an option met with its parent's keywords, which has no `if`s to read
   const branched = option ? schemaUtils.retrieveSchema(option.option as S) : base;
@@ -162,7 +167,7 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
       const readsEnum = Array.isArray(each.enum) && !(booleanOptions && booleanListsConstantOptions<S>(each));
       const xxxOf = readsEnum ? undefined : getXxxOfOptions<S>(each);
       const finder = numbered[xxxOf?.key ?? 'enum'];
-      for (const value of xxxOf?.options.map(toConstant<S>) ?? each.enum ?? []) {
+      for (const value of xxxOf?.options.map(toConstant<S>) ?? each.enum!) {
         if (!finder.find(value)) {
           finder.add({ option: { value, label: '' }, listed: true });
         }
@@ -186,12 +191,14 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
     const entries: unknown = key && resolvedUiSchema[key];
     const inPlace = (given: unknown[], constants: unknown[], { find, options: listing }: OptionFinder<S>) =>
       constants.map((value) => given[listing.indexOf(find(value)!)]);
+    // `namedBy()` picks the list a boolean's names are read against
+    const names = !booleanOptions &&
+      Array.isArray(enumNames) &&
+      Array.isArray(each.enum) && { enumNames: inPlace(enumNames, each.enum, numbered.enum) };
     const byPosition = {
       ...resolvedUiSchema,
-      // `namedBy()` picks the list a boolean's names are read against
-      ...(!booleanOptions &&
-        Array.isArray(enumNames) &&
-        Array.isArray(each.enum) && { 'ui:enumNames': inPlace(enumNames, each.enum, numbered.enum) }),
+      // In both spellings, as whichever is written last is the one read
+      ...(names && { 'ui:enumNames': names.enumNames, 'ui:options': { ...resolvedUiSchema['ui:options'], ...names } }),
       ...(key &&
         Array.isArray(entries) &&
         isConstantOptionList<S>(options) && { [key]: inPlace(entries, options.map(toConstant<S>), numbered[key]) }),
