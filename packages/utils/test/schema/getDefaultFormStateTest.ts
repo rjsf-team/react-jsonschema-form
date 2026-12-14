@@ -625,6 +625,28 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
                 expect(value).toHaveProperty(['p', 'k'], 'c');
               }
             });
+            it("keeps the own const of the option the data picks where the const's value at the key meets another option too, on every pass", () => {
+              const schema = placed(
+                { t: 'x', k: 'a' },
+                {
+                  ...keyed,
+                  dependencies: {
+                    t: {
+                      oneOf: [
+                        { properties: { t: { enum: ['x', 'y'] }, k: { const: 'b' } } },
+                        { properties: { t: { const: 'x' }, k: { const: 'c' } } },
+                      ],
+                    },
+                  },
+                },
+              );
+              const formData = { p: { t: 'y' } };
+              for (const initialDefaultsGenerated of [false, true]) {
+                expect(
+                  getDefaultFormState({ validator: testValidator }, { schema, formData, initialDefaultsGenerated }),
+                ).toHaveProperty(['p', 'k'], 'b');
+              }
+            });
             describe.each<[string, RJSFSchema]>([
               ['a $ref', { $ref: '#/definitions/X' }],
               ['an allOf holding a $ref', { allOf: [{ $ref: '#/definitions/X' }] }],

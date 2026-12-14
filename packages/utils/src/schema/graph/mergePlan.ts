@@ -159,6 +159,10 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * that key, which `property` names only where its declaration reads that key's value alone
    */
   readonly entry?: string;
+  /** For the condition of a dependency's `oneOf` option, the node holding that `oneOf`, which the conditions of its
+   * other options share
+   */
+  readonly options?: NodeId;
 }
 
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
@@ -2165,9 +2169,10 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     reads?: readonly string[],
     property?: string,
     entry?: string,
+    options?: NodeId,
   ): boolean | undefined {
     this.readsData = true;
-    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property, entry };
+    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property, entry, options };
     const outcome = this.read(conditionRead(this.context, this.graph, checked));
     const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });
@@ -2425,7 +2430,16 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
         const ownValue = readsOnlyOwnValue(this.graph, option, key);
         return (
           condition !== undefined &&
-          this.holds(site, condition, site, undefined, ownValue ? [key] : undefined, ownValue ? key : undefined, key)
+          this.holds(
+            site,
+            condition,
+            site,
+            undefined,
+            ownValue ? [key] : undefined,
+            ownValue ? key : undefined,
+            key,
+            provider.node.id,
+          )
         );
       });
     if (valid.length !== 1) {

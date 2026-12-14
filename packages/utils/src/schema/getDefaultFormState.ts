@@ -4983,7 +4983,8 @@ type KeyedOptionPlan<S extends StrictRJSFSchema> = Pick<MergePlan<S>, 'graph' | 
 /** Whether `plan` merged the option a draft-07 `dependencies` entry's `oneOf` picks by its key's value, and the value
  * `givenConst` gives that key picks it too, so the `const`'s value rather than the user's picked it. The option merged
  * is the one whose condition the data met, whose properties drop the key; data holding another value at the key picks
- * another option, which stays the user's
+ * another option, which stays the user's. The `const`'s value picks an option only where it meets that option's
+ * condition and no other's of the same `oneOf`, as the plan picks one
  */
 function mergesKeyedOption<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
@@ -4996,7 +4997,13 @@ function mergesKeyedOption<S extends StrictRJSFSchema, F extends FormContextType
       condition.satisfied === true &&
       getByPath(givenConst, condition.entry) !== undefined &&
       chains.some((chain) => chain.get(PROPERTIES_KEY)?.drops === condition.entry) &&
-      checkCondition<S, F>(context, graph, condition, givenConst) === true,
+      checkCondition<S, F>(context, graph, condition, givenConst) === true &&
+      checked.every(
+        (other) =>
+          other.options !== condition.options ||
+          other.site === condition.site ||
+          checkCondition<S, F>(context, graph, other, givenConst) !== true,
+      ),
   );
 }
 

@@ -520,4 +520,27 @@ describe('an object const over the oneOf option a draft-07 dependencies entry pi
 
     expect(elementOf(node, 'input#root_p_k')).toHaveValue('zz');
   });
+
+  it("starts with the own const of the option the data picks where the const's value at the key meets another option too", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          ...p,
+          dependencies: {
+            t: {
+              oneOf: [
+                { properties: { t: { enum: ['x', 'y'] }, k: { const: 'b' } } },
+                { properties: { t: { const: 'x' }, k: { const: 'c' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, formData: { p: { t: 'y' } } });
+
+    expect(elementOf(node, 'input#root_p_k')).toHaveValue('b');
+  });
 });
