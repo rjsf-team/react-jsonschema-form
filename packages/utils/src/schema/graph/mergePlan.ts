@@ -1427,8 +1427,8 @@ function branchPair(
 }
 
 /** Returns whether `left` and `right`, or two properties they both declare, name different `const`s, which the merge
- * would keep the first of, a `const` the other's `enum` leaves out, which it keeps beside it, or `type`s no value meets
- * both of, each read along its `$ref`s. Given the schemas `beside` the two, only a conflict no data escapes counts: two
+ * would keep the first of, a `const` the other's `enum` leaves out, which it keeps beside it, `enum`s sharing no value or
+ * `type`s no value meets both of, each read along its `$ref`s. Given the schemas `beside` the two, only a conflict no data escapes counts: two
  * properties conflict where an object has to hold them. `seen` holds the pairs compared so far, which recursive
  * definitions meet again: one that conflicts ends the whole comparison, so a pair met again adds nothing
  */
@@ -1455,6 +1455,7 @@ function pairConflicts(
         (part.const !== undefined && other.const !== undefined && !deepEquals(part.const, other.const)) ||
         outsideEnum(part.const, other.enum) ||
         outsideEnum(other.const, part.enum) ||
+        (part.enum !== undefined && other.enum?.every((value) => outsideEnum(value, part.enum))) ||
         (part.type !== undefined &&
           other.type !== undefined &&
           narrowedTypes([part.type].flat(), [other.type].flat()).length === 0) ||

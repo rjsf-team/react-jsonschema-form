@@ -2183,19 +2183,46 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { $ref: '#/definitions/A', title: 'X', properties: { x: { title: 'X x' } } },
       ]);
     });
-    it("leaves the annotations of an allOf entry's definition to those of the field's", () => {
+    it("keeps an allOf entry's $ref beside the keywords of the field's definition, whose annotations win", () => {
+      const { title, properties, required } = definitions.A as RJSFSchema;
       expect(optionsOf(under.allOf(named('A'), named('X', 'Y')))).toEqual([
-        { $ref: '#/definitions/A', properties: { x: string }, required: ['x'] },
-        { $ref: '#/definitions/A', properties: { y: string }, required: ['y'] },
+        { $ref: '#/definitions/X', title, properties, required },
+        { $ref: '#/definitions/Y', title, properties, required },
       ]);
+    });
+    it.each([
+      ['then', 'Code'],
+      ['allOf', 'Text'],
+    ] as const)('titles a property both definitions declare by $ref under %s as its %s', (key, title) => {
+      const holding = (name: string): RJSFSchema => ({ properties: { p: named(name)[0] } });
+      const root: RJSFSchema = {
+        definitions: { ...definitions, A: holding('Text'), X: holding('Code') },
+        properties: { p: { type: 'object', ...under[key](named('A'), named('X')) } },
+      };
+      const context = { validator: testValidator };
+      const [option] = retrieveSchema(context, root.properties!.p as RJSFSchema, root).oneOf as RJSFSchema[];
+      const p = retrieveSchema(context, option, root).properties!.p as RJSFSchema;
+      expect(retrieveSchema(context, p, root)).toMatchObject({ title, maxLength: 3 });
+    });
+    it("keeps an allOf entry's pair whose definitions conflict over a property data can leave out, as the field's", () => {
+      const typed = (type: 'string' | 'number'): RJSFSchema => ({
+        properties: { b: { type: 'object', properties: { k: { type } } } },
+      });
+      const root: RJSFSchema = {
+        definitions: { A: typed('string'), X: typed('number') },
+        properties: { p: { type: 'object', ...under.allOf(named('A'), named('X')) } },
+      };
+      const { oneOf } = retrieveSchema({ validator: testValidator }, root.properties!.p as RJSFSchema, root);
+      expect(JSON.parse(JSON.stringify(oneOf))).toEqual(named('A'));
     });
     it.each(['then', 'allOf'] as const)(
       'leaves out a pair whose definitions no data meets both of, under %s',
       (key) => {
         const pairs = (own: RJSFSchema[], other: RJSFSchema[]) =>
           optionsOf({ type: 'object', ...under[key](own, other) })?.map((option) => (option as RJSFSchema).$ref);
-        expect(pairs(named('A', 'B'), named('A2', 'B2'))).toEqual(['#/definitions/A', '#/definitions/B']);
-        expect(pairs(named('Text', 'Size'), named('Code'))).toEqual(['#/definitions/Text']);
+        const kept = key === 'then' ? ['A', 'B'] : ['A2', 'B2'];
+        expect(pairs(named('A', 'B'), named('A2', 'B2'))).toEqual(kept.map((name) => `#/definitions/${name}`));
+        expect(pairs(named('Text', 'Size'), named('Code'))).toHaveLength(1);
       },
     );
     it.each(['then', 'allOf'] as const)('leaves out a pair whose definitions the merge rejects, under %s', (key) => {
@@ -2208,9 +2235,11 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         definitions: { A: kind('a', 'a1'), B: kind('b', 'b1'), X: kind('a', 'a2'), Y: kind('b', 'b2') },
         properties: { p: field },
       };
-      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toMatchObject([
-        { $ref: '#/definitions/A', properties: { a2: string } },
-        { $ref: '#/definitions/B', properties: { b2: string } },
+      const context = { validator: testValidator };
+      const options = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
+      expect(options.map((option) => Object.keys(retrieveSchema(context, option, root).properties!).sort())).toEqual([
+        ['a1', 'a2', 'kind'],
+        ['b1', 'b2', 'kind'],
       ]);
     });
     it.each([
@@ -2224,11 +2253,12 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         const X: RJSFSchema = {
           $id: 'https://example.com/x',
           title: 'X',
-          properties: { a: { $ref: '#/definitions/L' }, x: { $ref: '#/definitions/L' } },
+          properties: { a: { title: 'X a', $ref: '#/definitions/L' }, x: { $ref: '#/definitions/L' } },
           definitions: { L: { type: 'string', maxLength: 3 } },
         };
+        const A: RJSFSchema = { title: 'A', properties: { kind: { const: 'a' }, a: { title: 'A a' } } };
         const field: RJSFSchema = { type: 'object', ...under[key](named('A'), [{ $ref: ref }]) };
-        const root: RJSFSchema = { definitions: { ...definitions, X }, properties: { p: field } };
+        const root: RJSFSchema = { definitions: { ...definitions, A, X }, properties: { p: field } };
         const context = { validator: testValidator };
         const [option] = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
         const { properties = {} } = retrieveSchema(context, option, root);
@@ -2241,11 +2271,18 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       expect(optionsOf(under.then(named('Never', 'A'), named('X')))).toHaveLength(1);
       expect(optionsOf(under.then(named('A'), named('Never')))).toEqual(named('Never'));
     });
+    it("keeps a then's list where only the merge finds its definition and the field's in conflict", () => {
+      const listing = (type: 'string' | 'number'): RJSFSchema => ({ type: 'array', items: { type } });
+      const root: RJSFSchema = {
+        definitions: { A: listing('string'), X: listing('number') },
+        properties: { p: under.then(named('A'), named('X')) },
+      };
+      const { oneOf } = retrieveSchema({ validator: testValidator }, root.properties!.p as RJSFSchema, root);
+      expect(oneOf).toEqual(named('X'));
+    });
     it("keeps the false an allOf entry's pair merges to, as for an option that is false", () => {
       expect(optionsOf(under.allOf(named('A'), named('Never')))).toEqual([false]);
-      expect(optionsOf(under.allOf(named('Never'), named('X')))).toEqual([
-        { $ref: '#/definitions/Never', title: 'X', properties: { x: string }, required: ['x'] },
-      ]);
+      expect(optionsOf(under.allOf(named('Never'), named('X')))).toEqual([false]);
     });
     it('reads a chain of $refs, the keywords beside each before its definition, and a definition that is true', () => {
       const beside = { ...named('Alias')[0], title: 'Own', properties: { z: string }, required: ['z'] };
@@ -2323,12 +2360,12 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       expect(retrieved({ oneOf: [nested(1)], allOf: [{ oneOf: [nested(3)] }] })).toEqual({ oneOf: [nested(1)] });
       expect(retrieved({ allOf: [nested(1, 2), nested(2, 3), nested(1, 3)] })).toEqual({ ...nested(1, 2), not: {} });
     });
-    it('leaves lists the merge rejects without pairing every option of each', () => {
+    it('takes no value for lists sharing none, without pairing every option of each', () => {
       const listed = (from: number): RJSFSchema => ({
         oneOf: Array.from({ length: 15 }, (_, at) => ({ enum: [from + at] })),
       });
       const allOf = Array.from({ length: 7 }, (_, at) => listed(at * 15));
-      expect(retrieved({ allOf })).not.toHaveProperty('not');
+      expect(retrieved({ allOf })).toHaveProperty('not', {});
     });
     it('takes values where the merge alone rejects each pair, over a property data can leave out', () => {
       const typed = (type: 'string' | 'number'): RJSFSchema => ({ oneOf: [{ properties: { p: { type } } }] });

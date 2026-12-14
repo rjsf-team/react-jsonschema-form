@@ -1,10 +1,11 @@
+import { UI_DEFINITION_ORIGIN_KEY } from '../constants.ts';
 import { TranslatableString } from '../enums.ts';
 import { fieldPathFromList } from '../fieldPath.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
-import { definitionRef, mergeOptionDefinitions } from '../resolveUiSchema.ts';
+import { definitionRef, definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
 import type {
   FieldPathList,
   FormContextType,
@@ -123,11 +124,21 @@ export function renderedOptionsUiSchema<
   return ordered;
 }
 
+/** Returns the uiSchema entry `entry` as it was before `resolveUiSchema()` merged `ui:definitions` entries under it, which
+ * for a merged option are those of every option it was built from
+ */
+function entryAsWritten(entry: unknown): unknown {
+  return isObject(entry) && UI_DEFINITION_ORIGIN_KEY in entry
+    ? entryAsWritten((entry[UI_DEFINITION_ORIGIN_KEY] as { local: unknown }).local)
+    : entry;
+}
+
 /** Returns, for each option `view`, a field's schema `retrieveSchema()` handed out, offers, the title of an option a
  * merge of lists built: the names of the options it was built from, each named once, in the order they were merged,
  * joined pairwise by `translateString`'s `TranslatableString.MergedOptionTitle`, where at least two differ. The option
  * of the field's own list it was built from is named by its uiSchema entry's title first, see
- * `renderedOptionsUiSchema()`, and each other option by its `title`; options equal but for their annotations only
+ * `renderedOptionsUiSchema()`, each other option by that of the `ui:definitions` entry its `$ref`
+ * names, and either by its `title` where it has none; options equal but for their annotations only
  * relabel each other, so the name of the one whose annotations the option renders stands for them all, even as the
  * only one, unless the uiSchema names another: a branch's list's over the options it is merged over, else the first
  * the merge took, as a conjunction keeps the first's; one of the same name only repeats the other. An option repeating
@@ -141,8 +152,8 @@ export function renderedOptionsUiSchema<
  * @param view - The field's schema as `retrieveSchema()` handed it out
  * @param rootSchema - The root schema
  * @param translateString - The registry's string translator
- * @param [uiSchemaDefinitions] - The registry's `ui:definitions`, whose entry for an option of the field's own list
- *   written as a `$ref` titles it where its `uiSchema` entry gives no title, as `mergeOptionDefinitions()` merges it
+ * @param [uiSchemaDefinitions] - The registry's `ui:definitions`, whose entry for an option written as a `$ref` titles
+ *   it, one of the field's own list where its `uiSchema` entry gives no title, as `mergeOptionDefinitions()` merges it
  * @returns - The title of each option, or undefined where `view` offers none
  */
 export function renderedOptionTitles<
@@ -182,19 +193,24 @@ export function renderedOptionTitles<
       return undefined;
     }
     const writtenOption = writtenAt === undefined ? undefined : written?.[writtenAt];
-    const entry =
-      writtenAt === undefined
-        ? undefined
-        : // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position, and those merged from
-          // several lists' hold the titles of the other lists' options too
-          mergeOptionDefinitions<T, S, F>(
-            [definitionRef(writtenOption)],
-            [byOption ? byOption.get(writtenOption) : entries[ordered ? position : writtenAt]] as UiSchema<T, S, F>[],
-            { rootSchema, uiSchemaDefinitions },
-          )[0];
     const isWritten = (source: unknown) => writtenAt !== undefined && source === writtenOption;
-    const own = sources.map((source) => optionName(source, rootSchema, isWritten(source) ? entry : undefined));
-    const fromUi = sources.map((source) => isWritten(source) && optionName(undefined, rootSchema, entry) !== undefined);
+    const taken = definitionRefs(listed.options[position]);
+    const entryOf = (source: unknown) => {
+      // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position, and those merged from
+      // several lists' hold the titles of the other lists' options too
+      const listedEntry = isWritten(source) ? entries[ordered ? position : writtenAt!] : undefined;
+      const ref = definitionRef(source);
+      return mergeOptionDefinitions<T, S, F>(
+        // An option only relabelling the field's leaves the rendered one without its `ui:definitions` entry
+        [isWritten(source) || (ref !== undefined && taken.includes(ref)) ? ref : undefined],
+        [byOption ? byOption.get(source) : entryAsWritten(listedEntry)] as UiSchema<T, S, F>[],
+        { rootSchema, uiSchemaDefinitions },
+      )[0];
+    };
+    const own = sources.map((source) => optionName(source, rootSchema, entryOf(source)));
+    const fromUi = sources.map(
+      (source) => isWritten(source) && optionName(undefined, rootSchema, entryOf(source)) !== undefined,
+    );
     return { own, fromUi, sources, steps: stepsOf[position], paths: pathsOf[position], writtenAt, writtenOption };
   });
   // The options each source repeats but for their annotations, by the merge path of their list, since an `allOf` entry

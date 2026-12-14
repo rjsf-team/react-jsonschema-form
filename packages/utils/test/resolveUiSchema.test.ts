@@ -709,18 +709,39 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
       ]);
     });
 
-    it("titles each pair by the entry of the field's own option, not the other's", () => {
+    it('titles each pair by the entry of each option it was built from', () => {
       const rootSchema: RJSFSchema = { $defs: lists, oneOf: [{ $ref: '#/$defs/A' }], if: true, then: list };
       const context = { validator: getTestValidator({}) };
       const [option] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
       const view = retrieveSchema(context, option, rootSchema);
       const uiSchema = resolveUiSchema(view, undefined, makeRegistry(rootSchema, { '#/$defs/A': A, '#/$defs/X': X }));
       expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator)).toEqual([
-        'Option 1, P',
-        'Option 1, Q',
-        'Option 2, P',
-        'Option 2, Q',
+        'R, P',
+        'R, Q',
+        'T, P',
+        'T, Q',
       ]);
+    });
+
+    it("titles a pair by its options' own ui:definitions entries, read apart from the merged one", () => {
+      const ref = (name: string): RJSFSchema => ({ $ref: `#/$defs/${name}` });
+      const rootSchema: RJSFSchema = {
+        $defs: {
+          P: { properties: { p: string } },
+          R: { properties: { r: string } },
+          A: { oneOf: [ref('P')] },
+          X: { oneOf: [ref('R')] },
+        },
+        oneOf: [ref('A')],
+        if: true,
+        then: { oneOf: [ref('X')] },
+      };
+      const context = { validator: getTestValidator({}) };
+      const [option] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
+      const view = retrieveSchema(context, option, rootSchema);
+      const entries = { '#/$defs/P': titled('uiP'), '#/$defs/R': titled('uiR') };
+      const uiSchema = resolveUiSchema(view, undefined, makeRegistry(rootSchema, entries));
+      expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator, entries)).toEqual(['uiR, uiP']);
     });
 
     it('leaves the entries by position where a definition declares no list to trace the options to', () => {

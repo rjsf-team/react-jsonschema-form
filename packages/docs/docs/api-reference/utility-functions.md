@@ -3161,7 +3161,7 @@ Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from
 ### renderedOptionTitles\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns, for each option a field renders, the title of an option built by merging lists, as `MultiSchemaField` and `LayoutMultiSchemaField` label it.
-An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, or else its `title`, and each other option by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
+An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, each other option by the `ui:title` of the `ui:definitions` entry its `$ref` names, and either, where it has none, by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
 Where one of them is named, an untitled one is named by its place in its list with `TranslatableString.OptionPrefix`, as "A, Option 2".
 Options equal but for their annotations are named once, by the one whose annotations the option renders, unless the field's uiSchema entry gives one a `ui:title`: a `then`, `else` or `dependencies` option over the option it is merged over, and otherwise the first the merge took, as an `allOf` keeps the first's; one with the same name only repeats the other.
 An option repeating more than one option of a list it wins over renames none of them.
@@ -3176,7 +3176,7 @@ Known limitation: a `title` written beside a field option's `$ref`, as `{ $ref: 
 - view: S - The field's schema as `retrieveSchema()` handed it out
 - rootSchema: S - The root schema
 - translateString: Registry&lt;T, S, F>['translateString'] - The registry's string translator
-- [uiSchemaDefinitions]: Registry&lt;T, S, F>['uiSchemaDefinitions'] - The registry's `ui:definitions`, whose entry for an option of the field's own list written as a `$ref` titles it where its `uiSchema` entry gives no `ui:title`
+- [uiSchemaDefinitions]: Registry&lt;T, S, F>['uiSchemaDefinitions'] - The registry's `ui:definitions`, whose entry for an option written as a `$ref` titles it, one of the field's own list where its `uiSchema` entry gives no `ui:title`
 
 #### Returns
 

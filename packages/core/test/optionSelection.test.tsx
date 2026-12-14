@@ -4825,27 +4825,70 @@ describe('option selection as form state', () => {
       expect(node.querySelector('#root_p_t')).toHaveValue('x');
     });
 
-    it.each(branches)(
-      "labels each pair under %s by the entry of the field's own option, not the other's",
-      (_, branch) => {
-        const entriesOf = (...titles: string[]): UiSchema => ({
-          oneOf: titles.map((title) => ({ 'ui:title': title })),
+    it.each(branches)('labels each pair under %s by the entry of each option it was built from', (kind, branch) => {
+      const entriesOf = (...titles: string[]): UiSchema => ({ oneOf: titles.map((title) => ({ 'ui:title': title })) });
+      const p: RJSFSchema = { type: 'object', oneOf: [A], ...branch(X) };
+      const labelsFor = (entries: Record<string, UiSchema>) => {
+        const { node, unmount } = createFormComponent({
+          schema: { definitions, type: 'object', properties: { p } },
+          uiSchema: { 'ui:definitions': entries },
         });
-        const p: RJSFSchema = { type: 'object', oneOf: [A], ...branch(X) };
-        const labelsFor = (entries: Record<string, UiSchema>) => {
-          const { node, unmount } = createFormComponent({
-            schema: { definitions, type: 'object', properties: { p } },
-            uiSchema: { 'ui:definitions': entries },
-          });
-          const labels = [...selectOf(node, 'root_p__oneof_select2').options].map(({ text }) => text);
-          unmount();
-          return labels;
-        };
-        const entriesOfX = { [X.$ref!]: entriesOf('R', 'T') };
-        expect(labelsFor(entriesOfX)).toEqual(['r, p', 'r, q', 't, p', 't, q']);
-        expect(labelsFor({ ...entriesOfX, [A.$ref!]: entriesOf('P', 'Q') })).toEqual(['r, P', 'r, Q', 't, P', 't, Q']);
-      },
-    );
+        const labels = [...selectOf(node, 'root_p__oneof_select2').options].map(({ text }) => text);
+        unmount();
+        return labels;
+      };
+      const pairs = (own: string[], other: string[]) =>
+        kind === 'a then'
+          ? other.flatMap((second) => own.map((first) => `${second}, ${first}`))
+          : own.flatMap((first) => other.map((second) => `${first}, ${second}`));
+      const entriesOfX = { [X.$ref!]: entriesOf('R', 'T') };
+      expect(labelsFor(entriesOfX)).toEqual(pairs(['p', 'q'], ['R', 'T']));
+      expect(labelsFor({ ...entriesOfX, [A.$ref!]: entriesOf('P', 'Q') })).toEqual(pairs(['P', 'Q'], ['R', 'T']));
+    });
+
+    it.each(branches)("labels a pair under %s by its options' own ui:definitions entries", (kind, branch) => {
+      const [P, R] = ['P', 'R'].map((name): RJSFSchema => ({ $ref: `#/definitions/${name}` }));
+      const option = (key: string): RJSFSchema => ({ title: key, type: 'object', properties: { [key]: string } });
+      const { node } = createFormComponent({
+        schema: {
+          definitions: {
+            P: option('p'),
+            R: option('r'),
+            A: { title: 'A', type: 'object', oneOf: [P] },
+            X: { title: 'X', type: 'object', oneOf: [R] },
+          },
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [A], ...branch(X) } },
+        },
+        uiSchema: {
+          'ui:definitions': {
+            [A.$ref!]: { 'ui:title': 'uiA' },
+            [X.$ref!]: { 'ui:title': 'uiX' },
+            [P.$ref!]: { 'ui:title': 'uiP' },
+            [R.$ref!]: { 'ui:title': 'uiR' },
+          },
+        },
+      });
+      expect([...node.querySelectorAll('select option')].map(({ textContent }) => textContent)).toEqual([
+        'uiA, uiX',
+        kind === 'a then' ? 'uiR, uiP' : 'uiP, uiR',
+      ]);
+    });
+
+    it("labels an option a then only relabels as it is headed, without the then's ui:definitions entry", () => {
+      const option: RJSFSchema = { type: 'object', properties: { a: string } };
+      const p: RJSFSchema = { type: 'object', oneOf: [A], if: true, then: { oneOf: [X] } };
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { A: { title: 'A', ...option }, X: { title: 'X', ...option } },
+          type: 'object',
+          properties: { p },
+        },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { 'ui:title': 'uiX' } } },
+      });
+      expect(node.querySelector('select option')).toHaveTextContent(/^X$/);
+      expect(node.querySelector('legend')).toHaveTextContent(/^X$/);
+    });
   });
 
   it('leaves out of a select each constant the lists of two allOf entries do not share (#6033)', () => {
