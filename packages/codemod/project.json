@@ -1,8 +1,9 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "//namedInputs": "testExtras adds the v7 upgrade-guide entries, whose `diff codemod` blocks test/guide.test.ts runs the transforms on, and the guide's vocabulary, which test/skill.test.ts checks the skill's names against; without them a warm cache serves a stale pass when one changes",
+  "//namedInputs": "testExtras adds the v7 upgrade-guide entries, whose `diff codemod` blocks test/guide.test.ts runs the transforms on, and the guide's vocabulary, which test/skill.test.ts checks the skill's names against, and the marketplace file it checks the plugin against; without them a warm cache serves a stale pass when one changes",
   "namedInputs": {
     "testExtras": [
+      "{workspaceRoot}/.claude-plugin/marketplace.json",
       "{workspaceRoot}/packages/docs/docs/migration-guides/v7/*.md",
       "{workspaceRoot}/packages/docs/plugins/upgrade-guide/vocabulary.js"
     ]

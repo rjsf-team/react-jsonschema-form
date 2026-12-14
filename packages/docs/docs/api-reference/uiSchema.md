@@ -670,6 +670,8 @@ Allows a user to provide labels for enum values in the schema. Can be an array (
 
 A map's keys are strings, so it names a string, number, boolean or `null` value by its `String()` form, and can't name an object or array value; use the array form for those. An object or array value without a name is labelled with its JSON.
 
+Where only the `then` and `else` of the field's `if` list its values, and the field has no `type` or one that allows an object, array or boolean, the array form counts the `enum` values of every branch, in the order the schema writes them. A value that two branches list counts once. On a boolean, the array names `true` first and `false` second instead, unless one branch's `enum` lists both, whose order it then follows.
+
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 
@@ -1202,6 +1204,10 @@ Because the third element in the `schema` does not have an associated element in
 
 :::
 
+Where the options are constants that only the `then` and `else` of the field's `if` list, and the field has no `type` or one that allows an object, array or boolean, the entries count the `anyOf` options of every branch, in the order the schema writes them.
+An option that two branches list counts once.
+On a boolean, the options of the branch `true` takes come first, whichever branch that is.
+
 ### oneOf
 
 The uiSchema will work with elements inside an `oneOf` as long as the uiSchema defines the `oneOf` key at the same level as the `oneOf` within the `schema`.
@@ -1246,6 +1252,8 @@ const uiSchema: UiSchema = {
 As in the [`anyOf`](#anyof) example, the third element keeps its original title.
 
 :::
+
+Entries for constants that only the branches of an `if` list count the `oneOf` options of every branch, as [`anyOf`](#anyof) entries do.
 
 ## Theme Options
 

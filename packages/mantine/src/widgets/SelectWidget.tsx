@@ -98,6 +98,11 @@ export default function SelectWidget<
     widgetAriaProps<T, S, F>({ ...props, 'aria-label': props['aria-label'] || optionsAriaLabel }),
   );
 
+  // Mantine writes the `error` it is given into the chevron's `data-error` as text, and the elements the messages are
+  // rendered as have none of their own
+  const widgetError = getWidgetError<T, S, F>(props);
+  const error = Array.isArray(widgetError) ? Object.assign(widgetError, { toString: () => 'true' }) : widgetError;
+
   const sharedProps = {
     id,
     name: htmlName || id,
@@ -110,7 +115,7 @@ export default function SelectWidget<
     placeholder,
     disabled: disabled || readonly,
     ...getRequiredProps<T, S, F>(props),
-    error: getWidgetError<T, S, F>(props),
+    error,
     searchable: true,
     filter: optionsFilter,
     comboboxProps: { withinPortal: false },

@@ -1,5 +1,6 @@
 import { fieldLabelId } from '@rjsf/utils';
 import type { FieldProps, RJSFSchema, UiSchema, WidgetProps } from '@rjsf/utils';
+import { customizeValidator } from '@rjsf/validator-ajv8';
 import { userEvent } from '@testing-library/user-event';
 
 import {
@@ -141,6 +142,69 @@ describe('BooleanField', () => {
         formData: value,
       });
       expect(radioTexts(node)).toEqual(['On', 'Off']);
+    });
+    it('leaves out a value that takes a $ref only the validator can resolve where no branch lists any', () => {
+      const $id = 'https://example.com/else.json';
+      const { node } = createFormComponent(
+        {
+          schema: { type: 'boolean', if: { const: true }, then: {}, else: { $ref: $id } },
+          uiSchema: { 'ui:widget': 'radio' },
+          formData: true,
+        },
+        customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Else' }] } }),
+      );
+      expect(radioTexts(node)).toEqual(['Yes']);
+    });
+    it.each<[string, RJSFSchema, RJSFSchema, UiSchema, string]>([
+      [
+        'oneOf entry',
+        { oneOf: [{ const: true }] },
+        { oneOf: [{ const: false }] },
+        { oneOf: [{ 'ui:title': '1' }, { 'ui:title': '2' }] },
+        '2',
+      ],
+      [
+        'ui:enumNames, in the order of an enum holding both',
+        { enum: [false, true] },
+        { enum: [false] },
+        { 'ui:enumNames': ['1', '2'] },
+        '1',
+      ],
+    ])('counts the values listed beside such a $ref, which are left out, for its %s', (_, then, other, ui, shown) => {
+      const $id = 'https://example.com/then.json';
+      const { node } = createFormComponent(
+        {
+          schema: { type: 'boolean', if: { const: true }, then: { $ref: $id, ...then }, else: other },
+          uiSchema: { 'ui:widget': 'radio', ...ui },
+          formData: false,
+        },
+        customizeValidator({ ajvOptionsOverrides: { schemas: [{ $id, title: 'Then' }] } }),
+      );
+      expect(radioTexts(node)).toEqual([shown]);
+    });
+    it.each<[string, RJSFSchema, string[]]>([
+      ['both branches', { then: { oneOf: [{ const: true }] }, else: { oneOf: [{ const: false }] } }, ['1', '2']],
+      [
+        'both branches, false first,',
+        { if: { const: false }, then: { oneOf: [{ const: false }] }, else: { oneOf: [{ const: true }] } },
+        ['1', '2'],
+      ],
+      ['one branch', { then: {}, else: { oneOf: [{ const: false }] } }, ['Yes', '1']],
+      [
+        'one branch beside an enum',
+        { then: {}, else: { enum: [true, false], oneOf: [{ const: false, title: 'titled' }] } },
+        ['true', '1'],
+      ],
+    ])('labels each value by its oneOf entry, counting the constants %s list', (_, branches, shown) => {
+      for (const value of [true, false]) {
+        const { node, unmount } = createFormComponent({
+          schema: { type: 'boolean', if: { const: true }, ...branches },
+          uiSchema: { 'ui:widget': 'radio', oneOf: [{ 'ui:title': '1' }, { 'ui:title': '2' }] },
+          formData: value,
+        });
+        expect(radioTexts(node)).toEqual(shown);
+        unmount();
+      }
     });
     it.each<[string, RJSFSchema]>([
       ['both branches', { if: { const: true }, then: { enum: [true] }, else: { enum: [false] } }],

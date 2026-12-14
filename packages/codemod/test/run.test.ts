@@ -970,6 +970,90 @@ describe('run()', () => {
       },
     );
 
+    it.each([
+      ['daisyui', 'error-list', null],
+      ['daisyui', 'error-list', 'mui'],
+      ['core', 'errors', null],
+      ['core', 'errors', 'antd'],
+    ])('keeps a class a %s app extends (`.%s`) where its rule is in a stylesheet under %s', (theme, name, shared) => {
+      const manifest = (of: string | null) =>
+        JSON.stringify({ dependencies: of ? { '@rjsf/core': '^6.0.0', [`@rjsf/${of}`]: '^6.0.0' } : {} });
+      const [partial, app] = [`.${name} {}\n`, `@use "../shared/a";\n.x { @extend .${name}; }\n`];
+      write('package.json', '{}');
+      write('shared/package.json', manifest(shared));
+      write('shared/_a.scss', partial);
+      write('app/package.json', manifest(theme));
+      write('app/b.scss', app);
+      write('app/c.scss', '.description-field, .required {}\n');
+      const { entries } = run({ paths: [], cwd, css: ['shared', 'app'] });
+      expect([read('shared/_a.scss'), read('app/b.scss')]).toEqual([partial, app]);
+      expect(entries).toContainEqual(
+        expect.objectContaining({
+          file: join('app', 'b.scss'),
+          status: 'possible',
+          note: expect.stringContaining('doesn’t compile') as string,
+        }),
+      );
+      // One no `@extend` names is still renamed
+      expect(read('app/c.scss')).toContain('rjsf-');
+    });
+
+    it('renames a class one app’s theme keeps in another app, where no `@extend` names it', () => {
+      for (const theme of ['mui', 'daisyui']) {
+        write(`${theme}/package.json`, `{ "dependencies": { "@rjsf/${theme}": "^6.0.0" } }`);
+        write(`${theme}/app.css`, '.error-list, :not(.error-list) {}\n');
+      }
+      run({ paths: [], cwd, css: ['mui', 'daisyui'] });
+      expect(read('mui/app.css')).toBe('.error-list, :not(.error-list) {}\n');
+      expect(read('daisyui/app.css')).toBe('.rjsf-errors, :not(.rjsf-errors) {}\n');
+    });
+
+    it.each([
+      ['scss', '@use "forms";\n.p { @include forms.errors; }\n', '.errors {}\n.x { @extend .errors; }\n', true],
+      ['less', '.p { #ns.errors(); }\n#ns { .errors() {} }\n', '.errors {}\n.x { .errors(); }\n', false],
+    ])(
+      'reads a Sass module’s member as no call of a class, and a namespaced Less call as one: %s',
+      (extension, shared, app, isRenamed) => {
+        write('package.json', '{}');
+        write('shared/package.json', '{}');
+        write(`shared/b.${extension}`, shared);
+        write('app/package.json', '{ "dependencies": { "@rjsf/core": "^6.0.0" } }');
+        write(`app/c.${extension}`, app);
+        run({ paths: [], cwd, css: ['shared', 'app'] });
+        expect(read(`shared/b.${extension}`)).toBe(shared);
+        expect(read(`app/c.${extension}`)).toBe(isRenamed ? app.replaceAll('.errors', '.rjsf-errors') : app);
+      },
+    );
+
+    it.each([
+      ['less', '.t({ .required .form-control[readonly] {} });\n'],
+      ['less', '.t({ :not(.required .form-control) {} });\n'],
+      ['scss', '$sel: ".required";\n.required .btn[disabled], :not(.required .btn) {}\n'],
+      ['css', '@custom-selector :--x .required .btn;\n.a { content: ".required"; }\n'],
+    ])('reads a selector in a %s stylesheet as no Less call or lookup: %s', (extension, source) => {
+      write(`a.${extension}`, source);
+      write(`b.${extension}`, '.required {}\n');
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read(`b.${extension}`)).toBe('.rjsf-required {}\n');
+    });
+
+    it.each([
+      '{ @media (min-width: .required[width]) {} }',
+      '{ @media (min-width:max(1px, .required[width])) {} }',
+      '{ .a when (.required[width] = 1) {} }',
+      '{ width: .required.m[width] }',
+      '{ .required > .m; }',
+      '{ color: red; }, .required[width]',
+      '{ .a {} }, .required[width], { .b {} }',
+      'rgb(0, 0, 0), .required[width], { .a {} }',
+      '{ .a when (lightness(@b) > .required[width]) {} }',
+    ])('keeps a class that `%s` calls or looks up beside or in rules given to a Less mixin', (args) => {
+      write('a.less', `.t(${args});\n`);
+      write('b.less', '.required {}\n');
+      run({ paths: [], cwd, css: ['.'], theme: 'core' });
+      expect(read('b.less')).toBe('.required {}\n');
+    });
+
     it('renames a class a CSS module extends in its own rules', () => {
       write('app.css', '.errors {}\n');
       write('Form.module.scss', '.errors {}\n.a { @extend .errors; composes: errors; }\n');

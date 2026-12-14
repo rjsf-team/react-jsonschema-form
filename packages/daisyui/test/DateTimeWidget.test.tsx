@@ -587,6 +587,8 @@ describe('DateTimeWidget', () => {
       ["has only a polyfill's `showPopover()`", rejectPopoverOpen],
       // As a DOM shim in a consumer's tests can, which would otherwise throw from the layout effect
       ['knows `:popover-open` but has no `showPopover()`', removeShowPopover],
+      // As the `css.escape` polyfill `@testing-library/jest-dom` loads leaves it in a jsdom that has no `CSS` of its own
+      ['has a `CSS` with no `supports()`', () => Reflect.set(CSS, 'supports', undefined)],
     ])("in the field's flow just below its trigger, unplaced, where the browser %s", async (_, removePopovers) => {
       removePopovers();
       const trigger = renderAt({ top: 30, left: 10 });

@@ -65,6 +65,7 @@ import {
 } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
 import { useSchemaFieldPlan } from './SchemaField.tsx';
+import { readListedOptions } from './useListedOptions.ts';
 
 /** The array buttons' event, taken from the published handler type so the internal handlers can't drift from it */
 type ArrayButtonEvent = Parameters<ArrayFieldTemplateProps['onAddClick']>[0];
@@ -324,7 +325,12 @@ function ArrayAsMultiSelect<
   // A `null` held by a `type` list naming `array` is no selection, where the widget would read it as one and keep it
   // beside the option checked. Any other value that isn't an array is the one selection it holds
   const items: T[] = props.formData ?? [];
-  const { widgets, schemaUtils, globalUiOptions } = registry;
+  const { widgets, schemaUtils, globalUiOptions, rootSchema, uiSchemaDefinitions } = registry;
+  // All of the registry the options are read from, so a new `formContext` alone doesn't read a long list again
+  const optionsRegistry = useMemo(
+    () => ({ rootSchema, schemaUtils, uiSchemaDefinitions }),
+    [rootSchema, schemaUtils, uiSchemaDefinitions],
+  );
   // Each item is checked with its own value, never the array's, so the options are those of the items with no value,
   // each kept below where the items resolved for it as the item's value still offer it. Memoized since items that merge
   // in the option the value matches, beside `dependencies`, would otherwise be a new schema each render
@@ -340,13 +346,16 @@ function ArrayAsMultiSelect<
   // Memoized since tracing the entries compares each option with each written one. Matches `SchemaField`'s single
   // select, so the `ui:definitions` entries of the options and of an `items` `$ref` apply here too
   const orderedItemsUiSchema = useMemo(
-    () => orderedOptionsUiSchema<T[], S, F>(schema.items as S, itemsUiSchema, itemsSchema, registry),
-    [schema.items, itemsUiSchema, itemsSchema, registry],
+    () => orderedOptionsUiSchema<T[], S, F>(schema.items as S, itemsUiSchema, itemsSchema, optionsRegistry),
+    [schema.items, itemsUiSchema, itemsSchema, optionsRegistry],
   );
-  // Memoized apart from the selection, which only adds back the options it holds or held
+  // Where an `if` decides the options, those of every branch are read, since items resolved with no value list only those
+  // of the branch `{}` takes. Memoized apart from the selection, which only adds back the options it holds or held
   const listedOptions = useMemo(
-    () => getListedOptions<T[], S, F>(schema.items as S, itemsSchema, orderedItemsUiSchema, schemaUtils),
-    [schema.items, itemsSchema, orderedItemsUiSchema, schemaUtils],
+    () =>
+      readListedOptions<T[], S, F>(schema.items as S, itemsUiSchema, orderedItemsUiSchema, optionsRegistry) ??
+      getListedOptions<T[], S, F>(schema.items as S, itemsSchema, orderedItemsUiSchema, schemaUtils),
+    [schema.items, itemsUiSchema, itemsSchema, orderedItemsUiSchema, optionsRegistry, schemaUtils],
   );
   // A selected value keeps its option where the items don't list it for itself, so it can be cleared
   const enumOptions = useKeptOptions<S>(listedOptions, items);

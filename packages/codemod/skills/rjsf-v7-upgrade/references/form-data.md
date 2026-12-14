@@ -23,9 +23,9 @@ covers the entries whose `uses` lists `form-props` or `form-ref`, and those whos
 2. Match the _Detect_ of each entry this loop covers that step 4 of the main skill kept against all the forms together,
    and read the rest of an entry only once a form takes it. Where its `uses` lists nothing beyond the values of this
    loop and the component loop, and `typescript`, match it against the code outside the forms too, such as a server
-   route that reads the names of the inputs: the last search of the main skill's step 8 does that for the others. Leave
-   an entry whose _Detect_ names only what a schema holds to `schema-audit.md`. A form takes the entries that match it
-   and the report's entries for its file that are about the form.
+   route that reads the names of the inputs: the searches after this loop in the main skill's step 8 do that for the
+   others. Leave an entry whose _Detect_ names only what a schema holds to `schema-audit.md`. A form takes the entries
+   that match it and the report's entries for its file that are about the form.
 3. Decide who owns each form's data before editing. Read `form-takes-initial-form-data-or-form-data` and
    `form-data-shows-each-new-value-you-pass` first, then `reset-goes-back-to-the-seed` where the form is reset:
    - Keep `formData` where it works: where the app stores each edit at once and passes it back, passes another value

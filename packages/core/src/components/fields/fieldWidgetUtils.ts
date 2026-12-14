@@ -254,7 +254,7 @@ export function orderedOptionsUiSchema<T, S extends StrictRJSFSchema, F extends 
   written: S,
   uiSchema: UiSchema<T, S, F> | undefined,
   base: S,
-  registry: Registry<T, S, F>,
+  registry: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'>,
 ) {
   return withOptionDefinitions<T, S, F>(
     withRenderedOptionEntries<T, S, F>(
@@ -842,7 +842,7 @@ export function optionDefinitionRef<S extends StrictRJSFSchema>(
 export function withOptionDefinitions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   uiSchema: UiSchema<T, S, F>,
   view: S,
-  registry: Registry<T, S, F>,
+  registry: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'>,
 ): UiSchema<T, S, F> {
   const listed = getXxxOfOptions<S>(view);
   const given: unknown = listed && uiSchema[listed.key];
