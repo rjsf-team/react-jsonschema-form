@@ -35,6 +35,7 @@ import type {
   TemplatesType,
   UiSchema,
   UIOptionsType,
+  SchemaUtilsType,
 } from '@rjsf/utils';
 
 import useReadFieldData from '../../hooks/useReadFieldData.ts';
@@ -47,6 +48,7 @@ import type { KeyMove } from '../keyMove.ts';
 import NativeCollapseTemplate from '../templates/ArrayFieldItemCollapseTemplate.tsx';
 import { rendersTypeSelector } from './FallbackField.tsx';
 import {
+  allowsNoValue,
   ARRAY_MODE_DEFAULT_WIDGETS,
   displaysLabel,
   getArrayFieldMode,
@@ -152,20 +154,24 @@ function isItemRequired<S extends StrictRJSFSchema = RJSFSchema>(itemSchema: S) 
   return itemSchema.type !== 'null';
 }
 
-/** Whether the array's options let it add an item at all, whatever its number of items. A tuple can only add an item
- * that a schema describes past its positions: the `items` beside `prefixItems`, or the `additionalItems` beside a tuple
- * `items`, or the `unevaluatedItems` of a tuple declaring neither, and none past a `false` position, which ends it. A list whose
- * `items` is `false` allows no item
+/** Whether the array's options let it add an item at all, whatever its number of items. An item is added at the rest
+ * position: a list's `items`, and past a tuple's positions the `items` beside `prefixItems`, or the `additionalItems`
+ * beside a tuple `items`, or the `unevaluatedItems` of a tuple declaring neither. A tuple that describes no schema there
+ * adds none, nor one closed by a `false` position. Nor does an array whose retrieved rest position allows no value,
+ * as `allowsNoValue()` reads it, since every row an add would make could never be valid. A rest `$ref` that resolves to
+ * no schema throws, as it does for a list's `items`
  */
 function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T[], S, F>,
   schema: S,
   uiOptions: UIOptionsType<T[], S, F>,
   isTuple: boolean,
 ) {
-  return (
-    uiOptions.addable !== false &&
-    (isTuple ? isObject(getItemSchema<S>(schema, getOpenPrefixLength<S>(schema))) : schema.items !== false)
-  );
+  if (uiOptions.addable === false) {
+    return false;
+  }
+  const rest = getItemSchema<S>(schema, getOpenPrefixLength<S>(schema));
+  return (!isTuple || isObject(rest)) && !allowsNoValue<S>(schemaUtils.retrieveSchema(subschemaOf<S>(rest)));
 }
 
 /** Whether `maxItems` leaves room for another item after `itemCount` of them */
@@ -210,6 +216,7 @@ function useButtonHandler<I, J>(
 
 /** The add rule an array's add button and its items' add and copy buttons share
  *
+ * @param schemaUtils - The form's `SchemaUtilsType`, which retrieves the schema an added item gets
  * @param schema - The array's schema
  * @param uiOptions - The array's `ui:options`
  * @param isTuple - Whether the array is a tuple
@@ -221,6 +228,7 @@ function useButtonHandler<I, J>(
  *   add acts, leaving `maxItems` to the handlers, which ask it about the items at the call; and the `onAddClick` handler
  */
 function useAddRule<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T[], S, F>,
   schema: S,
   uiOptions: UIOptionsType<T[], S, F>,
   isTuple: boolean,
@@ -229,7 +237,11 @@ function useAddRule<T, S extends StrictRJSFSchema, F extends FormContextType>(
   locked: boolean,
   handleAddItem: (event: ArrayButtonEvent, index?: number) => void,
 ) {
-  const addable = isAddable<T, S, F>(schema, uiOptions, isTuple) && hasData;
+  const allowsAdd = useMemo(
+    () => isAddable<T, S, F>(schemaUtils, schema, uiOptions, isTuple),
+    [schemaUtils, schema, uiOptions, isTuple],
+  );
+  const addable = allowsAdd && hasData;
   const addsItem = addable && !locked;
   const onAddClick = useButtonHandler(addsItem, handleAddItem, undefined, undefined);
   return { canAdd: addable && belowMaxItems(schema, itemCount), addsItem, onAddClick };
@@ -600,6 +612,7 @@ function itemButtonOptions<T, S extends StrictRJSFSchema, F extends FormContextT
  * items there can be with one to copy, `itemsBeforeCopy`
  */
 function canEverCopy<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T[], S, F>,
   schema: S,
   uiOptions: UIOptionsType<T[], S, F>,
   itemsBeforeCopy: number,
@@ -607,7 +620,7 @@ function canEverCopy<T, S extends StrictRJSFSchema, F extends FormContextType>(
 ) {
   return (
     itemButtonOptions(uiOptions).copyable &&
-    isAddable<T, S, F>(schema, uiOptions, isTuple) &&
+    isAddable<T, S, F>(schemaUtils, schema, uiOptions, isTuple) &&
     belowMaxItems(schema, itemsBeforeCopy)
   );
 }
@@ -658,8 +671,10 @@ function useItemNames<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const labelled = typeof itemLabel === 'string' && itemLabel !== '';
   const isTuple = fixedItemCount !== undefined;
   const canCopy = useMemo(
-    () => labelled && canEverCopy<T, S, F>(schema, uiOptions, Math.max(fixedItemCount ?? 0, 1), isTuple),
-    [labelled, isTuple, fixedItemCount, schema, uiOptions],
+    () =>
+      labelled &&
+      canEverCopy<T, S, F>(registry.schemaUtils, schema, uiOptions, Math.max(fixedItemCount ?? 0, 1), isTuple),
+    [labelled, isTuple, fixedItemCount, registry.schemaUtils, schema, uiOptions],
   );
   const { orderable, removable } = itemButtonOptions(uiOptions);
   const hasButtons = orderable || removable || canCopy || showCollapseButton;
@@ -1069,6 +1084,7 @@ function NormalArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F ext
   const renderOptionalField = shouldRenderOptionalField<T[], S, F>(registry, schema, required, uiSchema, fieldPath);
   const hasFormData = isFormDataAvailable<T[]>(formDataFromProps);
   const { canAdd, addsItem, onAddClick } = useAddRule<T, S, F>(
+    registry.schemaUtils,
     schema,
     uiOptions,
     false,
@@ -1199,6 +1215,7 @@ function FixedArray<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
 
   // These are the props passed into the render function
   const { canAdd, addsItem, onAddClick } = useAddRule<T, S, F>(
+    registry.schemaUtils,
     schema,
     uiOptions,
     true,

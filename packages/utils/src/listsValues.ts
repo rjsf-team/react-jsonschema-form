@@ -1,4 +1,4 @@
-import { allowsNoValue } from './allowsNoValueUntyped.ts';
+import allowsNoValue from './allowsNoValue.ts';
 import { ANY_OF_KEY, ONE_OF_KEY } from './constants.ts';
 import deepEquals from './deepEquals.ts';
 import { conditionBranches } from './getConditionBranches.ts';

@@ -37,7 +37,7 @@ import {
   RECURSIVE_REF,
   RECURSIVE_REF_ALLOF,
 } from '../testUtils/testData.ts';
-import { check } from './graph/miniValidator.ts';
+import { check, miniValidator } from './graph/miniValidator.ts';
 import type { IsValidAnswer, TestValidatorType } from './types.ts';
 
 /** Answers the mock validator's `isValid()` for the schema and data of each call, as the real validators do, for a test
@@ -72,6 +72,138 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
       });
       return { validator, isValid };
     }
+    describe.each<[string, RJSFSchema | false]>([
+      ['false', false],
+      ['a $ref to false', { $ref: '#/$defs/Never' }],
+      ['not: {}', { not: {} }],
+      ['not: true', { not: true }],
+      ['an allOf entry that is false', { allOf: [false] }],
+    ])('a property that allows no value as a schema that is %s, which the form hides (#6167)', (_, never) => {
+      const fill = (schema: RJSFSchema, formData?: unknown) =>
+        createSchemaUtils({ validator: miniValidator() }, schema).getDefaultFormState(schema, formData);
+      const K_ON: RJSFSchema = { properties: { k: { const: 'on' } }, required: ['k'] };
+      const hiddenWhileOn = (x: RJSFSchema): RJSFSchema => ({
+        $defs: { Never: false },
+        type: 'object',
+        properties: { m: { type: 'string' }, x },
+        if: { properties: { m: { const: 'on' } }, required: ['m'] },
+        then: { properties: { x: never } },
+      });
+      it.each<[string, RJSFSchema]>([
+        ['default', { type: 'string', default: 'd' }],
+        ['const', { type: 'string', const: 'c' }],
+      ])('takes none of its %s where a then of its parent declares it so', (__, x) => {
+        expect(fill(hiddenWhileOn(x), { m: 'on' })).toStrictEqual({ m: 'on' });
+        expect(fill(hiddenWhileOn(x), { m: 'off' })).toStrictEqual({ m: 'off', x: x.default ?? x.const });
+      });
+      it('takes none of its default where an allOf entry of its parent or its own declares it so', () => {
+        const besideEntry: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { x: { type: 'string', default: 'd' } },
+          allOf: [{ properties: { x: never } }],
+        };
+        expect(fill(besideEntry)).toStrictEqual({});
+        const ownEntry: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { x: { type: 'string', default: 'd', allOf: [never] } },
+        };
+        expect(fill(ownEntry)).toStrictEqual({});
+      });
+      it.each<[string, string, RJSFSchema]>([
+        ['default', 'oneOf', { type: 'string', default: 'd' }],
+        ['const', 'anyOf', { type: 'string', const: 'c' }],
+      ])(
+        'takes none of its %s where a then of its parent declares it so beside the %s option it shows',
+        (__, list, x) => {
+          const options: RJSFSchema[] = [
+            { properties: { k: { type: 'string' } } },
+            { properties: { j: { type: 'number' } }, required: ['j'] },
+          ];
+          expect(fill({ ...hiddenWhileOn(x), [list]: options }, { m: 'on' })).toStrictEqual({ m: 'on' });
+        },
+      );
+      it('takes none of its default where the then of the option its object shows declares it so', () => {
+        const schema: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              oneOf: [
+                {
+                  properties: { k: { type: 'string' }, a: { type: 'string', default: 'd' } },
+                  if: { properties: { k: { const: 'on' } }, required: ['k'] },
+                  then: { properties: { a: never } },
+                },
+              ],
+            },
+          },
+        };
+        expect(fill(schema, { o: { k: 'on' } })).toStrictEqual({ o: { k: 'on' } });
+        expect(fill(schema, { o: { k: 'off' } })).toStrictEqual({ o: { k: 'off', a: 'd' } });
+      });
+      it.each<[string, RJSFSchema, unknown]>([
+        ['a then of the object annotating it', { if: K_ON, then: { properties: { a: { title: 'A!' } } } }, undefined],
+        [
+          'a dependencies entry annotating it',
+          { dependencies: { k: { properties: { a: { description: 'x' } } } } },
+          undefined,
+        ],
+        ['an allOf entry annotating it', { allOf: [{ properties: { a: { title: 'A' } } }] }, undefined],
+        ['a declaration of the object giving it a type', { properties: { a: { type: 'string' } } }, 'd'],
+        [
+          'a declaration of the object offering options',
+          { properties: { a: { anyOf: [{ type: 'string' }, { type: 'number' }] } } },
+          'd',
+        ],
+      ])(
+        'reads it with the option whose then declares it so, beside %s, unless that gives it a control',
+        (__, outside, filled) => {
+          const schema: RJSFSchema = {
+            $defs: { Never: false },
+            type: 'object',
+            ...outside,
+            oneOf: [
+              {
+                properties: { k: { type: 'string' }, a: { type: 'string', default: 'd' } },
+                if: K_ON,
+                then: { properties: { a: never } },
+              },
+            ],
+          };
+          expect(fill(schema, { k: 'on' })).toStrictEqual(filled === undefined ? { k: 'on' } : { k: 'on', a: filled });
+        },
+      );
+      it('takes the default its object gives it where the option the object shows declares it so beside it', () => {
+        const schema: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              default: { a: 'y' },
+              properties: { a: { type: 'string' } },
+              oneOf: [{ properties: { a: never } }],
+            },
+          },
+        };
+        expect(fill(schema)).toStrictEqual({ o: { a: 'y' } });
+      });
+      it('keeps the value the data holds for it, and takes a default its own value would make its then reject', () => {
+        expect(fill(hiddenWhileOn({ type: 'string', default: 'd' }), { m: 'on', x: 'held' })).toStrictEqual({
+          m: 'on',
+          x: 'held',
+        });
+        const ownThen: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { x: { type: 'string', default: 'b', if: { const: 'b' }, then: never } },
+        };
+        expect(fill(ownThen)).toStrictEqual({ x: 'b' });
+      });
+    });
     describe('an object naming no additionalProperties', () => {
       const schema: RJSFSchema = {
         type: 'object',

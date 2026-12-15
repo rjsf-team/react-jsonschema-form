@@ -5,6 +5,7 @@ import {
   ANY_OF_KEY,
   besideOptionsId,
   expandRefCycle,
+  fieldPathEndsWithIndex,
   fieldPathToList,
   getDeprecatedHandling,
   getDescribedControlAttributes,
@@ -90,7 +91,9 @@ import getFieldWidget, {
   getFieldErrorProps,
   getSelectSchemaInfo,
   getTemplateParts,
+  allowsNoValue,
   allowsValueWithoutOwn,
+  keepsOwnRejectedValue,
   namesSelectOrRadio,
   withoutAdditionalFlag,
   withoutBranchConstants,
@@ -1099,6 +1102,7 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     registry: Registry<T, S, F>,
     namedAbove: boolean,
     keptAbove = false,
+    isItem?: () => boolean,
   ): ShownOptionField<T, S, F> | null | undefined => {
     if (!option) {
       return null;
@@ -1113,25 +1117,41 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
       return null;
     }
     const planned = planField(selectSchemaInfo, uiField, optionUiSchema, ownUiOptions, hidden, registry);
-    return planned && rendersNoField<T, S, F>(planned.schema, planned.field, registry, () => input.schema, keptAbove)
+    // An option shown for a field that allows no value is merged with it, and the field renders only where its own
+    // value is the cause, which is then the option's too
+    const ownValueKept = keptAbove || allowsNoValue<S>(schema);
+    return planned &&
+      rendersNoField<T, S, F>(
+        planned.schema,
+        planned.field,
+        registry,
+        () => input.schema,
+        formData,
+        ownValueKept,
+        isItem,
+      )
       ? null
       : planned;
   };
 }
 
 /** Whether `SchemaField` renders nothing for the retrieved `schema` it would render with `field`: one declaring no
- * keyword, which allows any value, whatever the field; and one that allows no value and has no type of its own, as
- * `allowsNoValueUntyped()` reads it, whatever spells it, unless the field's own value is what leaves it allowing none,
- * where its `ui:field`, the fallback UI or a form's own `FallbackField` keeps rendering for the user to correct the
- * value. The built-in `FallbackField` without the fallback
- * UI only shows the unsupported-field message, which never fits such a field
+ * keyword, which allows any value, whatever the field; and one that allows no value, whatever spells it, unless the
+ * field's own value is what leaves it allowing none. A field with a type of its own then renders its control, its error
+ * beside it, for the user to correct the value, as `keepsOwnRejectedValue()` reads it, and is hidden otherwise, as
+ * `omitExtraData()` drops its value. A field with no type of its own has no control to correct a value with, so only
+ * its `ui:field`, the fallback UI or a form's own `FallbackField` renders, where its value is the cause: the built-in
+ * `FallbackField` without the fallback UI only shows the unsupported-field message, which never fits such a field. An
+ * array item always renders as its schema has it, as `omitExtraData()` keeps its value whatever it holds: its row
+ * stays, and the user removes the row rather than the field hiding in it
  *
  * @param schema - The retrieved schema of the field
  * @param field - The field component planned for it
  * @param registry - The registry, whose `schemaUtils` and `globalFormOptions` are read
- * @param written - Returns the schema the field is handed, retrieved again without its value only where `schema`
- *        allows none
+ * @param written - Returns the schema the field is handed, read only where `schema` allows none
+ * @param formData - The field's own value
  * @param [keptAbove] - Whether the parent found that the field's own value is what leaves it allowing none
+ * @param [isItem] - Returns whether the field is an array item, read only where `schema` allows none
  * @returns - True when the field renders nothing
  */
 function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1139,15 +1159,18 @@ function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType
   field: Field<T, S, F>,
   registry: Registry<T, S, F>,
   written: () => S,
+  formData: T | undefined,
   keptAbove = false,
+  isItem?: () => boolean,
 ): boolean {
   if (Object.keys(schema).length === 0) {
     return true;
   }
-  // A field with a type of its own keeps its control, so a value that leaves it, or the root, allowing none can still be
-  // changed back
-  if (!allowsNoValueUntyped<S>(schema)) {
+  if (!allowsNoValue<S>(schema) || isItem?.() === true) {
     return false;
+  }
+  if (!allowsNoValueUntyped<S>(schema)) {
+    return !keptAbove && !keepsOwnRejectedValue<T, S, F>(registry.schemaUtils, written(), formData);
   }
   if (field === FallbackField && !registry.globalFormOptions.useFallbackUiForUnsupportedType) {
     return true;
@@ -1240,6 +1263,7 @@ export function schemaFieldDrawsControlsBesideOptions<T, S extends StrictRJSFSch
  * @param uiSchema - The field's uiSchema
  * @param formData - The field's form data
  * @param keptAbove - Whether the parent found that the field's own value is what leaves it allowing none
+ * @param isItem - Returns whether the field is an array item, read only where `schema` allows none
  * @returns - True when the field renders nothing
  */
 export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1248,6 +1272,7 @@ export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F exten
   uiSchema: UiSchema<T, S, F>,
   formData: T | undefined,
   keptAbove: boolean,
+  isItem: () => boolean,
 ): boolean {
   const resolved = createFieldWidgetResolver<T, S, F>().resolve(
     schema,
@@ -1261,7 +1286,15 @@ export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F exten
   const plan = planFieldComponent<T, S, F>(resolved, registry);
   return (
     plan !== undefined &&
-    rendersNoField<T, S, F>(resolved.selectSchemaInfo.schema, plan.FieldComponent, registry, () => schema, keptAbove)
+    rendersNoField<T, S, F>(
+      resolved.selectSchemaInfo.schema,
+      plan.FieldComponent,
+      registry,
+      () => schema,
+      formData,
+      keptAbove,
+      isItem,
+    )
   );
 }
 
@@ -1657,9 +1690,21 @@ export function useSchemaFieldPlan<
             registry,
             namedAbove,
             ownValueKept,
+            () => fieldPathEndsWithIndex(fieldPath),
           )
         : undefined,
-    [planShownOption, xxxOfKey, fieldShownOption, schema, optionBeside, formData, registry, namedAbove, ownValueKept],
+    [
+      planShownOption,
+      xxxOfKey,
+      fieldShownOption,
+      schema,
+      optionBeside,
+      formData,
+      registry,
+      namedAbove,
+      ownValueKept,
+      fieldPath,
+    ],
   );
   // What the field that named this one hands it. This field renders under the id beside the options, so it inherits
   // none of that, though the option takes that field's label and draws its help
@@ -2011,7 +2056,17 @@ function SchemaFieldRender<
     );
   }
   const autofocus = Boolean(ownUiOptions.autofocus ?? props.autofocus);
-  if (rendersNoField<T, S, F>(schema, FieldComponent, registry, () => _schema, ownValueKeptAbove === fieldPath)) {
+  if (
+    rendersNoField<T, S, F>(
+      schema,
+      FieldComponent,
+      registry,
+      () => _schema,
+      formData,
+      ownValueKeptAbove === fieldPath,
+      () => fieldPathEndsWithIndex(fieldPath),
+    )
+  ) {
     return null;
   }
   // Falling back to the field for the schema is kept over throwing, but a caller who asked for their own field would
@@ -2161,42 +2216,46 @@ function SchemaFieldRender<
   };
 
   // The named-field context is provided whether or not a field is named here, since adding or removing a provider would
-  // remount everything below it
+  // remount everything below it. A field rendering in place of this one at its path, the option shown or the field the
+  // fallback UI renders for the type its selector is on, is merged with it, so where it allows no value and still
+  // renders, its own value is the cause, which is then the inner field's too
   return withUiState(
     <TemplateWarnEntryContext value={templateEntry}>
       <FieldTemplate {...fieldProps}>
-        <>
-          {field}
-          {XxxOfField && (
-            <NamedFieldContext value={ownNamedFieldPath}>
-              <ShownOptionContext value={shownOption}>
-                <OptionalControlsBesideContext value={controlsDrawnBeside ? fieldPath : controlsBesideAbove}>
-                  <PresentationContext value={optionsBelow}>
-                    <XxxOfField
-                      name={name}
-                      disabled={disabled}
-                      readonly={readonly}
-                      hideError={hideError}
-                      errorSchema={optionsErrorSchema}
-                      formData={formData}
-                      fieldPath={fieldPath}
-                      id={fieldId}
-                      onBlur={handleSelectorBlur}
-                      onChange={handleOptionFieldChange}
-                      onFocus={props.onFocus}
-                      options={xxxOfOptions}
-                      registry={registry}
-                      required={effectiveRequired}
-                      schema={schema}
-                      uiSchema={uiSchema}
-                      presentation={optionsPresentation}
-                    />
-                  </PresentationContext>
-                </OptionalControlsBesideContext>
-              </ShownOptionContext>
-            </NamedFieldContext>
-          )}
-        </>
+        <OwnValueKeptContext value={allowsNoValue<S>(schema) ? fieldPath : ownValueKeptAbove}>
+          <>
+            {field}
+            {XxxOfField && (
+              <NamedFieldContext value={ownNamedFieldPath}>
+                <ShownOptionContext value={shownOption}>
+                  <OptionalControlsBesideContext value={controlsDrawnBeside ? fieldPath : controlsBesideAbove}>
+                    <PresentationContext value={optionsBelow}>
+                      <XxxOfField
+                        name={name}
+                        disabled={disabled}
+                        readonly={readonly}
+                        hideError={hideError}
+                        errorSchema={optionsErrorSchema}
+                        formData={formData}
+                        fieldPath={fieldPath}
+                        id={fieldId}
+                        onBlur={handleSelectorBlur}
+                        onChange={handleOptionFieldChange}
+                        onFocus={props.onFocus}
+                        options={xxxOfOptions}
+                        registry={registry}
+                        required={effectiveRequired}
+                        schema={schema}
+                        uiSchema={uiSchema}
+                        presentation={optionsPresentation}
+                      />
+                    </PresentationContext>
+                  </OptionalControlsBesideContext>
+                </ShownOptionContext>
+              </NamedFieldContext>
+            )}
+          </>
+        </OwnValueKeptContext>
       </FieldTemplate>
     </TemplateWarnEntryContext>,
   );

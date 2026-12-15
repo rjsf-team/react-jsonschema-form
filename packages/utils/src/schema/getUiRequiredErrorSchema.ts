@@ -1,3 +1,4 @@
+import allowsNoValue from '../allowsNoValue.ts';
 import allowsNoValueUntyped from '../allowsNoValueUntyped.ts';
 import canExpand from '../canExpand.ts';
 import {
@@ -25,6 +26,7 @@ import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isConstantSelect from '../isConstantSelect.ts';
 import isCustomWidget from '../isCustomWidget.ts';
+import isDecidedByData from '../isDecidedByData.ts';
 import isFormDataAvailable from '../isFormDataAvailable.ts';
 import isObject from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
@@ -187,6 +189,14 @@ function shownFieldType<T, S extends StrictRJSFSchema, F extends FormContextType
   );
 }
 
+/** Whether `SchemaField` renders nothing for a field holding no value whose retrieved schema is `retrieved`: one that
+ * allows no value with no type of its own, or one whose data didn't decide it, which allows none whatever it holds. A
+ * `ui:required` there reports nothing, since there is nothing to fill in
+ */
+function rendersNothingEmpty<S extends StrictRJSFSchema>(retrieved: S): boolean {
+  return allowsNoValue<S>(retrieved) && (allowsNoValueUntyped<S>(retrieved) || !isDecidedByData<S>(retrieved));
+}
+
 /** Whether the field renders something the user can answer it with: not a `null`, which has no control, nor a schema with
  * no type, which renders the unsupported-field template unless a `ui:field` or the fallback UI renders it, nor one that
  * allows no value and has no type, which renders nothing whatever its uiSchema says. An `anyOf`/`oneOf` of constants with
@@ -316,7 +326,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     path.length > 0 &&
     formData === undefined &&
     !(required && parentPresent) &&
-    !allowsNoValueUntyped<S>(retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true))
+    !rendersNothingEmpty<S>(retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true))
   ) {
     // Worded exactly as AJV words its own `required` failures, so a ui:required error is indistinguishable from a
     // schema-required one in the error list and in any `ui:help`/ErrorList rendering built around that text. Skipped
@@ -334,7 +344,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // each for the data as `SchemaField` retrieves them, gives `resolveSelectedBranch()` an option's `properties` rather
   // than its `$ref`
   const retrievedSchema = retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true);
-  if (path.length > 0 && formData === undefined && allowsNoValueUntyped<S>(retrievedSchema)) {
+  if (path.length > 0 && formData === undefined && rendersNothingEmpty<S>(retrievedSchema)) {
     return;
   }
   const resolvedSchema = keepsOwnFieldsIn<S, F>(schemaContext, retrievedSchema, rootSchema)

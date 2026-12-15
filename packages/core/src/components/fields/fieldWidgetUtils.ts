@@ -22,6 +22,7 @@ import {
   isConstantOptionList,
   isConstantSelect,
   isCustomWidget,
+  isDecidedByData,
   isObject,
   isSchemaObject,
   isTupleSchema,
@@ -112,14 +113,15 @@ export function getArrayFieldMode<
   return 'normal';
 }
 
-/** Whether the retrieved `schema` allows no value, as `retrieveSchema()` reads every spelling of one: with a `not: {}`
+/** Whether the retrieved `schema` allows no value, as `retrieveSchema()` reads every spelling of one: with a `not` that
+ * any value meets, `{}` or `true`
  *
  * @param schema - The retrieved schema
  * @returns - True when no value is valid against it
  */
 export function allowsNoValue<S extends StrictRJSFSchema>(schema: S): boolean {
   const { not } = schema;
-  return isObject(not) && Object.keys(not).length === 0;
+  return not === true || (isObject(not) && Object.keys(not).length === 0);
 }
 
 /** Whether `written`, the schema a field is handed, allows some value once its own value is removed, which is when the
@@ -136,16 +138,61 @@ export function allowsValueWithoutOwn<T, S extends StrictRJSFSchema, F extends F
   return !allowsNoValue<S>(schemaUtils.retrieveSchema(written));
 }
 
+/** Whether the own value of a typed field that allows no value, `formData`, is what leaves it allowing none, so the
+ * field keeps its control for the user to correct the value: where `omitExtraData()` keeps the value, which it does
+ * only where the field allows some value with none of its own `if` branches, `dependencies` entries or options applied.
+ * The form hides any other such field, as `omitExtraData()` drops its value, so the two read one decision. A field with
+ * no value keeps its control where its data decided its schema, as `getUiRequiredErrorSchema()` asks of it
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param written - The schema the field is handed, as written
+ * @param formData - The field's own value
+ * @returns - True when the field keeps its control
+ */
+export function keepsOwnRejectedValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  written: S,
+  formData: T | undefined,
+): boolean {
+  return formData === undefined
+    ? isDecidedByData<S>(schemaUtils.retrieveSchema(written))
+    : schemaUtils.omitExtraData(written, formData) !== undefined;
+}
+
+/** Whether a property declared as `declared` allows no value when it holds `value`. Only a property `false` or one
+ * with a keyword that can make it allow none (`$ref`, `allOf`, `not`, `if`) is retrieved, so most properties cost
+ * nothing
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param declared - The property's schema, as its parent declares it
+ * @param value - The value the property holds
+ * @returns - True when no value is valid against the property's schema for that value
+ */
+export function propertyAllowsNoValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  declared: unknown,
+  value: T | undefined,
+): boolean {
+  return (
+    (declared === false ||
+      (isSchemaObject<S>(declared) && [REF_KEY, ALL_OF_KEY, 'not', 'if'].some((keyword) => keyword in declared))) &&
+    allowsNoValue<S>(schemaUtils.retrieveSchema(subschemaOf<S>(declared), value))
+  );
+}
+
 /** Whether the value `data` holds at the property `key` of `parent` is what leaves the property's schema allowing no
- * value, so the property keeps its control: it allows none for that value, and `parent` retrieved with the value
- * removed declares a schema for it that allows some. That counts a condition of `parent` reading the value, which the
- * property's own field can't see, and not one reading a sibling. Only a property `false` or a keyword that can make it
- * allow none (`$ref`, `allOf`, `not`, `if`) is retrieved, so most properties cost nothing
+ * value, so the property keeps rendering for the user to correct the value, as `omitExtraData()` keeps it: it allows
+ * none for that value, and `parent` retrieved with the value removed declares a schema for it in its `properties` that
+ * allows some. That counts a condition of `parent` reading the value, which the property's own field can't see, and not
+ * one reading a sibling. A key the parent declares nothing for without its value is extra data whatever it holds, so it
+ * counts neither
  *
  * @param schemaUtils - The form's `SchemaUtilsType`
  * @param parent - The parent's retrieved schema
  * @param data - The parent's data
  * @param key - The property's name
+ * @param [parentFor] - Returns the parent's schema for other data, where `parent` is a copy rendered for the data, as
+ *        an option an object shows is, which is retrieved again for the data without the value
  * @returns - True when the property's own value is what its schema rejects
  */
 export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -153,19 +200,18 @@ export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends Form
   parent: S,
   data: T | undefined,
   key: string,
+  parentFor?: (data: T | undefined) => S,
 ): boolean {
   const declared: unknown = getByPath(parent.properties, key);
-  const mayAllowNone =
-    declared === false ||
-    (isSchemaObject<S>(declared) && [REF_KEY, ALL_OF_KEY, 'not', 'if'].some((keyword) => keyword in declared));
-  if (
-    !mayAllowNone ||
-    !allowsNoValue<S>(schemaUtils.retrieveSchema(subschemaOf<S>(declared), getByPath<T>(data, key)))
-  ) {
+  if (!propertyAllowsNoValue<T, S, F>(schemaUtils, declared, getByPath<T>(data, key))) {
     return false;
   }
-  const without = schemaUtils.retrieveSchema(parent, withoutKey<T>(data, key));
-  return allowsValueWithoutOwn<T, S, F>(schemaUtils, subschemaOf<S>(getByPath(without.properties, key)));
+  const without = withoutKey<T>(data, key);
+  const declaredWithout: unknown = getByPath(
+    schemaUtils.retrieveSchema(parentFor ? parentFor(without) : parent, without).properties,
+    key,
+  );
+  return declaredWithout !== undefined && allowsValueWithoutOwn<T, S, F>(schemaUtils, subschemaOf<S>(declaredWithout));
 }
 
 /** `data` without its own `key`, an object copied without it and any other value as it is */

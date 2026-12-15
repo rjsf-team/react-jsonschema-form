@@ -1067,10 +1067,46 @@ describe('getUiRequiredErrorSchema()', () => {
       'an untyped field with object options',
       { anyOf: [{ type: 'object', properties: { a: { type: 'string' } } }], not: {} },
     ],
-  ])('reports a missing ui:required field that allows no value but keeps its control: %s (#6085)', (_, x) => {
+  ])('reports nothing for a missing ui:required field that allows no value whatever it holds: %s (#6167)', (_, x) => {
     const schema: RJSFSchema = { type: 'object', properties: { x } };
     const uiSchema: UiSchema = { x: { 'ui:required': true } };
     const errorSchema = getUiRequiredErrorSchema({ validator: testValidator }, schema, uiSchema, {});
+    expect(toErrorList(errorSchema)).toEqual([]);
+  });
+
+  it.each<[string, RJSFSchema]>([
+    ['a not: {} a sibling gives it', { $defs: { Never: { not: {} } }, properties: { x: { type: 'string' } } }],
+    ['false', { properties: { x: { type: 'string' } } }],
+  ])(
+    'reports nothing for a missing ui:required property a sibling makes allow no value, as %s (#6167)',
+    (label, base) => {
+      const branch = label === 'false' ? false : { $ref: '#/$defs/Never' };
+      const schema: RJSFSchema = {
+        ...base,
+        type: 'object',
+        properties: { ...base.properties, t: { type: 'string' } },
+        if: { properties: { t: { const: 'y' } }, required: ['t'] },
+        then: { properties: { x: branch } },
+      };
+      const uiSchema: UiSchema = { x: { 'ui:required': true } };
+      // The sibling meets the `if`
+      const meetsIf = getTestValidator({ isValid: () => true });
+      const errorSchema = getUiRequiredErrorSchema({ validator: meetsIf }, schema, uiSchema, { t: 'y' });
+      expect(toErrorList(errorSchema)).toEqual([]);
+    },
+  );
+
+  it('reports a missing ui:required object whose own empty value its else makes allow none (#6167)', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        x: { type: 'object', properties: { a: { type: 'string' } }, if: { required: ['a'] }, else: false },
+      },
+    };
+    const uiSchema: UiSchema = { x: { 'ui:required': true } };
+    // The empty object fails the `if`
+    const failsIf = getTestValidator({ isValid: () => false });
+    const errorSchema = getUiRequiredErrorSchema({ validator: failsIf }, schema, uiSchema, {});
     expect(toErrorList(errorSchema).map(({ property }) => property)).toEqual(['.x']);
   });
 

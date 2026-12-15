@@ -1360,6 +1360,7 @@ function settleFormData<T, S extends StrictRJSFSchema, F extends FormContextType
     retrievedSchema: resolveRetrievedSchema(base, schemaUtils, data),
     uiSchema,
     fields: props.fields,
+    useFallbackUiForUnsupportedType: props.useFallbackUiForUnsupportedType,
   });
   let tree = treeOf(formData);
   if (base && uiState && sanitizes) {
