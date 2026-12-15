@@ -6,11 +6,13 @@ import {
   ADDITIONAL_PROPERTIES_KEY,
   ALL_OF_KEY,
   ANY_OF_KEY,
+  CONST_KEY,
   DEPENDENCIES_KEY,
   DEPENDENT_REQUIRED_KEY,
   DEPENDENT_SCHEMAS_KEY,
   DISCRIMINATOR_PATH,
   ELSE_KEY,
+  ENUM_KEY,
   IF_KEY,
   ITEMS_KEY,
   NOT_KEY,
@@ -27,12 +29,14 @@ import {
 } from '../../constants.ts';
 import deepEquals from '../../deepEquals.ts';
 import guessType from '../../guessType.ts';
+import isConstantOptionList from '../../isConstantOptionList.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
 import isPlainObject from '../../isPlainObject.ts';
 import logOnce from '../../logOnce.ts';
 import { getByPath } from '../../pathUtils.ts';
 import { MERGED_REFS_KEY } from '../../schemaMarkers.ts';
 import setOwn from '../../setOwn.ts';
+import toConstant from '../../toConstant.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS } from '../schemaKeywords.ts';
 import shallowAllOfMerge, {
@@ -105,6 +109,13 @@ export interface Seed {
  */
 type Scope = readonly string[];
 
+/** The step of the seeds `retrieveSchema()` adds to a property an object declares for the `anyOf`/`oneOf` option shown
+ * beside the object's own field declaring it too, where the options' pins of the property differ (`bp<node>`): a branch
+ * merged over the object's declaration, as a `then` declaring the property is, but for the option's pins (see
+ * `pinsOf()`), which tell the options apart rather than pin the property, so a user can still type the value that picks
+ * another option. Where the options agree, the seeds are scoped as a plain branch (`b<node>`), pins and all
+ */
+export const OPTION_PROPERTY_STEP = 'bp';
 const UNDER_STEP = 'u';
 const PATTERN_STEP = 'p';
 const EXTRA_STEP = 'x';
@@ -1116,6 +1127,43 @@ function holdsNoValue({ types, listed }: DeclaredTypes): boolean {
   return listed === true || types?.some((type) => type === 'object' || type === 'array') === false;
 }
 
+/** Returns the keywords of `schema` that pin a value: its `const`, `enum` and lists of constants, see
+ * `OPTION_PROPERTY_STEP`
+ *
+ * @param schema - The schema to read
+ * @returns - The keywords pinning a value, with their values
+ */
+export function pinsOf(schema: object): Record<string, unknown> {
+  return Object.fromEntries(
+    [CONST_KEY, ENUM_KEY, ANY_OF_KEY, ONE_OF_KEY]
+      .filter((keyword) =>
+        keyword === CONST_KEY || keyword === ENUM_KEY
+          ? Object.hasOwn(schema, keyword)
+          : isConstantOptionList(Reflect.get(schema, keyword)),
+      )
+      .map((keyword) => [keyword, Reflect.get(schema, keyword)]),
+  );
+}
+
+/** Returns `part` without the pins an option shown beside an object declares for a property, see
+ * `OPTION_PROPERTY_STEP`, keeping the type its values imply where no declaration of the field names one (`typed`), so
+ * an object declaring the property with no type of its own still renders an input for it
+ */
+function unpinned<S extends StrictRJSFSchema>(part: Part<S>, typed: boolean): Part<S> {
+  const pins = pinsOf(part.schema);
+  const schema = withoutKeys(part.schema, ...Object.keys(pins));
+  // Guessed from the values, since `getSchemaType()` reads any `enum` as a string's, leaving `null` out as
+  // `getAdditionalPropertyType()` does, so a nullable pin still renders an input for its other values
+  const listed = [ANY_OF_KEY, ONE_OF_KEY].flatMap((keyword) => {
+    const list: unknown = pins[keyword];
+    return isConstantOptionList<S>(list) ? list.map((option) => toConstant<S>(option)) : [];
+  });
+  const enumValues: unknown[] = Array.isArray(pins[ENUM_KEY]) ? pins[ENUM_KEY] : [];
+  const values = Object.hasOwn(pins, CONST_KEY) ? [pins[CONST_KEY]] : [...enumValues, ...listed];
+  const types = new Set(values.filter((value) => value !== null).map(guessType));
+  return typed || types.size !== 1 ? { ...part, schema } : { ...part, schema: { ...schema, type: [...types][0] } };
+}
+
 /** Returns `seed`, or where its node is the `allOf` of a branch's subschema and the field's that `mergeBranchPair()`
  * built, see `isRefPair()`, the seeds of the two: the branch's scoped as a branch merged over the field's, as the seeds
  * of a field reached through the schemas declaring both are, so the pair is met the same way however it is reached
@@ -1798,6 +1846,15 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       } else {
         const keys = items.flatMap(({ node }) => this.parentConditionNames(node, [step]));
         over.push([step, this.mergeSeeds(items, depth + 1), keys]);
+      }
+    }
+    // A branch's `type` replaces the field's, so a pin's type is kept only where no declaration of the field names one
+    const typed = [...own, ...entries, ...under, ...over.map(([, part]) => part)].some(
+      ({ schema }) => schema.type !== undefined,
+    );
+    for (const entry of over) {
+      if (entry[0].startsWith(OPTION_PROPERTY_STEP)) {
+        entry[1] = unpinned(entry[1], typed);
       }
     }
     const empty = { schema: schemaFrom(this.graph.rawRoot, {}), chains: [] };

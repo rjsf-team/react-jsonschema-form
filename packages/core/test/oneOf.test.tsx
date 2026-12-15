@@ -28,6 +28,7 @@ import {
   createFormComponent,
   createFormRef,
   elementOf,
+  expectToHaveBeenCalledWithFormData,
   fieldErrorsById,
   getSelectedOptionValue,
   handleOf,
@@ -7779,5 +7780,301 @@ describe('oneOf with a precompiled validator', () => {
 
     expect(onWindowError).not.toHaveBeenCalled();
     expect(getSelectedOptionValue(select)).toBe('C');
+  });
+
+  describe('a property the object and the option shown beside it both declare (#6019)', () => {
+    const declares = (key: string): RJSFSchema => ({
+      title: key.toUpperCase(),
+      properties: { [key]: { type: 'string' } },
+      required: [key],
+    });
+    const ids = (node: Element) => [...node.querySelectorAll('input, select, textarea')].map(({ id }) => id);
+
+    it("renders one selector for it, offering the pairs of the object's list and the option's, and submits data meeting both", async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [declares('a'), declares('b')] } },
+          oneOf: [{ title: 'R', properties: { p: { oneOf: [declares('c'), declares('d')] } } }],
+        },
+      });
+      expect(ids(node)).toEqual(['root_p__oneof_select', 'root_p_a', 'root_p_c', 'root__oneof_select']);
+      const select = elementOf(node, 'select#root_p__oneof_select', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
+
+      await user.type(elementOf(node, '#root_p_a'), 'x');
+      await user.type(elementOf(node, '#root_p_c'), 'y');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ formData: { p: { a: 'x', c: 'y' } } }),
+        expect.anything(),
+      );
+    });
+
+    it("renders it once, with the option's title and bounds, where neither declares a list", async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string', minLength: 3 } },
+          oneOf: [{ title: 'R', properties: { p: { title: 'From R', maxLength: 5 } } }],
+        },
+      });
+      expect(node).not.toHaveTextContent('Unsupported field schema');
+      expect(ids(node)).toEqual(['root_p', 'root__oneof_select']);
+      expect(elementOf(node, 'label[for="root_p"]')).toHaveTextContent('From R');
+
+      await user.type(elementOf(node, '#root_p'), 'abcdef');
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(fieldErrorsById(node).root_p).toEqual(['must NOT have more than 5 characters']);
+    });
+
+    it("renders it with the shown option's uiSchema entry for it over the object's", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { maxLength: 5 } } }],
+        },
+        uiSchema: { p: { 'ui:placeholder': 'P', 'ui:widget': 'text' }, oneOf: [{ p: { 'ui:widget': 'textarea' } }] },
+      });
+      expect(ids(node)).toEqual(['root_p', 'root__oneof_select']);
+      expect(elementOf(node, 'textarea#root_p')).toHaveAttribute('placeholder', 'P');
+    });
+
+    it("doesn't render it again for an edit to another property", async () => {
+      const renders = vi.fn();
+      const Counted = ({ id }: WidgetProps) => {
+        renders();
+        return <span id={id} />;
+      };
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string' }, q: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { maxLength: 5 } } }],
+        },
+        uiSchema: { oneOf: [{ p: { 'ui:widget': Counted } }] },
+      });
+      renders.mockClear();
+      await user.type(elementOf(node, '#root_q'), 'x');
+      expect(renders).not.toHaveBeenCalled();
+    });
+
+    it('marks it required where only the shown option requires it', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { maxLength: 5 } }, required: ['p'] }],
+        },
+      });
+      expect(ids(node)).toEqual(['root_p', 'root__oneof_select']);
+      expect(elementOf(node, 'label[for="root_p"]')).toHaveTextContent('p*');
+      expect(elementOf(node, '#root_p')).toBeRequired();
+    });
+
+    it('renders it with the ui:definitions entry of a shown option a then offers, named by its $ref', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          definitions: { R: { title: 'R', properties: { p: { maxLength: 5 } } } },
+          properties: { p: { type: 'string' } },
+          if: true,
+          then: { oneOf: [{ $ref: '#/definitions/R' }] },
+        },
+        uiSchema: { 'ui:definitions': { '#/definitions/R': { p: { 'ui:widget': 'textarea' } } } },
+      });
+      expect(ids(node)).toEqual(['root_p', 'root__oneof_select']);
+      expect(elementOf(node, 'textarea#root_p')).toBeInTheDocument();
+    });
+
+    it("renders it met with a shown option that is a resource of its own, its $ref read against the option's base", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          $defs: {
+            opt: {
+              $id: 'https://example.com/opt',
+              $defs: { s: { type: 'string', title: 'S title' } },
+              properties: { kind: { $ref: '#/$defs/s' } },
+            },
+          },
+          oneOf: [{ $ref: 'https://example.com/opt' }],
+        },
+        formData: { kind: 'z' },
+      });
+      expect(ids(node)).toEqual(['root_kind', 'root__oneof_select']);
+      expect(elementOf(node, 'label[for="root_kind"]')).toHaveTextContent('S title');
+      // The option, declaring nothing else beside its `$id` and `$defs`, draws no empty box of its own
+      expect(node.querySelectorAll('fieldset')).toHaveLength(1);
+    });
+
+    it.each<[string, RJSFSchema, boolean]>([
+      ['no box for an option declaring nothing else', {}, false],
+      ['no box for an option only bounding the object besides', { minProperties: 1, not: { required: ['x'] } }, false],
+      [
+        "the option's box for one declaring another property",
+        { properties: { kind: { const: 'a' }, extra: { type: 'string' } } },
+        true,
+      ],
+    ])('renders %s', (_, besides, rendersBox) => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          oneOf: [
+            { title: 'Opt A', description: 'desc A', properties: { kind: { const: 'a' } }, ...besides },
+            { title: 'Opt B', properties: { kind: { const: 'b' } } },
+          ],
+        },
+      });
+      expect(screen.queryByText('desc A') !== null).toBe(rendersBox);
+      expect(node.querySelectorAll('#root_kind')).toHaveLength(1);
+    });
+
+    it("seeds a new key renamed onto it from the shown option's uiSchema entry for it", async () => {
+      // The entry arrives after mount, since one there at mount would have filled the declared property in already
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { note: { type: 'string' } },
+        additionalProperties: { type: 'string' },
+        oneOf: [{ title: 'R', properties: { note: { maxLength: 20 } } }],
+      };
+      const { node, onChange, rerender } = createFormComponent({ schema });
+      rerender({ schema, uiSchema: { oneOf: [{ note: { 'ui:initialValue': 'from R' } }] } });
+
+      await user.click(node.querySelector('.rjsf-object-property-expand')!);
+      const keyInput = elementOf(node, '#root_newKey__key');
+      await user.clear(keyInput);
+      await user.type(keyInput, 'note');
+      await user.tab();
+
+      expectToHaveBeenCalledWithFormData(onChange, { note: 'from R', newKey: undefined }, 'root');
+    });
+
+    it("renders the ui:field an option's uiSchema entry names, though it declares nothing else", () => {
+      const OptionField = () => <div data-testid='option-field' />;
+      createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { kind: { type: 'string' } },
+          oneOf: [{ title: 'Opt A', properties: { kind: { const: 'a' } } }],
+        },
+        uiSchema: { oneOf: [{ 'ui:field': OptionField }] },
+      });
+      expect(screen.getByTestId('option-field')).toBeInTheDocument();
+    });
+
+    it('renders an input for one of no type of its own that the options pin by lists of constants', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { kind: { title: 'K' } },
+          oneOf: [
+            { properties: { kind: { oneOf: [{ const: 'a' }, { const: 'b' }] } } },
+            { properties: { kind: { const: 'c' } } },
+          ],
+        },
+      });
+      expect(node).not.toHaveTextContent('Unsupported field schema');
+      expect(elementOf(node, 'input#root_kind')).toBeInTheDocument();
+    });
+
+    it("renders a select for an enum the shown option pins it to, where the options don't differ in it", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { color: { type: 'string' } },
+          oneOf: [{ properties: { color: { enum: ['red', 'green'] } }, required: ['color'] }],
+        },
+      });
+      expect(ids(node)).toEqual(['root_color', 'root__oneof_select']);
+      const select = elementOf(node, 'select#root_color', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(expect.arrayContaining(['red', 'green']));
+    });
+
+    it("renders one the object collapses as a $ref cycle, once expanded, met with the option's declaration of it", async () => {
+      const { node } = createFormComponent({
+        schema: {
+          $ref: '#/definitions/node',
+          definitions: {
+            node: {
+              type: 'object',
+              properties: { name: { type: 'string' }, child: { $ref: '#/definitions/node' } },
+              oneOf: [
+                { title: 'R', properties: { child: { title: 'Kid', description: 'From R', required: ['name'] } } },
+              ],
+            },
+          },
+        },
+      });
+      expect(ids(node)).toEqual(['root_name', 'root__oneof_select']);
+      expect(screen.queryByText('Kid')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Expand Cycle' }));
+
+      expect(ids(node)).toEqual(['root_name', 'root_child_name', 'root_child__oneof_select', 'root__oneof_select']);
+      expect(screen.getAllByText('Kid')).toHaveLength(1);
+      expect(screen.getAllByText('From R')).toHaveLength(1);
+      expect(elementOf(node, '#root_child_name')).toBeRequired();
+    });
+
+    it("renders its cell in a grid with the shown option's uiSchema entry, marked required where the option requires it", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { kind: { type: 'string' }, n: { type: 'string' } },
+          oneOf: [
+            { properties: { kind: { type: 'string', title: 'Kind A' }, a: { type: 'string' } }, required: ['kind'] },
+          ],
+        },
+        uiSchema: {
+          'ui:field': 'LayoutGridField',
+          'ui:layoutGrid': { 'ui:row': { children: ['kind', 'n'] } },
+          oneOf: [{ kind: { 'ui:widget': 'textarea' } }],
+        },
+      });
+      expect(elementOf(node, 'textarea#root_kind')).toBeRequired();
+      expect(elementOf(node, 'label[for="root_kind"]')).toHaveTextContent('Kind A*');
+    });
+
+    it("doesn't render its cell in a grid again for an edit to another cell", async () => {
+      const renders = vi.fn();
+      const Counted = ({ id }: WidgetProps) => {
+        renders();
+        return <span id={id} />;
+      };
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string' }, q: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { maxLength: 5 } } }],
+        },
+        uiSchema: {
+          'ui:field': 'LayoutGridField',
+          'ui:layoutGrid': { 'ui:row': { children: ['p', 'q'] } },
+          oneOf: [{ p: { 'ui:widget': Counted } }],
+        },
+      });
+      renders.mockClear();
+      await user.type(elementOf(node, '#root_q'), 'x');
+      expect(renders).not.toHaveBeenCalled();
+    });
+
+    it("renders it from the object's entry where the option's entry for it is no object", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { maxLength: 5 } } }],
+        },
+        uiSchema: { p: { 'ui:widget': 'textarea' }, oneOf: [{ p: 'text' }] },
+      });
+      expect(elementOf(node, 'textarea#root_p')).toBeInTheDocument();
+    });
   });
 });

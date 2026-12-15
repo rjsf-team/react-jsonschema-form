@@ -28,6 +28,7 @@ import {
   isTupleSchema,
   ITEMS_KEY,
   keepsOwnFields,
+  mergeObjects,
   mergeOptionDefinitions,
   ONE_OF_KEY,
   renderedOptionsUiSchema,
@@ -35,6 +36,7 @@ import {
   resolveDefaultWidget,
   resolveWidget,
   REF_KEY,
+  selectOptionUiSchema,
   RJSF_REF_KEY,
   toConstant,
   UI_GLOBAL_OPTIONS_KEY,
@@ -1050,4 +1052,78 @@ export function fallbackValueUiSchema<T, S extends StrictRJSFSchema, F extends F
   return fallbackValueKeepsWidget<T, S, F>(schema, type, getUiOptions<T, S, F>(uiSchema).widget, widgets)
     ? uiSchema
     : withoutUiWidget<T, S, F>(uiSchema);
+}
+
+/** What the `anyOf`/`oneOf` option shown beside an object's own field says of a property both declare, see
+ * `sharedOptionProperties()`
+ */
+export interface SharedOptionProperty<T, S extends StrictRJSFSchema, F extends FormContextType> {
+  /** The option's uiSchema entry for the property merged over the object's, where the option has one */
+  readonly uiSchema?: UiSchema<T, S, F>;
+  /** Whether the option requires the property */
+  readonly required: boolean;
+}
+
+/** The uiSchemas `sharedOptionProperties()` merged, by the option's entry, with the object's entry each was built over */
+const mergedEntries = new WeakMap<object, { own: unknown; merged: object }>();
+
+/** Returns what the `anyOf`/`oneOf` `option` shown beside an object's own field says of each property both declare,
+ * which the object's field renders, met with the option's declaration of it (see `retrieveSchema()`), while
+ * `MultiSchemaField` leaves it out of the option's field: the option's uiSchema entry for it, merged with its
+ * `ui:definitions` entry as `MultiSchemaField` merges it and then over the object's entry, as a `then`'s annotations
+ * win, and whether the option requires it. `ObjectField` and a `LayoutGridField` cell both read it. The merge is the
+ * same object while the two entries are, so a property's field keeps its `memo`; one a `ui:definitions` entry joins is
+ * built anew, as the object's own schema changing renders the property again anyway.
+ *
+ * @param schema - The object's schema, offering the options
+ * @param uiSchema - The object's uiSchema
+ * @param option - The option shown
+ * @param index - The option's index in the list
+ * @param registry - The registry containing `rootSchema` and `uiSchemaDefinitions`
+ * @returns - What the option says of each property both declare, or undefined where the object offers no options
+ */
+export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schema: S,
+  uiSchema: UiSchema<T, S, F> | undefined,
+  option: unknown,
+  index: number,
+  registry: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'>,
+): ReadonlyMap<string, SharedOptionProperty<T, S, F>> | undefined {
+  if (!isSchemaObject<S>(option) || !getXxxOfKey<S>(schema)) {
+    return undefined;
+  }
+  const { rootSchema, uiSchemaDefinitions } = registry;
+  const written =
+    selectOptionUiSchema<T, S, F>(renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema), undefined, index) ??
+    {};
+  const [entry] = mergeOptionDefinitions<T, S, F>([optionDefinitionRefs<S>(option, uiSchemaDefinitions)], [written], {
+    rootSchema,
+    uiSchemaDefinitions,
+  });
+  const shared = new Map<string, SharedOptionProperty<T, S, F>>();
+  for (const key of Object.keys(option.properties ?? {})) {
+    if (declaresProperty<S>(schema.properties ?? {}, key)) {
+      const optionEntry = getByPath<UiSchema<T, S, F> | undefined>(entry, key);
+      shared.set(key, {
+        // Untyped code can give a non-object entry, which no `WeakMap` can key
+        uiSchema: isObject(optionEntry) ? mergedEntry<T, S, F>(getByPath(uiSchema, key), optionEntry) : undefined,
+        required: Array.isArray(option.required) && option.required.includes(key),
+      });
+    }
+  }
+  return shared;
+}
+
+/** Returns `optionEntry` merged over `own`, the same object while both are, see `sharedOptionProperties()` */
+function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  own: UiSchema<T, S, F> | undefined,
+  optionEntry: UiSchema<T, S, F>,
+): UiSchema<T, S, F> {
+  const kept = mergedEntries.get(optionEntry);
+  if (kept && kept.own === own) {
+    return kept.merged as UiSchema<T, S, F>;
+  }
+  const merged = mergeObjects(own ?? {}, optionEntry) as UiSchema<T, S, F>;
+  mergedEntries.set(optionEntry, { own, merged });
+  return merged;
 }

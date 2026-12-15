@@ -72,6 +72,7 @@ import {
   HELD_CONTAINER,
   namesSelectOrRadio,
   ownValueRejectedAt,
+  sharedOptionProperties,
   resolveStringFieldWidget,
   showsOwnHeadingWithoutPlan,
   storedValue,
@@ -506,12 +507,26 @@ export default function ObjectField<
   // starts and throws away cannot leave the callbacks answering from a schema resolved for form data the user never saw
   // -- they run from an event handler, which is after the commit either way
   const shownOption = useShownOptionBeside(fieldPath);
+  // A property the shown option declares too renders here, met with the option's declaration of it (see
+  // `retrieveSchema()`), so the option's entry for it applies over the object's, as a `then`'s annotations do, and the
+  // option's `required` marks it
+  const sharedWithOption = useMemo(
+    () =>
+      shownOption &&
+      sharedOptionProperties<T, S, F>(schema, uiSchema, shownOption.option, shownOption.index, {
+        rootSchema,
+        uiSchemaDefinitions,
+      }),
+    [shownOption, schema, uiSchema, rootSchema, uiSchemaDefinitions],
+  );
   const schemaRef = useRef(schema);
   const shownOptionRef = useRef(shownOption);
+  const sharedWithOptionRef = useRef(sharedWithOption);
   useLayoutEffect(() => {
     schemaRef.current = schema;
     shownOptionRef.current = shownOption;
-  }, [schema, shownOption]);
+    sharedWithOptionRef.current = sharedWithOption;
+  }, [schema, shownOption, sharedWithOption]);
   const uiOptions = useMemo(() => getUiOptions<T, S, F>(uiSchema, globalUiOptions), [uiSchema, globalUiOptions]);
   const schemaProperties = useMemo(() => schema.properties ?? {}, [schema.properties]);
   const [renamedKeys, setRenamedKeys] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -735,9 +750,12 @@ export default function ObjectField<
   const uiSchemaForKey = useCallback(
     (key: string) => {
       const declaration = declarationOf(key);
-      return getByPath<UiSchema<T, S, F> | undefined>(
-        declaration ? declaration.uiSchema : uiSchema,
-        declaration ? key : ADDITIONAL_PROPERTIES_KEY,
+      return (
+        sharedWithOptionRef.current?.get(key)?.uiSchema ??
+        getByPath<UiSchema<T, S, F> | undefined>(
+          declaration ? declaration.uiSchema : uiSchema,
+          declaration ? key : ADDITIONAL_PROPERTIES_KEY,
+        )
       );
     },
     [uiSchema, declarationOf],
@@ -1117,10 +1135,12 @@ export default function ObjectField<
       // Read off the schema this render resolved rather than through `uiSchemaForKey()`, which answers for the
       // callbacks from the schema the last render committed: `declaresProperty()` is the question both of them put
       const addedByAdditionalProperties = !declaresProperty<S>(schema.properties ?? {}, propertyName);
-      const fieldUiSchema = getByPath<UiSchema<T, S, F> | undefined>(
+      const ownUiSchema = getByPath<UiSchema<T, S, F> | undefined>(
         uiSchema,
         addedByAdditionalProperties ? ADDITIONAL_PROPERTIES_KEY : propertyName,
       );
+      const fromOption = addedByAdditionalProperties ? undefined : sharedWithOption?.get(propertyName);
+      const fieldUiSchema = fromOption?.uiSchema ?? ownUiSchema;
       const propertySchema = getPropertySchema<S>(schema, propertyName);
       const propertyFormData = getByPath<T>(formData, propertyName);
       const propertyFieldPath = toFieldPath(propertyName, fieldPath);
@@ -1130,7 +1150,7 @@ export default function ObjectField<
           // DOM focus and what its widget holds
           key={stableKeyOf(renamedKeys, propertyName, schemaProperties)}
           propertyName={propertyName}
-          required={isRequired<S>(schema, propertyName)}
+          required={isRequired<S>(schema, propertyName) || fromOption?.required === true}
           schema={propertySchema}
           uiSchema={fieldUiSchema}
           errorSchema={getByPath(errorSchema, propertyName)}

@@ -18,9 +18,11 @@ import {
   resolveWidget,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  rendersOwnFieldBesideOption,
   selectOptionUiSchema,
   shouldRenderOptionalField,
   TranslatableString,
+  UI_FIELD_KEY,
   UNEVALUATED_PROPERTIES_KEY,
   withoutFieldOptions,
 } from '@rjsf/utils';
@@ -32,6 +34,7 @@ import useSendOptionSwitch, { selectSwitchedOption } from '../../hooks/useSendOp
 import { retrievedOptionListOf } from '../uiState.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
 import {
+  declaresProperty,
   displaysLabel,
   getWidgetErrorProps,
   getWidgetLabelProps,
@@ -161,7 +164,20 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
   // Memoized, since the meet walks every subschema the two share. `SchemaField` retrieves the options afresh when the
   // data changes, so this only spares a render that leaves the data as it was, and the switch away from the option
   const renderedOption = useMemo(() => (option ? getRenderedOptionSchema<S>(schema, option) : null), [schema, option]);
-  const rendersOption = renderedOption !== null && renderedOption.type !== 'null';
+  // The object's own field renders each property it declares, met with the option's declaration of it (see
+  // `retrieveSchema()`), so the option's field leaves it out rather than rendering it a second time
+  const optionFieldSchema = useMemo(
+    () =>
+      renderedOption && rendersOwnFieldBesideOption<S>(schema, option)
+        ? withoutPropertiesOf<S>(
+            schema,
+            renderedOption,
+            optionUiSchema !== uiSchema && optionUiSchema?.[UI_FIELD_KEY] !== undefined,
+          )
+        : renderedOption,
+    [schema, option, renderedOption, optionUiSchema, uiSchema],
+  );
+  const rendersOption = optionFieldSchema !== null && optionFieldSchema.type !== 'null';
   const renderedAbove = use(RenderedOptionContext);
   const parentOption =
     renderedAbove?.fieldPath === fieldPath &&
@@ -173,9 +189,15 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       option &&
       renderedOption && {
         fieldPath,
-        ...describeRenderedOption<T, S, F>(schemaUtils, schema, option, renderedOption, parentOption),
+        ...describeRenderedOption<T, S, F>(
+          schemaUtils,
+          schema,
+          option,
+          optionFieldSchema ?? renderedOption,
+          parentOption,
+        ),
       },
-    [fieldPath, option, parentOption, renderedOption, schema, schemaUtils],
+    [fieldPath, option, parentOption, renderedOption, optionFieldSchema, schema, schemaUtils],
   );
   // The entry this field renders from, which the `SchemaField` rendering it provides, so an option nested in another
   // option's entry names both
@@ -420,7 +442,7 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
       <SelectorsAboveContext value={selectorsBelow}>
         <TemplateWarnEntryContext value={optionEntry}>
           <RenderedOptionContext value={renderedFrom}>
-            <SchemaFieldComponent {...props} schema={renderedOption} uiSchema={optionFieldUiSchema} />
+            <SchemaFieldComponent {...props} schema={optionFieldSchema} uiSchema={optionFieldUiSchema} />
           </RenderedOptionContext>
         </TemplateWarnEntryContext>
       </SelectorsAboveContext>
@@ -443,3 +465,51 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
 }
 
 export default AnyOfField;
+
+/** The keywords of an option's field that render nothing of their own once its properties are gone */
+const RENDERS_NO_FIELD = new Set([
+  'type',
+  'properties',
+  'required',
+  '$id',
+  '$schema',
+  '$anchor',
+  '$defs',
+  'definitions',
+  '$comment',
+  'title',
+  'description',
+  'default',
+  'examples',
+  'deprecated',
+  'readOnly',
+  'writeOnly',
+  // Validate the option's data without rendering anything
+  'minProperties',
+  'maxProperties',
+  'not',
+  'propertyNames',
+  'dependentRequired',
+  'const',
+  'enum',
+]);
+
+/** Returns `option` without the properties `parent` declares, or null where it declares every one and the option holds
+ * nothing else to render, which would leave an empty box with the option's title under the selector already naming it
+ *
+ * @param parent - The object rendering its own field beside the option
+ * @param option - The option as `getRenderedOptionSchema()` renders it
+ * @param namesField - Whether the option's uiSchema entry names a `ui:field`, which renders the option whatever it holds
+ * @returns - The option, a copy without those properties, or null for nothing to render
+ */
+function withoutPropertiesOf<S extends StrictRJSFSchema>(parent: S, option: S, namesField: boolean): S | null {
+  const own = parent.properties ?? {};
+  const properties = Object.entries(option.properties ?? {});
+  const kept = properties.filter(([key]) => !declaresProperty<S>(own, key));
+  if (kept.length === properties.length) {
+    return option;
+  }
+  return !namesField && kept.length === 0 && Object.keys(option).every((keyword) => RENDERS_NO_FIELD.has(keyword))
+    ? null
+    : { ...option, properties: Object.fromEntries(kept) };
+}

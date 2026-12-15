@@ -8,7 +8,7 @@ import {
   PATTERN_PROPERTIES_KEY,
   PINNED_TYPE_FLAG,
 } from '../../src/index.ts';
-import type { FormFieldState, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
+import type { FormFieldState, GenericObjectType, RJSFMarkedSchema, RJSFSchema } from '../../src/index.ts';
 import { getClosestMatchingOption, omitExtraData, retrieveSchema } from '../../src/schema/index.ts';
 import { isValueEmpty } from '../../src/schema/omitExtraData.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
@@ -96,12 +96,13 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           tag: 't',
         });
       });
-      it.each<[string, RJSFSchema | boolean]>([
-        ['items of no type', { items: { properties: { b: { type: 'number' } } } }],
-        ['{}', {}],
-        ['true', true],
-        ['annotations only', { description: 'd' }],
-      ])('keeps only what the object renders of a list or object the option redeclares by %s', (_, declared) => {
+      // The object renders a property the option redeclares met with the option's declaration of it (#6019)
+      it.each<[string, RJSFSchema | boolean, GenericObjectType[]]>([
+        ['items of no type', { items: { properties: { b: { type: 'number' } } } }, [{ a: 1, b: 2 }, { b: 4 }]],
+        ['{}', {}, [{ a: 1 }, {}]],
+        ['true', true, [{ a: 1 }, {}]],
+        ['annotations only', { description: 'd' }, [{ a: 1 }, {}]],
+      ])('keeps only what the object renders of a list or object the option redeclares by %s', (_, declared, list) => {
         const item: RJSFSchema = { type: 'object', properties: { a: { type: 'number' } } };
         const schema: RJSFSchema = {
           type: 'object',
@@ -110,9 +111,22 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         };
         const formData = { list: [{ a: 1, b: 2 }, { b: 4 }], o: { a: 1, b: 2 }, tag: 't' };
         expect(omitExtraData({ validator: testValidator }, schema, schema, formData, showing(0))).toEqual({
-          list: [{ a: 1 }, {}],
+          list,
           o: { a: 1 },
           tag: 't',
+        });
+      });
+      it('keeps the items of a list the object holds as a tuple that the option of a list beside the shown one declares past it', () => {
+        const item: RJSFSchema = { type: 'object', properties: { a: { type: 'number' } } };
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { list: { type: 'array', items: [item], additionalItems: false } },
+          anyOf: [{ properties: { x: { type: 'string' } } }],
+          oneOf: [{ properties: { list: { type: 'array', items: item } } }],
+        };
+        const formData = { list: [{ a: 1, b: 2 }, { a: 2 }] };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData, showing(0))).toEqual({
+          list: [{ a: 1 }, { a: 2 }],
         });
       });
       it('keeps the whole value of a key the option describes by items of no type, where the object has none', () => {
