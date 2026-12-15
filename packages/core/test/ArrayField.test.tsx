@@ -827,6 +827,74 @@ describe('ArrayField', () => {
       expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
     });
 
+    it.each<[string, RJSFSchema, unknown]>([
+      ['items is false', { type: 'array', items: false }, ['a']],
+      ['items is not: {}', { type: 'array', items: { type: 'string', not: {} } }, ['a']],
+      ['items is not: true', { type: 'array', items: { type: 'string', not: true } }, ['a']],
+      ['items has an allOf entry that is false', { type: 'array', items: { type: 'string', allOf: [false] } }, ['a']],
+      ['items is a $ref to false', { $defs: { Never: false }, type: 'array', items: { $ref: '#/$defs/Never' } }, ['a']],
+      [
+        "an allOf entry's items is false",
+        { type: 'array', items: { type: 'string' }, allOf: [{ items: false }] },
+        ['a'],
+      ],
+      [
+        "a branch's items is false",
+        {
+          type: 'object',
+          properties: { m: { type: 'string' }, list: { type: 'array', items: { type: 'string' } } },
+          if: { properties: { m: { const: 'on' } }, required: ['m'] },
+          then: { properties: { list: { items: false } } },
+        },
+        { m: 'on', list: ['a'] },
+      ],
+      [
+        'the additionalItems past a tuple is not: {}',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'string', not: {} } },
+        ['a', 'b'],
+      ],
+      [
+        'the items past prefixItems is a $ref to false',
+        {
+          $defs: { Never: false },
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: { $ref: '#/$defs/Never' },
+        },
+        ['a', 'b'],
+      ],
+      [
+        'the unevaluatedItems past a tuple has an allOf entry that is false',
+        { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: { allOf: [false] } },
+        ['a', 'b'],
+      ],
+    ])(
+      'provides no add or copy button where every added item would allow no value, keeping the rows: %s (#6167)',
+      (_, schema, formData) => {
+        const { node } = createFormComponent({
+          schema,
+          formData,
+          uiSchema: { 'ui:globalOptions': { copyable: true } },
+        });
+
+        expect(node.querySelectorAll('.rjsf-array-item')).not.toHaveLength(0);
+        expect(node.querySelector('.rjsf-array-item-remove')).not.toBeNull();
+        expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
+        expect(node.querySelector('.rjsf-array-item-copy')).toBeNull();
+      },
+    );
+
+    it('provides the add and copy buttons where an added item would allow a value (#6167)', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: { type: 'string', not: { const: 'x' } } },
+        formData: ['a'],
+        uiSchema: { 'ui:globalOptions': { copyable: true } },
+      });
+
+      expect(node.querySelector('.rjsf-array-item-add')).not.toBeNull();
+      expect(node.querySelector('.rjsf-array-item-copy')).not.toBeNull();
+    });
+
     it('should not provide an add button if length equals maxItems', () => {
       const { node } = createFormComponent({
         schema: { maxItems: 2, ...schema },
