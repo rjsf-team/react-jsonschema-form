@@ -924,6 +924,14 @@ type LayoutGridFieldComponentProps<
   gridSchema?: GenericObjectType | string;
 };
 
+/** Whether the array in `formData` that the path `at` ends in an index of holds that index, since its list renders a row
+ * only for an index it holds. `formData` is the array itself where `at` is the index alone
+ */
+function listHoldsItem(formData: unknown, at: readonly string[]): boolean {
+  const list = at.length > 1 ? getByPath(formData, at.slice(0, -1)) : formData;
+  return Array.isArray(list) && Number(at.at(-1)) < list.length;
+}
+
 /** Renders the field described by `gridSchema`. If `gridSchema` is not an object, then is will be assumed
  * to be the dotted-path to the field in the schema. Otherwise, we extract the `name`, and optional `render` and all
  * other props. If `name` does not exist and there is an optional `render`, we return the `render` component with only
@@ -1020,7 +1028,7 @@ function LayoutGridFieldComponent<
         cellUiSchema,
         getByPath<T>(formData, toPath(name)),
         ownValueRejected === true,
-        () => fieldPathEndsWithIndex(fieldPath),
+        () => fieldPathEndsWithIndex(fieldPath) && listHoldsItem(formData, toPath(name)),
       ),
     [schema, registry, cellUiSchema, formData, name, ownValueRejected, fieldPath],
   );

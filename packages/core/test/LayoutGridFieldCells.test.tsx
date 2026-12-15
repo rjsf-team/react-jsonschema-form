@@ -273,6 +273,31 @@ describe('a cell of a layout grid', () => {
     },
   );
 
+  describe.each<[string, RJSFSchema | false]>([
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+    ['not: {}', { not: {} }],
+    ['not: true', { not: true }],
+    ['an allOf entry that is false', { allOf: [false] }],
+  ])('a cell naming an item whose schema is %s that the data does not hold (#6167)', (_, never) => {
+    it.each<[string, RJSFSchema, string, unknown]>([
+      ['with no array', { type: 'array', items: never }, 'l.0', {}],
+      ['past the end of the list', { type: 'array', items: never }, 'l.1', { l: ['a'] }],
+      [
+        'past the end of a tuple',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: never },
+        'l.1',
+        { l: ['a'] },
+      ],
+    ])('falls back to its render, as its list renders no row there: %s', (_name, list, name, formData) => {
+      const schema: RJSFSchema = { $defs: { Never: false }, type: 'object', properties: { l: list } };
+      const { node } = createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
+
+      expect(screen.getByTestId('placeholder')).toBeInTheDocument();
+      expect(node.querySelector('.rjsf-unsupported-field')).toBeNull();
+    });
+  });
+
   it.each<[string, RJSFSchema, unknown, string]>([
     [
       'an untyped property whose value its if lets through to a typed then',
