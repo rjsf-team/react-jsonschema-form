@@ -966,6 +966,9 @@ export default function omitExtraData<
       patterned && Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
     // A closed option rejects the keys it doesn't declare, whatever the object beside it declares in a branch
     const optionCloses = option !== undefined && additionalPropertiesKeyword<S>(option) === false;
+    // shortcut: the object's field walks a shared key by the object's declaration alone, so a nested key only the
+    // option's declaration adds, which the met field renders, is dropped where the object's closes it; that schema
+    // contradicts itself, so walk the met declaration only if a consistent schema needs it
     const takes = (key: string, property: unknown) =>
       !patternForbids(key) &&
       allows(key) &&

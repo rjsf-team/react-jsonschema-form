@@ -996,20 +996,22 @@ function LayoutGridFieldComponent<
   );
   // A property the object and the option shown beside the grid both declare renders in its cell, met with the option's
   // declaration of it, so the option's uiSchema entry and `required` apply there, as `ObjectField` applies them. A cell
-  // naming a path into it reads the merged entry at that path, as the property's own field would
+  // naming a path into it reads the merged entry at that path, as the property's own field would. Read from the schema
+  // retrieved as `getSchemaDetailsForField()` retrieves it, which offers the property every option's values where
+  // `retrieveSchema()` does
   const [sharedName] = toPath(name);
   const fromOption = useMemo(() => {
     const beside = shown?.beside;
     return beside?.fieldPath === parentFieldPath
       ? sharedOptionProperties<T, S, F>(
-          initialSchema,
+          registry.schemaUtils.retrieveSchema(initialSchema, formData, false, beside.selectedOption),
           uiSchema,
           beside.options[beside.selectedOption],
           beside.selectedOption,
           registry,
         )?.get(sharedName)
       : undefined;
-  }, [shown, parentFieldPath, sharedName, initialSchema, uiSchema, registry]);
+  }, [shown, parentFieldPath, sharedName, initialSchema, formData, uiSchema, registry]);
   const cellRequired = isRequired || (sharedName === name && fromOption?.required === true);
   const isAdditionalProperty = hasSchemaMarker(flaggedSchema, ADDITIONAL_PROPERTY_FLAG);
   // A cell the layout names by an `additionalProperties` key keeps that key, since renaming or removing it would take

@@ -19,6 +19,7 @@ import {
   IF_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
+  OPTION_VALUES_FLAG,
   PATTERN_PROPERTIES_KEY,
   PROPERTIES_KEY,
   REF_KEY,
@@ -1579,9 +1580,12 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
         (keyword) => schema?.[keyword] !== undefined && !isConstantOptionList(schema[keyword]),
       ),
     );
-    const union = graph.adopt(
-      (!holdsList && entries.some((entry) => 'title' in entry) ? { oneOf: entries } : { enum: offered }) as S,
-    );
+    const list = (
+      !holdsList && entries.some((entry) => 'title' in entry) ? { oneOf: entries } : { enum: offered }
+    ) as S;
+    // Marked so the form labels its values by an option's `uiSchema` entry, which describes the option's own list
+    Reflect.set(list, OPTION_VALUES_FLAG, true);
+    const union = graph.adopt(list);
     return { graph: union.graph, seeds: [...scoped, { node: union.node, refPath: [], scope: [`b${union.node}`] }] };
   };
 }

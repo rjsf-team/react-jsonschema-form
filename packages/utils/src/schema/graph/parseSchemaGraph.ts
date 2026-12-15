@@ -9,6 +9,7 @@ import {
   JSON_SCHEMA_DRAFT_2020_12,
   EXTRA_KEY_OPTION_KEY,
   EXTRA_KEYS_ELSEWHERE_FLAG,
+  OPTION_VALUES_FLAG,
   PINNED_TYPE_FLAG,
   REF_KEY,
   RJSF_REF_KEY,
@@ -858,6 +859,7 @@ const MARKERS: readonly symbol[] = [
   OPTION_SOURCES_KEY,
   MERGED_REFS_KEY,
   WRITTEN_REF_KEY,
+  OPTION_VALUES_FLAG,
 ];
 
 /** The key of a primitive in a `contentKey()`, apart from a string, which is quoted there to set it apart from these;

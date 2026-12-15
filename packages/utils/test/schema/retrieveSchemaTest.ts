@@ -12,11 +12,13 @@ import {
   getByPath,
   getPropertySchema,
   getRenderedOptionSchema,
+  hasSchemaMarker,
   isObject,
   isSchemaObject,
   isTupleSchema,
   JSON_SCHEMA_DRAFT_2019_09,
   JSON_SCHEMA_DRAFT_2020_12,
+  OPTION_VALUES_FLAG,
   PROPERTIES_KEY,
   RJSF_PROVENANCE_KEY,
   RJSF_REF_CYCLE_KEY,
@@ -10394,7 +10396,10 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           oneOf: [{ properties: { color: { enum: ['red', 'green'] } } }, { properties: { color: { const: 'blue' } } }],
         };
         const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
-        expect(asWritten(retrieveProperty(testValidator, field, 'color', schema, undefined))).toEqual(expected);
+        const color = retrieveProperty(testValidator, field, 'color', schema, undefined);
+        expect(asWritten(color)).toEqual(expected);
+        // Only every option's values are marked, which the form labels by value
+        expect(hasSchemaMarker(color, OPTION_VALUES_FLAG)).toBe(expected.enum !== undefined);
       });
 
       it("offers every option's values as a list of constants, titled where an option's list titles them", () => {
@@ -10407,11 +10412,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           ],
         };
         const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
-        expect(retrieveProperty(testValidator, field, 'size', schema, undefined).oneOf).toEqual([
-          { const: 'xs', title: 'Extra small' },
-          { const: 's' },
-          { const: 'l' },
-        ]);
+        const size = retrieveProperty(testValidator, field, 'size', schema, undefined);
+        expect(size.oneOf).toEqual([{ const: 'xs', title: 'Extra small' }, { const: 's' }, { const: 'l' }]);
+        expect(hasSchemaMarker(size, OPTION_VALUES_FLAG)).toBe(true);
       });
 
       it("offers every option's values as an enum where the object gives the property a list of its own", () => {
@@ -10431,7 +10434,9 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           ],
         };
         const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
-        expect(retrieveProperty(testValidator, field, 'size', schema, undefined).enum).toEqual(['xs', 's', 'l']);
+        const size = retrieveProperty(testValidator, field, 'size', schema, undefined);
+        expect(size.enum).toEqual(['xs', 's', 'l']);
+        expect(hasSchemaMarker(size, OPTION_VALUES_FLAG)).toBe(true);
       });
 
       it('takes the list of constants of an option where another lists the same values under other titles', () => {

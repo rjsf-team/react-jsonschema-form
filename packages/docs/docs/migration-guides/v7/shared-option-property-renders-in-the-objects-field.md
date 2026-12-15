@@ -12,6 +12,7 @@ affects: [appearance, experience]
 - In your schema: an object with `properties` of its own beside an `anyOf` or `oneOf` whose options declare one of the same properties, as a discriminator often is.
 - In your `uiSchema`: `"ui:widget": "hidden"` on such a property in an option's entry, `uiSchema.oneOf[i].<property>` or `uiSchema.anyOf[i].<property>`, or on the object's own entry beside such option entries, written to hide one of the two copies.
 - In your `uiSchema`: a `ui:layoutGrid` for such an object whose layout leaves out such a property, which rendered through the option's field instead.
+- In your code: a custom field an option's `uiSchema` entry names with `ui:field`, which reads such a property from its `schema` or renders it.
 - In your tests and CSS: selectors or snapshots that expect two fields for such a property under the same id.
 
 ```json
@@ -55,6 +56,8 @@ List the property in the grid layout where the option's field rendered it before
 +  'ui:layoutGrid': { 'ui:row': { children: ['kind', 'n'] } },
  };
 ```
+
+A custom field an option's `uiSchema` entry names with `ui:field` no longer finds such a property in the `schema` it receives, as the object's field renders it. Read the property's value from the object's form data instead, and its declaration from the object's schema, and stop rendering it, or the field renders it a second time.
 
 `retrieveSchema()` handed the selected option returns such a property met with the option's declaration too.
 
