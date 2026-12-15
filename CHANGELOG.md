@@ -71,6 +71,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `retrieveSchema()` leaving out an option merged from two lists an `allOf` merges that disagree only on something the data can go without ([#6214](https://github.com/rjsf-team/react-jsonschema-form/pull/6214), [#6210](https://github.com/rjsf-team/react-jsonschema-form/issues/6210))
 - Fix `retrieveSchema()` keeping one `$ref` where two options it merges name different ones for `items`, a tuple position, `additionalItems`, `additionalProperties` or a pattern ([#6214](https://github.com/rjsf-team/react-jsonschema-form/pull/6214), [#6212](https://github.com/rjsf-team/react-jsonschema-form/issues/6212))
 - Fix `retrieveSchema()` keeping both versions of a property, which no value meets, where the definitions of an option merged from the field's and an `allOf` entry's give it different types, one through a `$ref` of its own: it keeps the field's ([#6214](https://github.com/rjsf-team/react-jsonschema-form/pull/6214), [#6210](https://github.com/rjsf-team/react-jsonschema-form/issues/6210))
+- Add `definitionDisputes()`, which returns where the `ui:definitions` entries of an option merged from conflicting definitions don't describe it, and let `mergeOptionDefinitions()` take those, so the `ui:required` walk and error titles skip what the `allOf` entry's entry says there ([#6214](https://github.com/rjsf-team/react-jsonschema-form/pull/6214), [#6210](https://github.com/rjsf-team/react-jsonschema-form/issues/6210))
 
 ## @rjsf/validator-ata
 

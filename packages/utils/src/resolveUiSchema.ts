@@ -89,6 +89,27 @@ function withoutPath(entry: unknown, [key, ...rest]: readonly string[]): unknown
   return rest.length === 0 ? others : { ...others, [key]: withoutPath(held, rest) };
 }
 
+/** Returns where the `ui:definitions` entries of a merged option don't describe it, which `retrieveSchema()` records
+ * where the definitions of the options it was built from conflict and it keeps the field's version, see `Dispute`
+ *
+ * @param schema - The option, as `retrieveSchema()` handed it out
+ * @returns - The disputes, none for a schema not merged so
+ */
+export function definitionDisputes(schema: unknown): readonly Dispute[] {
+  return (isObject(schema) && (Reflect.get(schema, DISPUTED_KEY) as readonly Dispute[] | undefined)) || [];
+}
+
+/** Returns `uiSchemaDefinitions` without what each entry `disputes` names holds at its disputed paths */
+function undisputedDefinitions<D extends GenericObjectType>(uiSchemaDefinitions: D, disputes: readonly Dispute[]): D {
+  const described: GenericObjectType = { ...uiSchemaDefinitions };
+  for (const { refs, paths } of disputes) {
+    for (const ref of refs.filter((each) => Object.hasOwn(described, each))) {
+      described[ref] = paths.reduce<unknown>(withoutPath, described[ref]);
+    }
+  }
+  return described as D;
+}
+
 /** Returns a schema naming only the definition `ref`, which is all `resolveUiSchema()` reads to merge its entry */
 function namedSchema<S extends StrictRJSFSchema>(ref: string): S {
   return { [RJSF_REF_KEY]: ref } as unknown as S;
@@ -236,15 +257,9 @@ export default function resolveUiSchema<
   let givenUiSchema = rawLocalUiSchema;
   // A definition's entry doesn't describe what the option took from the other definition in place of its own, so the
   // entries are merged again without that
-  const disputes = isObject(schema) && (Reflect.get(schema, DISPUTED_KEY) as readonly Dispute[] | undefined);
-  if (disputes && uiSchemaDefinitions) {
-    const described: GenericObjectType = { ...uiSchemaDefinitions };
-    for (const { refs: disputed, paths } of disputes) {
-      for (const ref of disputed.filter((each) => Object.hasOwn(described, each))) {
-        described[ref] = paths.reduce<unknown>(withoutPath, described[ref]);
-      }
-    }
-    read.uiSchemaDefinitions = described as typeof uiSchemaDefinitions;
+  const disputes = definitionDisputes(schema);
+  if (disputes.length > 0 && uiSchemaDefinitions) {
+    read.uiSchemaDefinitions = undisputedDefinitions(uiSchemaDefinitions, disputes);
     givenUiSchema = entryAsWritten(rawLocalUiSchema) as UiSchema<T, S, F> | undefined;
   }
   // Each entry is merged under what the ones before it left, the schema's own with the options it offers
@@ -452,6 +467,7 @@ function resolveNamed<T, S extends StrictRJSFSchema, F extends FormContextType>(
  *   of one merged from options naming several, see `definitionRefs()`, if any
  * @param optionsUiSchema - The field's `uiSchema.anyOf`/`oneOf` entries, or `[]` where it gives none
  * @param registry - The registry containing `uiSchemaDefinitions`
+ * @param [disputes] - Where each option's entries don't describe it, see `definitionDisputes()`, if any
  * @returns - `optionsUiSchema`, or a copy with the merged entries where there are any, which `renderedOptionsUiSchema()`
  *   hands back as they stand where `optionsUiSchema` is empty or one it returned reordered
  */
@@ -463,6 +479,7 @@ export function mergeOptionDefinitions<
   refs: readonly (string | readonly string[] | null | undefined)[],
   optionsUiSchema: UiSchema<T, S, F>[],
   registry: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'>,
+  disputes: readonly (readonly Dispute[] | undefined)[] = [],
 ): UiSchema<T, S, F>[] {
   const definitions = registry.uiSchemaDefinitions;
   let merged = optionsUiSchema;
@@ -475,8 +492,13 @@ export function mergeOptionDefinitions<
     if (merged === optionsUiSchema) {
       merged = [...optionsUiSchema];
     }
+    const disputed = disputes[i] ?? [];
+    const read =
+      disputed.length > 0 && definitions
+        ? { ...registry, uiSchemaDefinitions: undisputedDefinitions(definitions, disputed) }
+        : registry;
     merged[i] = held.reduce(
-      (entry, ref) => resolveNamed<T, S, F>(namedSchema<S>(ref), entry, registry),
+      (entry, ref) => resolveNamed<T, S, F>(namedSchema<S>(ref), entry, read),
       optionsUiSchema[i],
     );
   });

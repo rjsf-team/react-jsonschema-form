@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   deepEquals,
+  definitionDisputes,
   definitionRefs,
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
@@ -995,6 +996,7 @@ export function withOptionDefinitions<T, S extends StrictRJSFSchema, F extends F
       listed.options.map((option) => optionDefinitionRefs<S>(option, registry.uiSchemaDefinitions)),
       entries,
       registry,
+      listed.options.map(definitionDisputes),
     );
   return !listed || merged === entries ? uiSchema : { ...uiSchema, [listed.key]: merged };
 }

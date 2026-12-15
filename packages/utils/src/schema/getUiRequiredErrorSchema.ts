@@ -34,7 +34,7 @@ import { withoutConstants } from '../keepsOwnFields.ts';
 import mergeSchemas from '../mergeSchemas.ts';
 import { getByPath } from '../pathUtils.ts';
 import rendersOwnFieldBesideOption, { hasOwnContentBesideOptions } from '../rendersOwnFieldBesideOption.ts';
-import resolveUiSchema, { definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
+import resolveUiSchema, { definitionDisputes, definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
 import { isOptionalDataControlsType } from '../shouldRenderOptionalField.ts';
 import type {
   ErrorSchema,
@@ -107,6 +107,7 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
     options.map(definitionRefs),
     renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema) ?? [],
     ctx,
+    options.map(definitionDisputes),
   );
   const optionUiSchema =
     getInheritedOptionUiSchema<T, S, F>(

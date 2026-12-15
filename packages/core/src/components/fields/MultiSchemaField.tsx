@@ -3,6 +3,7 @@ import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
   ERRORS_KEY,
+  definitionDisputes,
   getDiscriminatorFieldFromSchema,
   getRenderedOptionSchema,
   getSelectorPresentation,
@@ -26,7 +27,15 @@ import {
   UNEVALUATED_PROPERTIES_KEY,
   withoutFieldOptions,
 } from '@rjsf/utils';
-import type { ErrorSchema, FieldProps, FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from '@rjsf/utils';
+import type {
+  Dispute,
+  ErrorSchema,
+  FieldProps,
+  FormContextType,
+  RJSFSchema,
+  StrictRJSFSchema,
+  UiSchema,
+} from '@rjsf/utils';
 
 import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useOptionSelection from '../../hooks/useOptionSelection.ts';
@@ -132,9 +141,11 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
 
   // `resolveUiSchema()` merges an option's `ui:definitions` entry under its `uiSchema.anyOf[i]`/`oneOf[i]` only where the
   // field's schema as written offers the options, so one it doesn't reach, such as an option a `then` branch offers, is
-  // merged by `mergeOptionDefinitions()`, as the `ui:required` walk merges it. Keyed on the refs, as a string, rather
-  // than on the options, which are retrieved afresh as the data changes
-  const optionRefs = JSON.stringify(options.map((opt) => optionDefinitionRefs(opt, uiSchemaDefinitions)));
+  // merged by `mergeOptionDefinitions()`, as the `ui:required` walk merges it. Keyed on the refs and the paths their
+  // entries don't describe, as a string, rather than on the options, which are retrieved afresh as the data changes
+  const optionRefs = JSON.stringify(
+    options.map((opt) => [optionDefinitionRefs(opt, uiSchemaDefinitions), definitionDisputes(opt)]),
+  );
   const { rootSchema } = registry;
   // First we will check to see if there is an anyOf/oneOf override for the UI schema. Computed here, ahead of
   // `onOptionChange`, so that callback can pass the old and new options' own uiSchemas to `formDataForNewOption`,
@@ -151,7 +162,13 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
         logOnce(`uiSchema.${xxxOfKey} is not an array for ${fieldLabelForLog(id, fieldPath)}`);
       }
     }
-    return mergeOptionDefinitions<T, S, F>(JSON.parse(optionRefs), given, { rootSchema, uiSchemaDefinitions });
+    const keyed = JSON.parse(optionRefs) as [string[], Dispute[]][];
+    return mergeOptionDefinitions<T, S, F>(
+      keyed.map(([refs]) => refs),
+      given,
+      { rootSchema, uiSchemaDefinitions },
+      keyed.map(([, disputes]) => disputes),
+    );
   }, [xxxOfKey, uiSchema, schema, id, fieldPath, optionRefs, rootSchema, uiSchemaDefinitions]);
 
   // Then we pick the one that matches the selected option index, if one exists otherwise default to the main uiSchema

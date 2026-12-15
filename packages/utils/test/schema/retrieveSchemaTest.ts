@@ -2147,6 +2147,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       B2: { title: 'B2', properties: { kind: { const: 'b' }, b2: string }, required: ['kind'] },
       Alias: { $ref: '#/definitions/X' },
       Text: { title: 'Text', type: 'string' },
+      Num: { title: 'Num', type: 'number' },
       Code: { title: 'Code', type: 'string', maxLength: 3 },
       Size: { title: 'Size', type: 'object', properties: { size: string } },
       Never: false,
@@ -2301,10 +2302,53 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         false,
       ],
       ['lists sharing no type', { anyOf: [string] }, { anyOf: [{ type: 'number' }] }, false],
+      ['items an array has to contain', { items: string, contains: {} }, { items: { type: 'number' } }, false],
+      [
+        'items an array can contain none of',
+        { items: string, contains: {}, minContains: 0 },
+        { items: { type: 'number' } },
+        true,
+      ],
+      [
+        'extra keys an object has to hold some of',
+        { additionalProperties: string, minProperties: 1 },
+        { additionalProperties: { type: 'number' } },
+        false,
+      ],
+      [
+        'a property a dependencies array names',
+        { properties: { a: string, k: string }, required: ['a'], dependencies: { a: ['k'] } },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property a dependentRequired array names',
+        { properties: { a: string, k: string }, required: ['a'], dependentRequired: { a: ['k'] } },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
+        'items behind a $ref an array can be empty of',
+        { properties: { l: { type: 'array', items: { $ref: '#/definitions/Text' } } } },
+        { properties: { l: { type: 'array', items: { $ref: '#/definitions/Num' } } } },
+        true,
+      ],
+      [
+        'items behind a $ref an array has to hold',
+        { properties: { l: { type: 'array', items: { $ref: '#/definitions/Text' }, minItems: 1 } }, required: ['l'] },
+        { properties: { l: { type: 'array', items: { $ref: '#/definitions/Num' } } } },
+        false,
+      ],
+      [
+        'a property behind a $ref an object has to hold',
+        { properties: { b: { properties: { k: { $ref: '#/definitions/Text' } }, required: ['k'] } }, required: ['b'] },
+        { properties: { b: { properties: { k: { $ref: '#/definitions/Num' } } } } },
+        false,
+      ],
     ])("keeps an allOf entry's pair conflicting over %s only where data can go without", (_, own, other, isKept) => {
       const any: RJSFSchema = { title: 'any' };
       expect(optionsOf(under.allOf([own], [other, any]))).toHaveLength(isKept ? 2 : 1);
-      const root: RJSFSchema = { definitions: { A: own, X: other, any }, properties: {} };
+      const root: RJSFSchema = { definitions: { ...definitions, A: own, X: other, any }, properties: {} };
       const field = under.allOf(named('A'), named('X', 'any'));
       expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(isKept ? 2 : 1);
     });
@@ -2340,6 +2384,32 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(pair).toMatchObject({ title: key === 'then' ? 'Y' : 'X', properties: { x: string, y: string } });
       }
     });
+    it.each([
+      ['items', (item: RJSFSchema): RJSFSchema => ({ type: 'array', items: item }), ({ items }: RJSFSchema) => items],
+      [
+        'additionalProperties',
+        (item: RJSFSchema): RJSFSchema => ({ type: 'object', additionalProperties: item }),
+        ({ additionalProperties }: RJSFSchema) => additionalProperties,
+      ],
+    ] as const)(
+      "keeps the fields of both %s objects of an allOf entry's pair conflicting over a key data can leave out",
+      (_, holding, held) => {
+        const item = (type: 'string' | 'number', name: string): RJSFSchema => ({
+          type: 'object',
+          properties: { k: { type }, [name]: string },
+        });
+        const own: RJSFSchema = { properties: { l: holding(item('string', 'a')) } };
+        const other: RJSFSchema = { properties: { l: holding(item('number', 'x')) } };
+        const root: RJSFSchema = { definitions: { ...definitions, A: own, X: other }, properties: {} };
+        const context = { validator: testValidator };
+        for (const field of [under.allOf([own], [other]), under.allOf(named('A'), named('X'))]) {
+          const [option] = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
+          const l = retrieveSchema(context, retrieveSchema(context, option, root).properties!.l as RJSFSchema, root);
+          const { properties } = retrieveSchema(context, held(l) as RJSFSchema, root);
+          expect(JSON.parse(JSON.stringify(properties))).toEqual({ k: string, a: string, x: string });
+        }
+      },
+    );
     it("keeps the field's definition of a property where an allOf entry's conflicts with all of it", () => {
       const own: RJSFSchema = { properties: { p: named('Text')[0], q: string } };
       const other: RJSFSchema = { properties: { p: named('Size')[0], r: string } };
