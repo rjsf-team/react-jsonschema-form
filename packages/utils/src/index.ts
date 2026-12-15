@@ -147,6 +147,7 @@ import isObject, { isSchemaObject } from './isObject.ts';
 import isPlainObject from './isPlainObject.ts';
 import isWholeValueSelect from './isWholeValueSelect.ts';
 import joinClassNames from './joinClassNames.ts';
+import keepsOwnFields from './keepsOwnFields.ts';
 import labelValue from './labelValue.ts';
 import listboxAriaProps from './listboxAriaProps.ts';
 import localToUTC from './localToUTC.ts';
@@ -520,6 +521,7 @@ export {
   isSchemaObject,
   isWholeValueSelect,
   joinClassNames,
+  keepsOwnFields,
   labelValue,
   listboxAriaProps,
   localToUTC,

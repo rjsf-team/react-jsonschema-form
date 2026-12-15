@@ -28,6 +28,7 @@ import isCustomWidget from '../isCustomWidget.ts';
 import isFormDataAvailable from '../isFormDataAvailable.ts';
 import isObject from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { withoutConstants } from '../keepsOwnFields.ts';
 import mergeSchemas from '../mergeSchemas.ts';
 import { getByPath } from '../pathUtils.ts';
 import rendersOwnFieldBesideOption, { hasOwnContentBesideOptions } from '../rendersOwnFieldBesideOption.ts';
@@ -52,6 +53,7 @@ import { getPrefixLength } from './getItemSchema.ts';
 import { emptySchema, optionSchemaOf } from './graph/mergePlan.ts';
 import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import retrieveSchema, { expandRefCycle, getValidationTarget, withOptionExtraKeys } from './retrieveSchema.ts';
 
 /** The schema and uiSchema of the `anyOf`/`oneOf` branch that applies to a node, the option shown, and, for an object
@@ -331,10 +333,13 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // turn flags a recursive $ref as `SchemaField` sees it, one level at a time. Resolving the oneOf/anyOf options too,
   // each for the data as `SchemaField` retrieves them, gives `resolveSelectedBranch()` an option's `properties` rather
   // than its `$ref`
-  const resolvedSchema = retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true);
-  if (path.length > 0 && formData === undefined && allowsNoValueUntyped<S>(resolvedSchema)) {
+  const retrievedSchema = retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true);
+  if (path.length > 0 && formData === undefined && allowsNoValueUntyped<S>(retrievedSchema)) {
     return;
   }
+  const resolvedSchema = keepsOwnFieldsIn<S, F>(schemaContext, retrievedSchema, rootSchema)
+    ? withoutConstants<S>(retrievedSchema)
+    : retrievedSchema;
   // A select over object or array constants renders one control for its whole value, with no fields beneath it
   if (isWholeValueSelect<S>(resolvedSchema)) {
     return;

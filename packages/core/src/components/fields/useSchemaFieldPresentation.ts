@@ -32,6 +32,7 @@ import getFieldWidget, {
   getBooleanFieldWidget,
   getFallbackTypes,
   withoutDescribers,
+  withoutUnionBranchConstants,
 } from './fieldWidgetUtils.ts';
 
 /** The fields of core's that render no control for a template label to name: a container, whose label is its own
@@ -199,6 +200,7 @@ function rendersControl<
       widget: getBooleanFieldWidget<T, S, F>(
         fallbackValueKeepsWidget<T, S, F>(schema, 'boolean', uiOptions.widget, registry.widgets) ? uiOptions : {},
         registry,
+        valueSchema,
       ),
     });
     // A `FallbackField` drawing its own label leaves no template label at stake, so there the answer only places the
@@ -267,7 +269,7 @@ function rendersOneArrayWidget<
  * @param rendersArrayWidget - Whether `ArrayField` renders the field as one widget
  * @param schema - The schema it renders
  * @param uiSchema - The uiSchema it renders
- * @param registry - The registry, whose `widgets` are read
+ * @param registry - The registry, whose `schemaUtils` and `widgets` are read
  * @returns - False where the form accepts the value the control holds left alone
  */
 function demandsAnswer<
@@ -283,7 +285,11 @@ function demandsAnswer<
 ) {
   return (
     (!declaration?.uncheckedIsFalse ||
-      getFieldTypeForUiSchema<T, S, F>(schema, uiSchema, registry.widgets) !== 'boolean' ||
+      getFieldTypeForUiSchema<T, S, F>(
+        withoutUnionBranchConstants<T, S, F>(schema, registry.schemaUtils),
+        uiSchema,
+        registry.widgets,
+      ) !== 'boolean' ||
       schemaRequiresTrueValue<S>(schema)) &&
     (!rendersArrayWidget ||
       (schema.minItems ?? 0) >= 1 ||

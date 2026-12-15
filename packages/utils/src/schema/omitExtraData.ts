@@ -31,6 +31,7 @@ import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { withoutConstants } from '../keepsOwnFields.ts';
 import rendersOwnFieldBesideOption from '../rendersOwnFieldBesideOption.ts';
 import setOwn from '../setOwn.ts';
 import type {
@@ -55,6 +56,7 @@ import type { NodeId, ObjectNode, SchemaGraph } from './graph/parseSchemaGraph.t
 import { provenanceOf, readProvenance } from './graph/provenance.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresNoKey, declaresUnconditionally, pointerTo, scopeOf } from './graph/validationTargets.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import retrieveSchema, {
   expandRefCycle,
   fieldOf,
@@ -454,17 +456,19 @@ export default function omitExtraData<
     ) {
       return keepPlain(retrieved, data, place, dropsEmpty);
     }
+    // The schema the field is picked by, which lists no constants where the object or array keeps its own fields
+    const picked = keepsOwnFieldsIn<S, F>(context, retrieved, rootSchema) ? withoutConstants<S>(retrieved) : retrieved;
     // The options of a select are its constants, which leave no branch to keep data by: an `enum` beside a list makes
     // it one, and a list of constants leaves a `oneOf` beside it to be read
-    let written: readonly unknown[] | undefined = getXxxOfOptions<S>(retrieved)?.options;
-    if (written && rendersOptionsAsSelect<S>(retrieved, written)) {
+    let written: readonly unknown[] | undefined = getXxxOfOptions<S>(picked)?.options;
+    if (written && rendersOptionsAsSelect<S>(picked, written)) {
       const { oneOf } = retrieved;
       written =
         Array.isArray(oneOf) && oneOf !== written && !rendersOptionsAsSelect<S>(retrieved, oneOf) ? oneOf : undefined;
     }
     // A select holds one of its constants as a whole, so an `object` or `array` one has no contents to prune, nor has a
     // container `const`
-    if (!written && (isWholeValueSelect<S>(retrieved) || isContainerValue(retrieved.const))) {
+    if (!written && (isWholeValueSelect<S>(picked) || isContainerValue(retrieved.const))) {
       return whole;
     }
     let option: S | undefined;
@@ -506,10 +510,8 @@ export default function omitExtraData<
           : keepShownWhole(field, retrieved, option, data, place, [...shownAbove, ref], dropsEmpty, above);
       }
     }
-    const type = Array.isArray(retrieved.type)
-      ? getSchemaTypeForValue<S>(retrieved, data)
-      : getSchemaType<S>(retrieved);
-    if (type !== getSchemaType<S>(retrieved)) {
+    const type = Array.isArray(picked.type) ? getSchemaTypeForValue<S>(picked, data) : getSchemaType<S>(picked);
+    if (type !== getSchemaType<S>(picked)) {
       return whole;
     }
     // A value of another type than the field's is dropped, unless the field is an option shown in place of the value's
@@ -525,9 +527,10 @@ export default function omitExtraData<
     }
     // An object beside the option it shows renders its own field, its extra keys stubbed with the option's, and the
     // option's field, each keeping the keys it renders
-    const own = option
+    const retrievedOwn = option
       ? retrieveSchema<unknown, S, F>(context, field, rootSchema, data, false, optionIndex)
       : retrieved;
+    const own = picked === retrieved ? retrievedOwn : withoutConstants<S>(retrievedOwn);
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = closes(field, retrieved, above);
     const allows = branchesAllow(field, retrieved, above);
@@ -547,8 +550,8 @@ export default function omitExtraData<
     // that a field showing it would show keeps the keys it declares, as an entry does, and the object's extra keys
     // its extra-key keywords take, as the object's field showing it would stub them: dropping one could leave the data
     // meeting another option of a `oneOf` too
-    const besideLists = [retrieved.anyOf, retrieved.oneOf].flatMap((list) =>
-      Array.isArray(list) && list !== written && !rendersOptionsAsSelect<S>(retrieved, list) ? [list] : [],
+    const besideLists = [picked.anyOf, picked.oneOf].flatMap((list) =>
+      Array.isArray(list) && list !== written && !rendersOptionsAsSelect<S>(picked, list) ? [list] : [],
     );
     for (const list of [...besideLists, ...mergedLists(retrieved)]) {
       const besideOption: unknown =

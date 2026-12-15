@@ -15,6 +15,7 @@ import type {
 import uiBooleanOption from '../uiBooleanOption.ts';
 import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 
 /** Whether a field of type `object` or `array` renders as one field for its whole value, which the field's label
@@ -41,7 +42,8 @@ export function rendersAsOneField<
 ): boolean {
   // A schema handed in as written holds a select's constants as `$ref`s, so they are read resolved
   return (
-    isWholeValueSelect<S>(rootSchema === undefined ? schema : resolveConstantOptions<S>(schema, rootSchema)) ||
+    (isWholeValueSelect<S>(rootSchema === undefined ? schema : resolveConstantOptions<S>(schema, rootSchema)) &&
+      !keepsOwnFieldsIn<S, F>(context, schema, rootSchema)) ||
     (schemaType === 'array' &&
       (isMultiSelect<T, S, F>(context, schema, rootSchema) ||
         isFilesArray<T, S, F>(context, schema, uiSchema, rootSchema) ||

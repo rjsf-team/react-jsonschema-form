@@ -45,10 +45,12 @@ import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isConstant from '../isConstant.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isConstantSelect from '../isConstantSelect.ts';
+import isContainerValue from '../isContainerValue.ts';
 import isFormDataAvailable from '../isFormDataAvailable.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { withoutConstants } from '../keepsOwnFields.ts';
 import mergeDefaultsWithFormData from '../mergeDefaultsWithFormData.ts';
 import mergeObjects from '../mergeObjects.ts';
 import mergeSchemas from '../mergeSchemas.ts';
@@ -129,6 +131,7 @@ import type { ContainmentEdge } from './graph/recursionRule.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import isMultiSelect from './isMultiSelect.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import { resolveDeclaredConstantOptions } from './resolveConstantOptions.ts';
 import {
   dependencyOption,
@@ -1917,7 +1920,13 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     offered === undefined && constValueOf<S>(fieldConst.schema) === undefined
       ? adoptableList<S, F>(context, view)
       : undefined;
-  const xxxOf = offered && !view.options.chosen.has(offered.options) ? offered : adopted?.list;
+  const list = offered && !view.options.chosen.has(offered.options) ? offered : adopted?.list;
+  const xxxOf =
+    isContainerValue(rawFormData) &&
+    isConstantOptionList<S>(list?.options) &&
+    keepsFields<S, F>(context, fieldOfView<S>(view), view.depData)
+      ? undefined
+      : list;
   const offering = adopted?.offering ?? view;
   const { schema: constSchema } = fieldConst;
   if (fieldConst.object !== undefined) {
@@ -4171,7 +4180,13 @@ function foldedTypeOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // required `['null', 'boolean', 'string']` shown as a `textarea` isn't seeded with a `false` the textarea can't show.
   // A field whose `const` a merge brings in is typed from the schema it takes that `const` from, as a field is by a
   // `const` of its own, so an untyped field pinned to an object `const` is folded as an object
-  const schema = constSchemaOf<S, F>(context, view);
+  const merged = constSchemaOf<S, F>(context, view);
+  const schema =
+    isContainerValue(rawFormData) &&
+    isConstantSelect<S>(merged) &&
+    keepsFields<S, F>(context, fieldOfView<S>(view), view.depData)
+      ? withoutConstants<S>(merged)
+      : merged;
   // A value of another type a `type` list names is left as it is, as `omitExtraData()` leaves it: an object held by a
   // `['null', 'array', 'object']` has no array items spread into it, and a `null` held by a `['null', 'object']` is not
   // filled in with the object's defaults. With no value, a default of another listed type is kept the same way, so a
@@ -4846,6 +4861,17 @@ export function mergeReachesConst<S extends StrictRJSFSchema>(
   });
 }
 
+/** Whether `field` is edited through its own fields while it holds `data`, though it lists constants for it, see
+ * `keepsOwnFields()`
+ */
+function keepsFields<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  field: Provenance<S>,
+  data: unknown,
+): boolean {
+  return keepsOwnFieldsIn<S, F>(context, retrieveField<S, F>(context, field, data), field.graph.rawRoot);
+}
+
 /** Whether the field `view` stands for is a select over whole object or array values, see `isWholeValueSelect()`. Options
  * an `allOf` brings in make the field a select as options of its own do, so an `allOf` the plan left unmerged is merged
  * for the view's data to ask, once for the view, and only where a subschema it merges in offers options
@@ -4858,7 +4884,9 @@ function isWholeValueField<S extends StrictRJSFSchema, F extends FormContextType
   if (merged.wholeValue === undefined || merged.wholeContext !== context) {
     const field = optionsMergedField<S, F>(context, view, [ENUM_KEY, ONE_OF_KEY, ANY_OF_KEY]);
     const { schema, seeding } = field ?? { schema: view.schema, seeding: view };
-    merged.wholeValue = isWholeValueSelect<S>(resolveDeclaredConstantOptions<S>(schema, () => seeding));
+    merged.wholeValue =
+      isWholeValueSelect<S>(resolveDeclaredConstantOptions<S>(schema, () => seeding)) &&
+      !(isContainerValue(view.data) && keepsFields<S, F>(context, fieldOfView<S>(view), view.depData));
     merged.wholeContext = context;
   }
   return merged.wholeValue;
@@ -5196,7 +5224,13 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
       ? undefined
       : resolveDeclaredConstantOptions<S>(optionsSchema, declarations);
   let validFormData: unknown = formData;
-  if (selectSchema !== undefined && isConstantSelect<S>(selectSchema, true)) {
+  // The field of an object or array that keeps its own fields is typed into, so a value its list doesn't hold, such as
+  // one holding the key that brought the list in beside another key, is kept as it is without the list
+  const isPicked =
+    selectSchema !== undefined &&
+    isConstantSelect<S>(selectSchema, true) &&
+    !(isContainerValue(formData) && keepsFields<S, F>(context, field(), formData));
+  if (isPicked) {
     const getOptionsList = optionsList<T, S, F>(selectSchema);
     // An empty option list has no value to check the data against, so the data is kept, as it is without the list.
     // Data is kept only as an option's constant, so a `LayoutMultiSchemaField` pick over constants holding more than

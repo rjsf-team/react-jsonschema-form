@@ -3586,6 +3586,26 @@ describe('ObjectField', () => {
       [{ type: 'string', enum: ['a', 'b'] }, undefined, 'a'],
       [{ type: 'string', enum: ['a', 'b'] }, ['a'], 'b'],
       [{ type: ['integer', 'null'], enum: [0, 5] }, [0], 5],
+      // `b` fails the `if`, and the `else` leaves it out, so it is no option
+      [{ type: 'string', if: { const: 'a' }, then: { enum: ['b', 'a'] }, else: { enum: ['x'] } }, undefined, 'a'],
+      [{ type: 'string', if: { const: 'a' }, then: { enum: ['a'] }, else: { enum: ['x'] } }, ['a'], 'x'],
+      [{ type: 'string', if: { const: 'a' }, then: { enum: ['a'] } }, undefined, 'New Value'],
+      [
+        { type: 'string', anyOf: [{ if: { const: 'a' }, then: { enum: ['a'] }, else: { enum: ['x'] } }] },
+        undefined,
+        'a',
+      ],
+      [
+        {
+          type: 'string',
+          if: { const: 'a' },
+          then: { enum: ['a'] },
+          else: { enum: ['x'] },
+          anyOf: [{ oneOf: [{ minLength: 1 }, { minLength: 9 }] }, { minLength: 9 }],
+        },
+        ['a'],
+        'x',
+      ],
     ])(
       'should seed a pattern-matched select over %j disabling %j with the option the user can pick',
       async (patternSchema, enumDisabled, expected) => {
@@ -3604,6 +3624,66 @@ describe('ObjectField', () => {
         expectToHaveBeenCalledWithFormData(onChange, { num: expected }, 'root');
       },
     );
+
+    it.each(['select', 'radio'])(
+      'should seed a new key shown as a %s with the first option one branch lists',
+      async (widget) => {
+        const { onChange } = createFormComponent({
+          schema: {
+            type: 'object',
+            additionalProperties: { type: 'string', if: { maxLength: 5 }, then: { enum: ['small', 'large'] } },
+          },
+          uiSchema: { additionalProperties: { 'ui:widget': widget } },
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+        expectToHaveBeenCalledWithFormData(onChange, { newKey: 'small' }, 'root');
+      },
+    );
+
+    it.each<[string, RJSFSchema, UiSchema]>([
+      ['a textarea', {}, { 'ui:widget': 'textarea' }],
+      ['the widget of its format', { format: 'date' }, {}],
+    ])('should add a key shown as %s beside a branch whose $ref names nothing', async (_, rest, uiSchema) => {
+      const { onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          additionalProperties: {
+            type: 'string',
+            if: { const: 'a' },
+            then: { enum: ['a'] },
+            else: { enum: ['x'] },
+            allOf: [{ if: { const: 'q' }, then: { $ref: '#/$defs/Missing' } }],
+            ...rest,
+          },
+        },
+        uiSchema: { additionalProperties: uiSchema },
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+      expectToHaveBeenCalledWithFormData(onChange, { newKey: 'New Value' }, 'root');
+    });
+
+    it('should add a boolean key beside a branch whose $ref names nothing', async () => {
+      const { onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          additionalProperties: {
+            type: 'boolean',
+            if: { const: true },
+            then: { enum: [true] },
+            else: { enum: [false] },
+            allOf: [{ if: { const: 'q' }, then: { $ref: '#/$defs/Missing' } }],
+          },
+        },
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+      expectToHaveBeenCalledWithFormData(onChange, { newKey: false }, 'root');
+    });
 
     it('should re-seed an untouched new property by the widget of the pattern it is renamed onto', async () => {
       // The rename reads the seed from the same place the add button does, so the type list of the pattern the new name

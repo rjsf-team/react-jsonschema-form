@@ -1246,8 +1246,12 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   }
   // An option's own extra keys are stubbed with the field offering it, which knows which option is selected
   const fieldSchema = option === undefined ? merged : withOptionExtraKeys<S>(merged, option);
+  // An `enum` only the branch the data takes lists pins no object whole, so its extra keys keep their fields, and so
+  // their values, see `keepsOwnFields()`
+  const isListedByBranch = merged.enum && plan.checked.some(({ branches, listed }) => branches && !listed);
   const takesExtraKeys =
-    (field.stubsOwnExtraKeys ?? field.optionOf === undefined) && allowsAdditionalProperties<S, F>(context, fieldSchema);
+    (field.stubsOwnExtraKeys ?? field.optionOf === undefined) &&
+    allowsAdditionalProperties<S, F>(context, isListedByBranch ? { ...fieldSchema, enum: undefined } : fieldSchema);
   // An object taking extra keys whose data holds none stubs nothing, so its view holds for any data holding none:
   // under `additionalPropertiesWhenAbsent: 'allow'` that is most objects on most edits. One holding some is kept as what
   // stubs them, so a long list of constants isn't handed out again for each option's value
@@ -1604,11 +1608,14 @@ export function stubExistingAdditionalProperties<
           : keySchema;
       stub = stubSchemaForSubSchema<S>(described, formData[key], typeOf);
       // A stub of a list retrieved for it stands for that retrieval, so the list it renders is traced to the one
-      // written, as `renderedOptionsUiSchema()` traces it, where a copy would be planned afresh. It is handed out as an
+      // written, as `renderedOptionsUiSchema()` traces it, where a copy would be planned afresh. So does one the data
+      // decided, whose copy would lose the `if`s that list the values of the other branches. It is handed out as an
       // extra key, whose view is flagged and typed as the stub is; the view carries no `EXTRA_KEY_OPTION_KEY`, so a
       // stub needing one stays a copy
       const retrieval =
-        described !== keySchema && extraKeyOption === undefined && getXxxOfOptions<S>(described)
+        described !== keySchema &&
+        extraKeyOption === undefined &&
+        (planOfView(described)?.readsData || getXxxOfOptions<S>(described))
           ? provenanceOf<S>(described)
           : undefined;
       if (retrieval) {

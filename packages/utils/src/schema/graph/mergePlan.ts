@@ -142,6 +142,10 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * neither branch to an absent value, so with no data such a field merges neither its `then` nor its `else`
    */
   readonly noValue?: boolean;
+  /** Whether the field the `if` is one of lists its own values, see `DeclaredTypes.listed` */
+  readonly listed?: boolean;
+  /** Whether a `then`, `else` or dependency holds the `if`, which is then checked only while the data takes that one */
+  readonly inBranch?: boolean;
   /** The `then` and the `else` an `if` selects between; `undefined` for the condition a `dependencies` `oneOf`
    * option is matched on
    */
@@ -2214,7 +2218,21 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     options?: NodeId,
   ): boolean | undefined {
     this.readsData = true;
-    const checked = { key, site, condition, noValue: this.noValue, branches, reads, property, entry, options };
+    const { listed } = this.declared;
+    const inBranch = this.branchDepth > 0;
+    const checked = {
+      key,
+      site,
+      condition,
+      noValue: this.noValue,
+      listed,
+      inBranch,
+      branches,
+      reads,
+      property,
+      entry,
+      options,
+    };
     const outcome = this.read(conditionRead(this.context, this.graph, checked));
     const satisfied = typeof outcome === 'boolean' ? outcome : undefined;
     this.checked.push({ ...checked, satisfied });

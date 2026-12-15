@@ -5,12 +5,14 @@ import getStaticItemsUiSchema, { getItemsUiSchemaKey } from './getStaticItemsUiS
 import getUiOptions from './getUiOptions.ts';
 import { getFieldTypeForUiSchema } from './getWidget.tsx';
 import { isSchemaObject } from './isObject.ts';
+import { withoutConstants } from './keepsOwnFields.ts';
 import { getByPath } from './pathUtils.ts';
 import resolveUiSchema, { definitionRef, mergeOptionDefinitions } from './resolveUiSchema.ts';
 import fieldShownOption, { renderedOptionsUiSchema, shownOrOutside } from './schema/fieldShownOption.ts';
 import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
 import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
 import { rendersAsOneField } from './schema/getDisplayLabel.ts';
+import keepsOwnFieldsIn from './schema/keepsOwnFieldsIn.ts';
 import { retrievedRootOf } from './schema/retrieveSchema.ts';
 import type {
   FieldPathList,
@@ -201,16 +203,19 @@ export default function createFieldTitleLookup<
   // A root `SchemaField` renders as an object or an array is titled by a heading over its fields, which titles the
   // form, not by a label on one field, as a root it renders as a string, a number, a boolean or one select is. A
   // container value keeps its type's field, which drops a widget that names another type, as `SchemaField` does
-  const headsForm = ({ retrieved: { schema }, uiSchema: fieldUiSchema }: FieldRead<S, F>, data: unknown) => {
-    const type = getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets, data);
-    if (type !== 'object' && type !== 'array') {
-      return false;
-    }
-    const widgetIsAnotherTypes =
-      type !== getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets);
+  const headsForm = ({ retrieved, uiSchema: fieldUiSchema }: FieldRead<S, F>, data: unknown) => {
     // The checks read the root's `items` or options, whose `$ref` can fail to resolve as a field read's can; the root
     // is then left untitled, as the form's heading titles a root it renders as an object or an array
     try {
+      const schema = keepsOwnFieldsIn<S, F>(context, retrieved.schema, rootSchema)
+        ? withoutConstants<S>(retrieved.schema)
+        : retrieved.schema;
+      const type = getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets, data);
+      if (type !== 'object' && type !== 'array') {
+        return false;
+      }
+      const widgetIsAnotherTypes =
+        type !== getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets);
       return !rendersAsOneField<unknown, S, F>(
         context,
         schema,
