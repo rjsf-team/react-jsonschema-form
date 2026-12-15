@@ -25,14 +25,16 @@ const RECURSIVE = '';
 export const WRITTEN_REF_KEY = Symbol('__rjsf_written_ref');
 
 /** Returns the reference `raw` holds as the root wrote it, which is what `ui:definitions` names its target by: the
- * `$ref` itself, or for one `withStaticRefs()` rewrote, the text it replaced
+ * `$ref` itself, or for one `withStaticRefs()` rewrote, the text it replaced. The text describes the `$ref` beside it,
+ * so a copy that drops the `$ref` and keeps the marker, as a spread does, holds none.
  *
  * @param raw - The schema
- * @returns - The reference, or undefined for a schema holding none
+ * @returns - The reference, or undefined for a schema holding no `$ref`
  */
 export function writtenRef(raw: unknown): string | undefined {
-  const written: unknown = Reflect.get(Object(raw), WRITTEN_REF_KEY) ?? Reflect.get(Object(raw), REF_KEY);
-  return typeof written === 'string' ? written : undefined;
+  const ref = stringOf(raw, REF_KEY);
+  const written: unknown = ref === undefined ? undefined : Reflect.get(Object(raw), WRITTEN_REF_KEY);
+  return typeof written === 'string' ? written : ref;
 }
 
 /** A schema resource: the root, or a subschema whose `$id` gives it a URI of its own */

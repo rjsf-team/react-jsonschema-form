@@ -159,15 +159,17 @@ function referenced(
   return resource === undefined ? undefined : [resource, `#${fragment.join('#')}`];
 }
 
-/** Returns the subschema of `resource` carrying the anchor `name`, as an `$anchor` or as a draft-07 `$id` that is only
- * a fragment, looked for outside the resources nested in it, whose anchors are their own
+/** Returns the subschema of `resource` carrying the anchor `name`, as an `$anchor`, as a `$dynamicAnchor` under a root
+ * declaring 2020-12 or no `$schema`, as the schema graph reads one, or as a draft-07 `$id` that is only a fragment,
+ * looked for outside the resources nested in it, whose anchors are their own
  */
-function anchored(resource: unknown, name: string, laterDialect: boolean): unknown {
+function anchored(resource: unknown, name: string, { dialect, laterDialect }: Dialect): unknown {
+  const dynamic = typeof dialect !== 'string' || dialect.replace(/#$/, '') === JSON_SCHEMA_DRAFT_2020_12;
   const visit = (node: unknown): unknown => {
     if (!isObject(node) || (node !== resource && resourceIdOf(node, laterDialect) !== undefined)) {
       return undefined;
     }
-    if (node.$anchor === name || node[ID_KEY] === `#${name}`) {
+    if (node.$anchor === name || (dynamic && node.$dynamicAnchor === name) || node[ID_KEY] === `#${name}`) {
       return node;
     }
     for (const subschema of subschemasOf(node)) {
@@ -206,10 +208,11 @@ function stepFrom(position: Position, token: string, child: unknown): Position {
  * subschema on the path starts a resource, as the schema graph reads the root, never an object under a keyword holding
  * data, such as an OpenAPI `components` map
  */
-function locate(resource: Resource, fragment: string, laterDialect: boolean): [unknown, Resource] {
+function locate(resource: Resource, fragment: string, reading: Dialect): [unknown, Resource] {
+  const { laterDialect } = reading;
   if (fragment !== '#' && !fragment.startsWith('#/')) {
     const name = percentDecoded(fragment.slice(1));
-    return [name === undefined ? undefined : anchored(resource.schema, name, laterDialect), resource];
+    return [name === undefined ? undefined : anchored(resource.schema, name, reading), resource];
   }
   let node: unknown = resource.schema;
   let base = resource;
@@ -284,10 +287,13 @@ interface RootReading {
   extras: ReadonlySet<string>;
 }
 
+/** The root's dialect, as `$schema` declares it, which the keywords naming a subschema are read by */
+type Dialect = Pick<RootReading, 'dialect' | 'laterDialect'>;
+
 /** Returns whether ata reads the `$id`s of the extra schema `extra` as 2019-09 and later do: by the dialect it
  * declares, else by the form's, else as 2020-12
  */
-function readsAsLaterDialect(extra: object, { dialect, laterDialect }: Pick<RootReading, 'dialect' | 'laterDialect'>) {
+function readsAsLaterDialect(extra: object, { dialect, laterDialect }: Dialect) {
   const own: unknown = getByPath(extra, [SCHEMA_KEY]);
   return typeof own === 'string'
     ? LATER_DIALECTS.has(own.replace(/#$/, ''))
@@ -406,7 +412,7 @@ function standalone(
       return asWritten ? ref : `${resolved}${ref.slice(document.length)}`;
     }
     const [resource, fragment] = target;
-    const [subschema, subschemaBase] = locate(resource, fragment, laterDialect);
+    const [subschema, subschemaBase] = locate(resource, fragment, { dialect, laterDialect });
     if (subschema === undefined) {
       return ref;
     }
@@ -493,7 +499,7 @@ function linkedToForm(
       isLinked ||= rootKey !== ref;
       return rootKey;
     }
-    const [subschema, around] = locate(resource, fragment, reading.laterDialect);
+    const [subschema, around] = locate(resource, fragment, reading);
     if (subschema === undefined) {
       return ref;
     }

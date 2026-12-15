@@ -343,6 +343,23 @@ describe('a root schema holding `$recursiveRef` or `$dynamicRef`', () => {
       expect(answers[0]).toEqual(['R', 'R', 'T', 'T']);
       expect(answers[1]).toEqual(answers[0]);
     });
+
+    it('names no definition for an option handed out without its `$ref`, as it does for such a root', () => {
+      const answers = withAndWithout({
+        $schema: JSON_SCHEMA_DRAFT_2020_12,
+        type: 'object',
+        properties: { x: { $ref: '#/$defs/x' } },
+        $defs: { x: { anyOf: [{ $ref: '#/$defs/x' }, string] } },
+      }).map((schema) => {
+        const schemaUtils = createSchemaUtils({ validator }, schema);
+        const x = schemaUtils.retrieveSchema(Object(schemaUtils.getRootSchema().properties?.x), 'a');
+        // The option naming the schema offering it, which is handed out as written, without the `$ref`
+        const [self] = (x.anyOf ?? []).map((option) => schemaUtils.retrieveSchema(Object(option), 'a'));
+        return [self.$ref, definitionRefs(self)];
+      });
+      expect(answers[0]).toEqual([undefined, []]);
+      expect(answers[1]).toEqual(answers[0]);
+    });
   });
 
   describe('a schema from outside the root', () => {

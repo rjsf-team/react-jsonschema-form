@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { Ajv2019 } from 'ajv/dist/2019.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 
-import { createFormComponent, fieldErrorsById, input, submitForm } from './testUtils.tsx';
+import { createFormComponent, fieldErrorsById, input, setupConsoleErrorSuppression, submitForm } from './testUtils.tsx';
 
 const user = userEvent.setup();
 const validator2019 = customizeValidator({ AjvClass: Ajv2019 });
@@ -175,4 +175,21 @@ describe('`ui:definitions` for a schema holding a `$dynamicRef`', () => {
       b_kids_0_name: 'Node name',
     });
   });
+});
+
+describe('a `$dynamicRef` naming nothing', () => {
+  setupConsoleErrorSuppression();
+
+  // The draft resolves one as it resolves a `$ref`, which throws where it names nothing
+  it.each([{ $dynamicRef: '#missing' }, { $ref: '#missing' }])(
+    'throws for %o as for a `$ref` naming nothing',
+    (other) => {
+      const schema: RJSFSchema = {
+        $schema: JSON_SCHEMA_DRAFT_2020_12,
+        type: 'object',
+        properties: { name: { type: 'string' }, other },
+      };
+      expect(() => createFormComponent({ schema }, validator2020)).toThrow('Could not find a definition for #missing.');
+    },
+  );
 });

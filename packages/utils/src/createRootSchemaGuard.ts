@@ -28,7 +28,7 @@ export default function createRootSchemaGuard<
     const readRoot = readRootSchema<S>(rootSchema);
     if (
       !deepEquals(schema, rootSchema) &&
-      !deepEquals(schema, readRoot) &&
+      (readRoot === rootSchema || !deepEquals(schema, readRoot)) &&
       !deepEquals(schema, retrieveSchema(schemaContext, readRoot, readRoot, formData))
     ) {
       throw new Error(
