@@ -1356,6 +1356,36 @@ describe('omitExtraData on submit', () => {
           {},
         ],
         [
+          'its ui:field from the ui:definitions entry its $ref names, under a null uiSchema entry,',
+          {
+            schema: {
+              ...ownThenWithSibling,
+              $defs: { Never: false, S: { if: { const: 'b' }, then: never } },
+              properties: { s: { $ref: '#/$defs/S' }, t: { type: 'string' } },
+            },
+            uiSchema: { s: null, 'ui:definitions': { '#/$defs/S': { 'ui:field': OwnField } } },
+          },
+          '#own_s',
+          {},
+        ],
+        ...[null, 'x'].map((entry): [string, Partial<FormProps>, string, object] => [
+          `the field its $id names, under a ${JSON.stringify(entry)} uiSchema entry,`,
+          {
+            schema: {
+              ...ownThenWithSibling,
+              properties: {
+                // Its own `$defs` too, since AJV resolves the `$ref` spelling against the `$id`
+                s: { $id: 'ownS', $defs: { Never: false }, if: { const: 'b' }, then: never },
+                t: { type: 'string' },
+              },
+            },
+            fields: { ownS: OwnField },
+            uiSchema: { s: entry },
+          },
+          '#own_s',
+          {},
+        ]),
+        [
           'its ui:field, beside a oneOf the uiSchema lists entries for,',
           {
             schema: { ...ownThenWithSibling, oneOf: kindOptions },
