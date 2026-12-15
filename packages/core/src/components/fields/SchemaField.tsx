@@ -5,6 +5,7 @@ import {
   ANY_OF_KEY,
   besideOptionsId,
   expandRefCycle,
+  fieldPathEndsWithIndex,
   fieldPathToList,
   getDeprecatedHandling,
   getDescribedControlAttributes,
@@ -1101,6 +1102,7 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     registry: Registry<T, S, F>,
     namedAbove: boolean,
     keptAbove = false,
+    isItem?: () => boolean,
   ): ShownOptionField<T, S, F> | null | undefined => {
     if (!option) {
       return null;
@@ -1119,7 +1121,15 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     // value is the cause, which is then the option's too
     const ownValueKept = keptAbove || allowsNoValue<S>(schema);
     return planned &&
-      rendersNoField<T, S, F>(planned.schema, planned.field, registry, () => input.schema, formData, ownValueKept)
+      rendersNoField<T, S, F>(
+        planned.schema,
+        planned.field,
+        registry,
+        () => input.schema,
+        formData,
+        ownValueKept,
+        isItem,
+      )
       ? null
       : planned;
   };
@@ -1131,7 +1141,9 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
  * beside it, for the user to correct the value, as `keepsOwnRejectedValue()` reads it, and is hidden otherwise, as
  * `omitExtraData()` drops its value. A field with no type of its own has no control to correct a value with, so only
  * its `ui:field`, the fallback UI or a form's own `FallbackField` renders, where its value is the cause: the built-in
- * `FallbackField` without the fallback UI only shows the unsupported-field message, which never fits such a field
+ * `FallbackField` without the fallback UI only shows the unsupported-field message, which never fits such a field. An
+ * array item always renders as its schema has it, as `omitExtraData()` keeps its value whatever it holds: its row
+ * stays, and the user removes the row rather than the field hiding in it
  *
  * @param schema - The retrieved schema of the field
  * @param field - The field component planned for it
@@ -1139,6 +1151,7 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
  * @param written - Returns the schema the field is handed, read only where `schema` allows none
  * @param formData - The field's own value
  * @param [keptAbove] - Whether the parent found that the field's own value is what leaves it allowing none
+ * @param [isItem] - Returns whether the field is an array item, read only where `schema` allows none
  * @returns - True when the field renders nothing
  */
 function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1148,11 +1161,12 @@ function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType
   written: () => S,
   formData: T | undefined,
   keptAbove = false,
+  isItem?: () => boolean,
 ): boolean {
   if (Object.keys(schema).length === 0) {
     return true;
   }
-  if (!allowsNoValue<S>(schema)) {
+  if (!allowsNoValue<S>(schema) || isItem?.() === true) {
     return false;
   }
   if (!allowsNoValueUntyped<S>(schema)) {
@@ -1673,9 +1687,21 @@ export function useSchemaFieldPlan<
             registry,
             namedAbove,
             ownValueKept,
+            () => fieldPathEndsWithIndex(fieldPath),
           )
         : undefined,
-    [planShownOption, xxxOfKey, fieldShownOption, schema, optionBeside, formData, registry, namedAbove, ownValueKept],
+    [
+      planShownOption,
+      xxxOfKey,
+      fieldShownOption,
+      schema,
+      optionBeside,
+      formData,
+      registry,
+      namedAbove,
+      ownValueKept,
+      fieldPath,
+    ],
   );
   // What the field that named this one hands it. This field renders under the id beside the options, so it inherits
   // none of that, though the option takes that field's label and draws its help
@@ -2028,7 +2054,15 @@ function SchemaFieldRender<
   }
   const autofocus = Boolean(ownUiOptions.autofocus ?? props.autofocus);
   if (
-    rendersNoField<T, S, F>(schema, FieldComponent, registry, () => _schema, formData, ownValueKeptAbove === fieldPath)
+    rendersNoField<T, S, F>(
+      schema,
+      FieldComponent,
+      registry,
+      () => _schema,
+      formData,
+      ownValueKeptAbove === fieldPath,
+      () => fieldPathEndsWithIndex(fieldPath),
+    )
   ) {
     return null;
   }

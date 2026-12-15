@@ -141,24 +141,27 @@ function checkedBelow(assign: Assigner<JSONSchema7>, skips?: (schema: JSONSchema
   };
 }
 
-/** Returns `added`, a schema a conjunction applies to a property beside `declared`, the schema the other side declares
- * for it, read as the constraint it adds to it: a `false` beside a schema object is the `{ not: {} }` it means there,
- * as a `$ref` to `false` or a `not: {}` written in its place reads. The merge keeps the other side's keywords beside
- * it, its type among them, so the form renders a control for the user to correct a value it rejects, where a `false`
- * would replace the schema and leave it none. Both sides of a conjunction are read alike, so a `false` the object
- * declares itself meets a branch's or an `allOf` entry's declaration of the property as `not: {}` too: a conjunction
- * reads the same in either order
+/** Returns `added`, a schema a conjunction applies to a property or to an array's items beside `declared`, the schema
+ * the other side declares for them, read as the constraint it adds to it: a `false` beside a schema object is the
+ * `{ not: {} }` it means there, as a `$ref` to `false` or a `not: {}` written in its place reads. The merge keeps the
+ * other side's keywords beside it, its type among them, so the form renders a control for the user to correct a value
+ * it rejects, where a `false` would replace the schema and leave it none. Both sides of a conjunction are read alike,
+ * so a `false` the object declares itself meets a branch's or an `allOf` entry's declaration as `not: {}` too: a
+ * conjunction reads the same in either order
  */
 function addedTo<D extends JSONSchema7Definition | undefined>(declared: unknown, added: D): D | JSONSchema7 {
   return added === false && isSchemaObject(declared) ? { not: {} } : added;
 }
 
-/** Returns `right` with each property it declares read as `addedTo()` the one `left` declares. The two sides of a
- * conjunction are read alike, since either can hold the declaration: an object's `$ref` meets its own branches
- * already merged
+/** Returns `right` with each property it declares, and the single schema it describes its items with, read as
+ * `addedTo()` those `left` declares. The two sides of a conjunction are read alike, since either can hold the
+ * declaration: an object's `$ref` meets its own branches already merged
  */
 function withPropertiesAddedTo(left: JSONSchema7, right: JSONSchema7): JSONSchema7 {
   const { properties } = right;
+  if (right.items === false && isSchemaObject(left.items)) {
+    return withPropertiesAddedTo(left, { ...right, items: { not: {} } });
+  }
   if (!properties || !left.properties || !Object.values(properties).includes(false)) {
     return right;
   }
@@ -193,7 +196,8 @@ const merger = createMerger({
     [
       ITEMS_ASSIGNER_KEYS,
       checkedBelow(
-        (target, left, right) => merger.itemsAssigner(target, left, right),
+        (target, left, right) =>
+          merger.itemsAssigner(target, withPropertiesAddedTo(right, left), withPropertiesAddedTo(left, right)),
         (schema) => Array.isArray(schema.items),
       ),
     ],
@@ -442,7 +446,7 @@ const branchMerger = createMerger({
         const [field, other] = [itemsOf(own, nestedBranch), itemsOf(branch, true)];
         Reflect.deleteProperty(target, 'additionalItems');
         if (!field.tuple && !other.tuple) {
-          const single = metWhereDeclared(field.single, other.single);
+          const single = metWhereDeclared(addedTo(other.single, field.single), addedTo(field.single, other.single));
           Reflect.deleteProperty(target, 'items');
           return single === undefined ? target : Object.assign(target, { items: single });
         }

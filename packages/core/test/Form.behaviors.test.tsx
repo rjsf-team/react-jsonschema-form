@@ -922,6 +922,94 @@ describe('omitExtraData on submit', () => {
     });
   });
 
+  describe.each(neverSpellings)('an array item whose schema is %s (#6167)', (_, never) => {
+    const removeFirstRow = (node: Element) => user.click(elementOf(node, 'button[title="Remove"]', HTMLButtonElement));
+
+    it("keeps each item's control and value where a sibling's then sets the items so, and submits once the rows are removed", async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { m: { type: 'string' }, list: { type: 'array', items: { type: 'string' } } },
+          if: { properties: { m: { const: 'on' } }, required: ['m'] },
+          then: { properties: { list: { items: never } } },
+        },
+        initialFormData: { m: 'on', list: ['a', 'b'] },
+        omitExtraData: true,
+      });
+
+      expect(elementOf(node, '#root_list_0', HTMLInputElement)).toHaveValue('a');
+      expect(elementOf(node, '#root_list_1', HTMLInputElement)).toHaveValue('b');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ property: '.list.0' }),
+          expect.objectContaining({ property: '.list.1' }),
+        ]),
+      );
+      expect(onError.mock.lastCall?.[0]).not.toContainEqual(expect.objectContaining({ message: 'must be string' }));
+
+      await removeFirstRow(node);
+      await removeFirstRow(node);
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ formData: { m: 'on', list: [] } }),
+        expect.anything(),
+      );
+    });
+
+    it('keeps the row and value of an item its list gives that schema, and submits once the row is removed', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: { $defs: { Never: false }, type: 'array', items: never },
+        initialFormData: ['a'],
+        omitExtraData: true,
+      });
+
+      expect(node.querySelectorAll('.rjsf-array-item-toolbox')).toHaveLength(1);
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenLastCalledWith([expect.objectContaining({ property: '.0' })]);
+
+      await removeFirstRow(node);
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: [] }), expect.anything());
+    });
+  });
+
+  const closedTuples: [string, RJSFSchema, typeof validator][] = [
+    ['additionalItems', { type: 'array', items: [{ type: 'string' }], additionalItems: false }, validator],
+    ['unevaluatedItems', { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: false }, validator2020],
+  ];
+
+  describe.each(closedTuples)('an item past a tuple whose %s is false (#6167)', (_, schema, tupleValidator) => {
+    it('keeps its row and its value, blocking the submit until the user removes it', async () => {
+      const { node, onSubmit, onError } = createFormComponent(
+        { schema, initialFormData: ['a', 'b'], omitExtraData: true },
+        tupleValidator,
+      );
+
+      expect(node.querySelectorAll('.rjsf-array-item')).toHaveLength(2);
+      expect(node.querySelector('.rjsf-unsupported-field')).toHaveTextContent('for field root_1:');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+
+      await user.click(elementOf(node, 'button[title="Remove"]', HTMLButtonElement));
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: ['a'] }), expect.anything());
+    });
+  });
+
   describe.each(neverSpellings)('a typed property a sibling makes %s, without omitExtraData (#6167)', (_, never) => {
     const hiddenWhileOn = (x: RJSFSchema): RJSFSchema => ({
       $defs: { Never: false },
@@ -1675,7 +1763,7 @@ describe('omitExtraData on submit', () => {
     },
   );
 
-  it("drops on submit the items past a tuple, which render no field, where a then's unevaluatedItems is true", async () => {
+  it("keeps the items past a tuple where a then's unevaluatedItems is true, in rows the user removes to submit", async () => {
     const { node, onSubmit, onError } = createFormComponent(
       {
         schema: {
@@ -1696,10 +1784,15 @@ describe('omitExtraData on submit', () => {
       validator2020,
     );
 
-    expect(node.querySelector('#root_l_1')).toBeNull();
+    expect(node.querySelector('.rjsf-unsupported-field')).toHaveTextContent('for field root_l_1:');
     await submitForm(node, user);
 
-    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+
+    await user.click(elementOf(node, 'button[title="Remove"]', HTMLButtonElement));
+    await submitForm(node, user);
+
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { l: ['1'] } }), expect.anything());
   });
 

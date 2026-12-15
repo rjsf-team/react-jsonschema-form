@@ -32,5 +32,5 @@ A field whose `if` every value meets, or none does, and whose branch for it is `
 ## Verify
 
 - With such a value in the data, a field with a type shows its control and its error, and the form blocks the submit until the user changes the value.
-- An array item whose own value its schema rejects keeps that value whether or not it has a type, since its row can be removed. An item whose schema allows no value whatever it holds still becomes `null`.
+- An array item keeps its value whatever its schema allows, whether or not it has a type, since its row can be removed. See [Every array item keeps its row and its value](./every-array-item-keeps-its-row-and-value.md).
 - A `ui:field` or the fallback UI under `useFallbackUiForUnsupportedType` still renders for a field with no type whose own value its schema rejects, but `omitExtraData` drops that value on submit.

@@ -1214,12 +1214,33 @@ describe('a property a branch declares false beside its own declaration (#6167)'
     expect(retrieved(entry).properties?.s).toBe(false);
   });
 
-  it('keeps a false pattern, additionalProperties and items as they close the keys or items they take', () => {
+  it('keeps a false pattern and additionalProperties as they close the keys they take', () => {
     expect(
       mergeBranchPair(
-        { patternProperties: { '^x': own }, additionalProperties: own, items: own },
-        { patternProperties: { '^x': false }, additionalProperties: false, items: false },
+        { patternProperties: { '^x': own }, additionalProperties: own },
+        { patternProperties: { '^x': false }, additionalProperties: false },
       ),
-    ).toEqual({ patternProperties: { '^x': false }, additionalProperties: false, items: false });
+    ).toEqual({ patternProperties: { '^x': false }, additionalProperties: false });
   });
+
+  it.each(paths.slice(1))(
+    "meets a list's own items with the items %s gives it that allow no value as not: {}, in either order, as each item keeps its row",
+    (_, branchOf, data) => {
+      for (const [, never] of spellings) {
+        for (const [declared, given] of [
+          [own, never],
+          [never, own],
+        ]) {
+          const schema: RJSFSchema = {
+            $defs: { Never: false },
+            type: 'object',
+            properties: { s: { type: 'array', items: declared }, t: { type: 'string' } },
+            ...branchOf({ items: given }),
+          };
+          const { items } = retrievedProperty(schema, { ...data, s: ['b'] }, 's');
+          expect(plain(items)).toEqual({ ...own, ...(never === false ? { not: {} } : never) });
+        }
+      }
+    },
+  );
 });

@@ -50,7 +50,7 @@ import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fiel
 import { copyOfData } from './getClosestMatchingOption.ts';
 import { isPlacedInRoot, matchesAsWritten, optionNodeOf } from './getFirstMatchingOption.ts';
 import type { OptionNode } from './getFirstMatchingOption.ts';
-import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
+import { getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import buildPlan from './graph/mergePlan.ts';
 import type { MergePlan, PlanPolicy } from './graph/mergePlan.ts';
@@ -473,8 +473,14 @@ export default function omitExtraData<
     dropsEmpty: boolean,
     above?: Above,
   ): unknown {
-    if (data === undefined || fieldSchema === false) {
+    if (data === undefined) {
       return undefined;
+    }
+    // An array item keeps its value whatever its schema allows: its row stays in the form for the user to remove, and
+    // its field renders there with its error, see `SchemaField`
+    const isItem = typeof place?.key === 'number';
+    if (fieldSchema === false) {
+      return isItem ? data : undefined;
     }
     // What a field rendering the whole value keeps, which an entry describing no object keeps none of
     const whole = above?.entry ? undefined : data;
@@ -490,7 +496,7 @@ export default function omitExtraData<
       return keepPlain(fieldSchema, data, place, dropsEmpty);
     }
     if (!asWritten && namesFalse(fieldSchema)) {
-      return undefined;
+      return isItem ? data : undefined;
     }
     // An extra key that an extra-key keyword describing nothing takes is stubbed with the type its data has, and
     // takes that data whole, unless it is handed out with its own seeds, which can describe it where the merged
@@ -507,10 +513,12 @@ export default function omitExtraData<
     // A field that allows no value is dropped, as the form hides it, unless its own value is the cause: it allows some
     // with none of its own `if` branches, `dependencies` entries or options applied. `SchemaField` asks this of a typed
     // field, which then keeps its control for the user to correct the value, so the value is kept for the validator to
-    // report. One with no type of its own has no control to correct it with, so its value is dropped, unless it is an
-    // array item, whose row the user can remove
-    const rendersNoControl = typeof place?.key !== 'number' && allowsNoValueUntyped<S>(retrieved);
-    if (allowsNoValue<S>(retrieved) && (rendersNoControl || allowsNoValueOfAnyField(above?.writtenOption ?? field))) {
+    // report. One with no type of its own has no control to correct it with, so its value is dropped
+    if (
+      !isItem &&
+      allowsNoValue<S>(retrieved) &&
+      (allowsNoValueUntyped<S>(retrieved) || allowsNoValueOfAnyField(above?.writtenOption ?? field))
+    ) {
       return undefined;
     }
     if (
@@ -1051,8 +1059,9 @@ export default function omitExtraData<
     return kept;
   }
 
-  /** Keeps the items of `data` the array field of `arraySchema` renders: those a tuple's positions describe, up to a `false`
-   * one, and those after them that its rest-items keyword describes; a list keeps every item, as its `items` keeps it
+  /** Keeps the items of `data` the array field of `arraySchema` renders: those a tuple's positions describe and those
+   * after them that its rest-items keyword describes, a `false` one included, since the form renders a row for each for
+   * the user to remove; a list keeps every item, as its `items` keeps it
    */
   function omitItems(arraySchema: S, data: unknown[], place: Place): unknown[] {
     const { items, prefixItems } = arraySchema;
@@ -1061,8 +1070,7 @@ export default function omitExtraData<
       return items === undefined ? data : data.map((item, i) => omit(items, item, { parent: place, key: i }, true));
     }
     const rest = arraySchema[getRestItemsKeyword<S>(arraySchema)];
-    const openLength = getOpenPrefixLength<S>(arraySchema);
-    const length = !rest || openLength < tuple.length ? Math.min(openLength, data.length) : data.length;
+    const length = rest === undefined ? Math.min(tuple.length, data.length) : data.length;
     return data
       .slice(0, length)
       .map((item, i) => omit(i < tuple.length ? tuple[i] : rest, item, { parent: place, key: i }, true));

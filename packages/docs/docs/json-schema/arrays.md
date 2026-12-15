@@ -125,7 +125,7 @@ export default function App() {
 ## Tuples with `prefixItems`
 
 JSON Schema 2020-12 writes a tuple with `prefixItems`, one schema per position, and the items past it with `items`, which takes the place `additionalItems` has beside a tuple `items`.
-The form renders a field for each position, which can't be moved or removed, and offers Add for rows past the positions only where `items` is a schema. A `false` position allows no item, so the fields stop before it and no Add shows; an item the data already holds there still renders, with a Remove button, so it can be removed.
+The form renders a field for each position, which can't be moved or removed, and offers Add for rows past the positions only where `items` is a schema. A `false` position allows no item, so the fields stop before it and no Add shows; an item the data already holds there still renders, with its error and a Remove button, so it can be removed, and `omitExtraData` keeps it until then.
 The uiSchema mirrors the schema: `uiSchema.prefixItems` holds one entry per position, and `uiSchema.items` applies to the rows past them.
 
 ```tsx
@@ -154,7 +154,7 @@ The default `@rjsf/validator-ajv8` validator is draft-07 and ignores `prefixItem
 ## The `unevaluatedItems` keyword
 
 A tuple that says nothing about the items past it, with no `items` beside its `prefixItems` or no `additionalItems` beside its tuple `items`, leaves those items unevaluated, so an `unevaluatedItems` beside it is what describes them.
-The form reads it there as it reads the keyword it stands in for: a schema renders the items past the tuple, shows the add button, fills a new row with its defaults and keeps those items under `omitExtraData`, and `false` allows none, so no add button shows and `omitExtraData` drops them.
+The form reads it there as it reads the keyword it stands in for: a schema renders the items past the tuple, shows the add button, fills a new row with its defaults and keeps those items under `omitExtraData`, and `false` allows none, so no add button shows. An item the data already holds there still renders, with its error and a Remove button, and `omitExtraData` keeps it, so the form blocks the submit until the user removes it.
 Their uiSchema is the one of the items past the tuple: `uiSchema.items` beside `prefixItems`, and `uiSchema.additionalItems` beside a tuple `items`.
 
 ```tsx

@@ -251,27 +251,58 @@ describe('ArrayField', () => {
     function ItemField({ id }: FieldProps) {
       return <input id={id} />;
     }
-    const lists: [string, RJSFSchema, UiSchema][] = [
-      ['whose items is false', { type: 'array', items: false }, { items: { 'ui:field': ItemField } }],
+    const lists: [string, RJSFSchema, UiSchema, string[], string][] = [
+      ['whose items is false', { type: 'array', items: false }, { items: { 'ui:field': ItemField } }, ['a'], 'root_0'],
       [
         'at a tuple position that is false',
         { type: 'array', prefixItems: [false], items: false },
         { prefixItems: [{ 'ui:field': ItemField }] },
+        ['a'],
+        'root_0',
+      ],
+      [
+        'past a tuple whose additionalItems is false',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: false },
+        { additionalItems: { 'ui:field': ItemField } },
+        ['a', 'b'],
+        'root_1',
+      ],
+      [
+        'past a tuple whose unevaluatedItems is false',
+        { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: false },
+        { items: { 'ui:field': ItemField } },
+        ['a', 'b'],
+        'root_1',
       ],
     ];
 
-    it.each(lists)('renders nothing for an item with a ui:field %s', (_, schema, uiSchema) => {
-      const { node } = createFormComponent({ schema, uiSchema, formData: ['a'] });
+    it.each(lists)(
+      'renders the ui:field of an item %s, since its row stays for the user to remove',
+      (_, schema, uiSchema, formData, id) => {
+        const { node } = createFormComponent({ schema, uiSchema, formData });
 
-      expect(node.querySelector('#root_0')).toBeNull();
-    });
+        expect(node.querySelector(`input#${id}`)).not.toBeNull();
+      },
+    );
 
-    it.each(lists)('renders nothing for an item under the fallback UI %s', (_, schema) => {
-      const { node } = createFormComponent({ schema, formData: ['a'], useFallbackUiForUnsupportedType: true });
+    it.each(lists)(
+      'renders the fallback UI of an item %s, since its row stays for the user to remove',
+      (_, schema, _uiSchema, formData, id) => {
+        const { node } = createFormComponent({ schema, formData, useFallbackUiForUnsupportedType: true });
 
-      expect(node.querySelector('#root_0__internalTypeSelector')).toBeNull();
-      expect(node.querySelector('#root_0')).toBeNull();
-    });
+        expect(node.querySelector(`#${id}__internalTypeSelector`)).not.toBeNull();
+      },
+    );
+
+    it.each(lists)(
+      'renders the unsupported-field message in the row of an item %s',
+      (_, schema, _uiSchema, formData, id) => {
+        const { node } = createFormComponent({ schema, formData });
+
+        expect(node.querySelectorAll('.rjsf-array-item')).toHaveLength(formData.length);
+        expect(node.querySelector('.rjsf-unsupported-field')).toHaveTextContent(`for field ${id}:`);
+      },
+    );
 
     it('keeps the ui:field of an item whose own value its then rejects', () => {
       const { node } = createFormComponent({

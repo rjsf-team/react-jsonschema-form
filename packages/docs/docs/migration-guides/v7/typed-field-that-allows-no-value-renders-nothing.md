@@ -5,7 +5,7 @@ packages: ['@rjsf/core', '@rjsf/utils']
 uses: [form, utils-api]
 schema: [defaults, refs]
 affects: [appearance, data]
-related: [field-that-allows-no-value-renders-nothing, omit-extra-data-drops-a-rejected-value-no-control-shows]
+related: [field-that-allows-no-value-renders-nothing, omit-extra-data-drops-a-rejected-value-no-control-shows, every-array-item-keeps-its-row-and-value]
 ---
 
 ## Detect
@@ -42,3 +42,4 @@ A field whose schema allows no value renders nothing, however that is spelled, a
 - Without `omitExtraData`, the form still submits while the condition holds: the field starts with none of its `default` or `const`, and a value typed into it before the condition turned on is dropped.
 - A field whose own value is what its schema rejects, such as a value that makes its own `then` `false`, or that an `if` of its object reads to set it to `false`, keeps its control and its error, and the form blocks the submit until the user corrects the value.
 - An object field whose data decides its schema, such as one with `"if": { "required": ["a"] }, "else": false`, keeps its control while it holds no value, so the user can fill it in.
+- An array item keeps its control and its value whatever its schema allows, since the user can remove its row. See [Every array item keeps its row and its value](./every-array-item-keeps-its-row-and-value.md).

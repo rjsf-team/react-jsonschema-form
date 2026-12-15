@@ -1472,14 +1472,27 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         ]);
       });
 
-      it('drops the elements at and past a false prefixItems position, which allows no item', () => {
+      it('keeps the elements at and past a false prefixItems position, whose rows the form renders for the user to remove', () => {
         const schema: RJSFSchema = {
           type: 'array',
           prefixItems: [{ type: 'string' }, false, { type: 'string' }],
           items: { type: 'string' },
         };
-        expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', 'b', 'c', 'd'])).toEqual(['a']);
+        expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', 'b', 'c', 'd'])).toEqual([
+          'a',
+          'b',
+          'c',
+          'd',
+        ]);
       });
+
+      it.each([false, { $ref: '#/$defs/Never' }, { not: {} }, { not: true }, { allOf: [false] }] as RJSFSchema[])(
+        'keeps every element of a list whose items is %j, whose rows the form renders for the user to remove',
+        (items) => {
+          const schema: RJSFSchema = { $defs: { Never: false }, type: 'array', items };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', { k: 1 }])).toEqual(['a', { k: 1 }]);
+        },
+      );
 
       it('drops the elements past prefixItems when no items are beside them', () => {
         const schema: RJSFSchema = {
@@ -1511,10 +1524,17 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
-      it('drops the elements past a tuple whose unevaluatedItems is false', () => {
-        const schema: RJSFSchema = { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: false };
-        expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', 'b'])).toEqual(['a']);
-      });
+      it.each([
+        ['prefixItems', 'unevaluatedItems'],
+        ['items', 'unevaluatedItems'],
+        ['items', 'additionalItems'],
+      ] as const)(
+        'keeps the elements past a tuple written with %s whose %s is false, whose rows the form renders for the user to remove',
+        (tupleKey, restKey) => {
+          const schema: RJSFSchema = { type: 'array', [tupleKey]: [{ type: 'string' }], [restKey]: false };
+          expect(omitExtraData({ validator: testValidator }, schema, schema, ['a', 'b'])).toEqual(['a', 'b']);
+        },
+      );
 
       it('filters the elements past a tuple by the items beside it, rather than by an unevaluatedItems', () => {
         const schema: RJSFSchema = {
@@ -3712,7 +3732,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         },
       );
 
-      it("keeps the list's own unevaluatedItems: false under a then's unevaluatedItems of true", () => {
+      it("keeps the list's own unevaluatedItems: false under a then's unevaluatedItems of true, and the items past it, whose rows render", () => {
         const schema: RJSFSchema = {
           type: 'array',
           prefixItems: [string],
@@ -3721,7 +3741,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           then: { unevaluatedItems: true },
         };
         expect(retrieveSchema({ validator: miniValidator() }, schema, schema, ['x', 1]).unevaluatedItems).toBe(false);
-        expect(omitted(schema, ['x', 1])).toEqual(['x']);
+        expect(omitted(schema, ['x', 1])).toEqual(['x', 1]);
       });
 
       it("keeps a property's own unevaluatedItems: false where a parent's then writes it as true", () => {
