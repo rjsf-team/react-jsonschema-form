@@ -895,6 +895,47 @@ describe('ArrayField', () => {
       expect(node.querySelector('.rjsf-array-item-copy')).not.toBeNull();
     });
 
+    const cycle = { A: { $ref: '#/$defs/B' }, B: { $ref: '#/$defs/A' } };
+    it.each<[string, RJSFSchema, string]>([
+      [
+        "a list's items",
+        { type: 'array', items: { $ref: '#/$defs/Missing' } },
+        'Could not find a definition for #/$defs/Missing.',
+      ],
+      [
+        'the additionalItems past a tuple',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: { $ref: '#/$defs/Missing' } },
+        'Could not find a definition for #/$defs/Missing.',
+      ],
+      [
+        'the items past prefixItems',
+        { type: 'array', prefixItems: [{ type: 'string' }], items: { $ref: '#/$defs/Missing' } },
+        'Could not find a definition for #/$defs/Missing.',
+      ],
+      [
+        "a list's items, in a cycle,",
+        { $defs: cycle, type: 'array', items: { $ref: '#/$defs/A' } },
+        'Definition for #/$defs/B is a circular reference',
+      ],
+      [
+        'the additionalItems past a tuple, in a cycle,',
+        { $defs: cycle, type: 'array', items: [{ type: 'string' }], additionalItems: { $ref: '#/$defs/A' } },
+        'Definition for #/$defs/B is a circular reference',
+      ],
+      [
+        'the items past prefixItems, in a cycle,',
+        { $defs: cycle, type: 'array', prefixItems: [{ type: 'string' }], items: { $ref: '#/$defs/A' } },
+        'Definition for #/$defs/B is a circular reference',
+      ],
+    ])(
+      'throws where %s is a $ref that resolves to no schema, whether or not an item is there (#6167)',
+      (_, schema, message) => {
+        for (const formData of [[], ['a']]) {
+          expect(() => createFormComponent({ schema, formData })).toThrow(message);
+        }
+      },
+    );
+
     it('should not provide an add button if length equals maxItems', () => {
       const { node } = createFormComponent({
         schema: { maxItems: 2, ...schema },

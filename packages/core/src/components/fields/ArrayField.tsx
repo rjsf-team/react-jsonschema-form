@@ -158,7 +158,8 @@ function isItemRequired<S extends StrictRJSFSchema = RJSFSchema>(itemSchema: S) 
  * position: a list's `items`, and past a tuple's positions the `items` beside `prefixItems`, or the `additionalItems`
  * beside a tuple `items`, or the `unevaluatedItems` of a tuple declaring neither. A tuple that describes no schema there
  * adds none, nor one closed by a `false` position. Nor does an array whose retrieved rest position allows no value,
- * whatever spells it, since every row an add would make could never be valid
+ * as `allowsNoValue()` reads it, since every row an add would make could never be valid. A rest `$ref` that resolves to
+ * no schema throws, as it does for a list's `items`
  */
 function isAddable<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schemaUtils: SchemaUtilsType<T[], S, F>,
