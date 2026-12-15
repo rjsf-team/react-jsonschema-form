@@ -105,6 +105,7 @@ const UNREAD: ReadonlySet<string> = new Set();
 
 /** The most copies a rewrite makes before it throws. Each anchor name that two schemas on one path bind doubles the
  * copies, so a schema past it fails fast where it would otherwise freeze the page.
+ * @testSeam Exported for utils' own tests, which check the error names it
  */
 export const MAX_STATIC_COPIES = 10_000;
 
