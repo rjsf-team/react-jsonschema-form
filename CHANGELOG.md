@@ -5,7 +5,19 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 -->
 
-# 7.0.0-beta.4
+# 7.0.0-beta.5
+
+# 7.0.0-beta.4 (2026-12-15)
+
+- **Upgrade codemod:** `npx @rjsf/codemod@next v7 src/` rewrites v6 code for v7 and reports what it can't rewrite, with an agent skill for the rest of the upgrade; `Form` warns in development about v6 code it reads as off or not at all
+- **Collapsible array items:** `showCollapseButton` lets users collapse array items, and `autoCollapse` starts them closed; a custom theme that supplies a complete template set has to add `ArrayFieldItemCollapseTemplate`
+- **Conditions and merged options:** a keyword a `then`, `else`, `dependencies` schema or merged `anyOf`/`oneOf` option declares is met with the field's own instead of replacing it, so a bound keeps the stricter value and tuples meet by position, and a key one of them declares is read by the object's `additionalProperties` too
+- **`omitExtraData`:** it keeps or drops what the fields the form renders show, such as an optional object of empty values a branch's `required` names, the whole value of an option holding an object `const`, and the keys of an untyped property no field renders
+- **Selects:** a select, radio buttons or multi-select offers only the values its schema accepts and the options of every branch of its `if`, a select of object constants under a `discriminator` stores the constant, and two `anyOf`/`oneOf` lists naming different definitions by `$ref` merge option by option
+- **Object `const`:** the form starts and keeps an object with an object `const` at data the `const` accepts, rather than filling in defaults it rejects
+- **Fields that allow no value:** a field whose schema is `false`, `not: {}` or a `$ref` to either renders nothing, however the schema says so
+- **Validation:** errors are named by the form's own field titles, so an implementation of `SchemaUtilsType` needs `getFieldTitleLookup()`; `@rjsf/validator-ata` no longer fills in a `default` before validating
+- **MUI:** `DateWidget` and `DateTimeWidget` built on MUI X date pickers at `@rjsf/mui/date-pickers`, with `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency; the `alt-date` and `alt-datetime` widgets of MUI and Fluent UI render a row of the theme's own controls
 
 ## @rjsf/bootstrap3
 
