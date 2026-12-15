@@ -8792,7 +8792,7 @@ The `if` of a field with no form data was checked against `{}`, so a branch's `c
 - In your schema: a field whose `if-then-else`, on the field or in its `allOf`, has a `then` or `else` that gives it a `const`, a `default` or a presentation keyword such as a `title`, `description` or `enum`.
 - In your form data: no value for that field, or a value the defaults replace such as a `NaN`.
 - In your tests or stored values: the form data such a form starts with, a `getDefaultFormState()` result for it, or a `retrieveSchema()` result with no form data.
-- On the rendered page: a branch's `title` or `description` no longer shows on an empty field, and a multi-select whose `items` have an `if` and list object constants offers options it left out.
+- On the rendered page: a branch's `title` or `description` no longer shows on an empty field, and a multi-select whose `items` have an `if` and list object constants offers options it left out. A string or number field whose values only a `then` or `else` lists is a text input, or a select of more values.
 
 #### Change
 
@@ -8809,6 +8809,7 @@ At the root, and for a property with the `if-then-else` in its `allOf` under `al
 So do `"if": { "type": "object" }`, `{ "title": "any" }`, `{ "not": { "const": 3 } }` and `{ "minimum": 10 }` with `"then": { "const": 3 }`, and `"if": { "type": "number" }`, `{ "const": 3 }` and `{ "not": { "minimum": 10 } }` with `"else": { "const": 3 }`. `"if": true` or `{}` with that `then`, and `"if": false` with that `else`, still start as `3`.
 
 - With no form data, `retrieveSchema()`, and so the field `Form` renders, merges neither branch, so neither branch's `title`, `description` or `enum` shows. `{ "type": "string", "if": { "minLength": 1 }, "then": { "title": "Then" }, "else": { "title": "Else" } }` showed `Then`, and with `"if": { "const": "a" }` showed `Else`. Both now show neither.
+- A string or number field whose values only a `then` or `else` lists was a select of the `enum` or options of the branch its value picked. Where both branches list values, it is now a select of the values of both, empty or not. Where one lists none, so the field can hold a value that isn't listed, it is a text input. `{ "type": "string", "if": { "maxLength": 5 }, "then": { "enum": ["small", "large"] } }` is a text input, and with `"ui:widget": "select"` a select of `small` and `large`.
 - A `NaN` the field holds is read as no value there too. `{ "type": "number", "if": { "not": { "minimum": 10 } }, "then": { "title": "Small", "default": 1 }, "else": { "title": "Big", "default": 99 } }` holding `NaN` showed `Small` and now shows neither, as its defaults, which take neither branch's `default`, already read it.
 - An `anyOf`/`oneOf` option is checked as part of the field offering it, so the option selector's labels and the option `Form` renders follow the same rule. `{ "type": "string", "oneOf": [{ "if": { "minLength": 3 }, "then": { "title": "Long", "const": "abc" } }, { "title": "Other" }] }` with no form data labelled its first option `Long` and now labels it `Option 1`, as the option stands. With `"abcd"` it still labels it `Long`. Its defaults follow the rule too: with `"then": { "title": "Long", "default": "abcd" }`, switching to `Other` and back fills in `abcd` no more than starting on the option does. An option of a field whose `type` allows an object is still checked against `{}`, unless a `const`, an `enum` or a list of options each listed by its own `const` or `enum` lists the values of the field or the option. Its `if` is then checked against the value the field's defaults fill it with, such as the `{}` an object listed by the option's `const` is filled with under `constAsDefaults: 'never'`.
 - A field with a `default` is checked against it, then against the value the branch it picks fills in. At the root, `{ "type": "number", "default": 5, "if": { "maximum": 3 }, "then": { "const": 3 } }` started as `3` and now starts as `5`. `{ "type": "number", "default": 5, "if": { "minimum": 7 }, "else": { "const": 10 } }` started as `5`, which its `else` rejects, and now starts as `10`, at the root and on a property, with no `type` or with `"type": ["number", "object"]` too. So does a property `{ "type": "number", "default": 5, "if": { "maximum": 7 }, "then": { "const": 10 } }`. `{ "type": ["number", "null"], "default": null, "if": { "type": "null" }, "then": { "const": null }, "else": { "const": 3 } }` at the root started as `3` and now starts as `null`.
@@ -8829,6 +8830,7 @@ See [`allOf`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-referen
 - An empty field starts with the `default` and shows the `title` you gave it, and takes a branch's once it holds a value that branch's `if` accepts.
 - The option selector labels an option with an `if` by the option as it stands until the field holds a value.
 - A multi-select whose `items` have an `if` and list their values with a `const`, an `enum` or constant options offers the options you expect.
+- A string or number field whose values only a `then` or `else` lists renders the select or text input you expect.
 
 ### A form passed formData shows each new value you pass
 
@@ -11366,7 +11368,7 @@ An array whose `items` get an `enum` only from a `then` or `else` rendered check
 
 #### Change
 
-An array's `items` are retrieved with no form data to decide its widget, and [a field holding no value shows neither branch of its if](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-holding-no-value-shows-neither-if-branch.md) ([#5895](https://github.com/rjsf-team/react-jsonschema-form/issues/5895)). So a `then` or `else` that gives the `items` an `enum` no longer makes the array a multi-select, whatever items it holds. `{ "type": "array", "uniqueItems": true, "items": { "type": "string", "if": { "minLength": 1 }, "then": { "enum": ["a", "b"] } } }` rendered checkboxes and now renders a list of text inputs. `isMultiSelect()` returns `false` for it, as `isSelect()` does for its `items`. Its `items` still show the `enum` for each item that meets the `if`.
+An array's `items` are retrieved with no form data to decide its widget, and [a field holding no value shows neither branch of its if](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-holding-no-value-shows-neither-if-branch.md) ([#5895](https://github.com/rjsf-team/react-jsonschema-form/issues/5895)). So a `then` or `else` that gives the `items` an `enum` no longer makes the array a multi-select, whatever items it holds. `{ "type": "array", "uniqueItems": true, "items": { "type": "string", "if": { "minLength": 1 }, "then": { "enum": ["a", "b"] } } }` rendered checkboxes and now renders a list of text inputs. `isMultiSelect()` returns `false` for it, as `isSelect()` does for its `items`. Each item is a text input, since its `items` have no `else` that lists values too. Where every branch lists its values, each item is a select of them all.
 
 To keep the checkboxes, give `items` the `enum` itself:
 
@@ -13533,13 +13535,12 @@ A `ui:enumNames` list, or `oneOf`/`anyOf` `uiSchema` entries, named the options 
 #### Detect
 
 - In your schema: a field, or the `items` of a multi-select, with no `enum`, `oneOf` or `anyOf` of constants of its own, whose `if` has a `then` and `else` that list its values.
-- In that schema: no `type`, or one that allows a boolean, an object or an array. A field of any other `type`, such as a string, shows no select of values only its branches list, since [a field holding no value shows neither branch of its if](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-holding-no-value-shows-neither-if-branch.md).
 - In your `uiSchema`: a `ui:enumNames` list, or a `oneOf` or `anyOf` list of entries with a `ui:title`, for that field or those `items`.
 - On the rendered page: an option labelled with the name of another, or one at the end of the list that shows its value.
 
 #### Change
 
-Such a select used to offer the options of one branch, and read the names from the start of the list for that branch. It now offers the options of every branch, so the names count through all of them, in the order the schema writes the branches ([#6196](https://github.com/rjsf-team/react-jsonschema-form/pull/6196)). An option a branch lists counts even where the select leaves it out because its value takes the other branch, and one that two branches list counts once. On a boolean, a `ui:enumNames` list names `true` first and `false` second, unless one branch's `enum` lists both. `oneOf` or `anyOf` entries on a boolean name the options of the branch `true` takes first, then those of the branch `false` takes, whichever of them is the `then`.
+Such a select used to offer the options of one branch, and read the names from the start of the list for that branch. It now offers the options of every branch, so the names count through all of them, in the order the schema writes the branches ([#6196](https://github.com/rjsf-team/react-jsonschema-form/pull/6196)). An option a branch lists counts even where the select leaves it out because its value takes the other branch, and one that two branches list counts once. On a boolean, a `ui:enumNames` list names `true` first and `false` second, unless one branch's `enum` lists both.
 
 With this schema, `['Ex', 'Why']` named `x` and `y`. It now names `a` and `x`, so picking Why stores `x` where it stored `y`:
 
