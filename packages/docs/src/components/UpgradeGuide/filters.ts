@@ -1,6 +1,7 @@
 // The upgrade guide's page logic that needs neither React nor the browser, so `node --test` runs it as it is.
 
 import { FRONT_MATTER, andList, codeList, codes } from '../../../plugins/upgrade-guide/markdown.js';
+import { CODEMOD_RULE } from '../../../plugins/upgrade-guide/vocabulary.js';
 
 // The shape of the `v<N>.json` plugins/upgrade-guide/index.js writes.
 export interface Package {
@@ -340,7 +341,7 @@ export function toMarkdownDocument(
 ) {
   const count = `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}`;
   const parts = [
-    `> react-jsonschema-form ${version} upgrade guide: the ${count} that ${rows.length === 1 ? 'matches' : 'match'} ${page.url}, in the order the page lists them.`,
+    `> react-jsonschema-form ${version} upgrade guide: the ${count} that ${rows.length === 1 ? 'matches' : 'match'} ${page.url}, in the order the page lists them.${rows.some((entry) => entry.codemod) ? ` ${CODEMOD_RULE}` : ''}`,
   ];
   rows.forEach((entry, index) => {
     const facts = [

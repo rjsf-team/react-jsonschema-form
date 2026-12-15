@@ -8,7 +8,7 @@ const path = require('node:path');
 const { linkKind, localMarkdownFile } = require('./entries.js');
 const { andList, codeList, codes, demoteHeadings, mapLinks } = require('./markdown.js');
 const { appliesToPackage } = require('./resolve.js');
-const { AFFECTS, ALWAYS_PACKAGES, EVERY_USER_USE, SCHEMA, USES, byHeading } = require('./vocabulary.js');
+const { AFFECTS, ALWAYS_PACKAGES, CODEMOD_RULE, EVERY_USER_USE, SCHEMA, USES, byHeading } = require('./vocabulary.js');
 
 /** How a reader or agent decides from its frontmatter whether an entry applies. */
 const APPLIES_RULE = `First list the \`uses\` and \`schema\` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its \`packages\` (\`*\` is every \`@rjsf/*\` package, and every user has ${andList(
@@ -18,9 +18,6 @@ const APPLIES_RULE = `First list the \`uses\` and \`schema\` values your project
 /** Where the sections come from and the order to work through them. */
 const ORDER_RULE =
   'Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`.';
-
-const CODEMOD_RULE =
-  'An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; run it with `npx @rjsf/codemod@next v7 src/`.';
 
 /**
  * @typedef {import('./resolve.js').ResolvedVersion} ResolvedVersion

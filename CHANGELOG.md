@@ -29,7 +29,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## Dev / docs / playground
 
-- The v7 upgrade guide gives the codemod's command and names the transform that covers each entry, on its row and page and in "Copy as Markdown"; `llms.txt` no longer says the codemod isn't published ([#6227](https://github.com/rjsf-team/react-jsonschema-form/pull/6227))
+- Add the codemod's command to the v7 upgrade guide, and name each entry's transform on its row, its page and in "Copy as Markdown" ([#6227](https://github.com/rjsf-team/react-jsonschema-form/pull/6227))
 
 # 7.0.0-beta.4 (2026-12-15)
 

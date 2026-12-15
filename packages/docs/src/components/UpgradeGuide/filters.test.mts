@@ -150,6 +150,7 @@ describe('toMarkdownDocument', () => {
     );
     assert.doesNotMatch(markdown, /uses: \[form\]/);
     assert.match(markdown, /Ids change\.\n\n## Detect\n\nIds\.\n$/);
+    assert.doesNotMatch(markdown, /codemod/);
   });
 
   it("cites the page and lists each entry's affects, deprecation, packages, warning, codemod and source", () => {
@@ -170,7 +171,7 @@ describe('toMarkdownDocument', () => {
     );
     assert.match(
       markdown,
-      /^> react-jsonschema-form v7 upgrade guide: the 1 entry that matches https:\/\/example\.com\/guide\?theme=mui,/,
+      /^> react-jsonschema-form v7 upgrade guide: the 1 entry that matches https:\/\/example\.com\/guide\?theme=mui,.* Run it with `npx @rjsf\/codemod@next v7 src\/`/,
     );
     assert.match(
       markdown,

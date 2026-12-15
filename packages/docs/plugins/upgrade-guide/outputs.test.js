@@ -171,7 +171,7 @@ describe('renderOutputs', () => {
       const text = /** @type {string} */ (files.get(`docs/migration-guides/v7/${name}`));
       assert.match(
         text,
-        /An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; run it with `npx @rjsf\/codemod@next v7 src\/`\./,
+        /An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it\. Run it with `npx @rjsf\/codemod@next v7 src\/`, adding `--css`.* `flag` only lists the code it finds/,
         name,
       );
     }
