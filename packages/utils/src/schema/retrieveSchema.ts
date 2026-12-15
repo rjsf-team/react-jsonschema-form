@@ -39,6 +39,7 @@ import isObject, { isSchemaObject } from '../isObject.ts';
 import rendersOwnFieldBesideOption, { rendersOwnFieldBesideOwnOptions } from '../rendersOwnFieldBesideOption.ts';
 import { DECLARED_ABOVE_KEY } from '../schemaMarkers.ts';
 import setOwn from '../setOwn.ts';
+import toConstant from '../toConstant.ts';
 import type {
   CustomMergeAllOf,
   FormContextType,
@@ -1523,22 +1524,20 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       ? pinsOf(buildPlan({ context, graph: at.graph, seeds, data: undefined, policy }).schema)
       : {};
   };
-  // A list of values the object gives the property itself keeps its titles and its order, which `ui:enumNames` follows
-  const objectPins = (key: string) => {
+  const objectDeclared = (key: string) => {
     const seeds = declaredSeeds(plan.graph, plan, key);
-    return (
-      seeds.length > 0 &&
-      pinnedValues(pinsOf(buildPlan({ context, graph: plan.graph, seeds, data: undefined, policy }).schema)) !==
-        undefined
-    );
+    return seeds.length > 0
+      ? buildPlan({ context, graph: plan.graph, seeds, data: undefined, policy }).schema
+      : undefined;
   };
   return (key) => {
     const seeds = declaredSeeds(graph, optionPlan, key);
     if (seeds.length === 0) {
       return undefined;
     }
-    const pins =
-      xxxOf.options.length > 1 ? pinsOf(buildPlan({ context, graph, seeds, data: undefined, policy }).schema) : {};
+    const declared =
+      xxxOf.options.length > 1 ? buildPlan({ context, graph, seeds, data: undefined, policy }).schema : ({} as S);
+    const pins = pinsOf(declared);
     const differ =
       Object.keys(pins).length > 0 &&
       xxxOf.options.some((_, index) => index !== selectedOption && !samePins(pinsAt(index, key), pins));
@@ -1549,18 +1548,40 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
     // an editable discriminator (#5982). Every option, the selected one too, is read without the data, so the field
     // doesn't flip between a select and a text input as other fields change, and values of several types, which one
     // field type can't hold, offer none
-    const lists = differ ? xxxOf.options.map((_, index) => pinnedValues(pinsAt(index, key))) : [];
-    if (!lists.every(Boolean) || !lists.some((values) => values!.length > 1) || objectPins(key)) {
+    const allPins = differ ? xxxOf.options.map((_, index) => pinsAt(index, key)) : [];
+    const lists = allPins.map(pinnedValues);
+    if (!lists.every(Boolean) || !lists.some((values) => values!.length > 1)) {
       return { graph, seeds: scoped };
     }
-    // shortcut: the union is a plain `enum`, so a titled list of constants loses its titles; offer `oneOf` entries if asked
+    // A list of values the object gives the property itself keeps its titles and its order, which `ui:enumNames` follows
+    const objectSchema = objectDeclared(key);
+    if (objectSchema && pinnedValues(pinsOf(objectSchema)) !== undefined) {
+      return { graph, seeds: scoped };
+    }
     const offered = lists
       .flat()
       .filter((value, index, all) => all.findIndex((other) => deepEquals(value, other)) === index);
     if (new Set(offered.filter((value) => value !== null).map(guessType)).size > 1) {
       return { graph, seeds: scoped };
     }
-    const union = graph.adopt({ enum: offered } as S);
+    // A title a list of constants gives a value labels it in the union, which is then a list of constants itself; an
+    // `enum` otherwise, which an option's `ui:enumNames` can label
+    const titled = allPins
+      .flatMap((optionPins) => [optionPins[ANY_OF_KEY], optionPins[ONE_OF_KEY]])
+      .flatMap((list) => (isConstantOptionList<S>(list) ? list : []));
+    const entries = offered.map((value) => {
+      const title = titled.find((entry) => isSchemaObject<S>(entry) && deepEquals(toConstant<S>(entry), value))?.title;
+      return title === undefined ? { const: value } : { const: value, title };
+    });
+    // A list either declaration holds of its own would be paired with a list of constants, so only an `enum` joins it
+    const holdsList = [objectSchema, declared].some((schema) =>
+      ([ANY_OF_KEY, ONE_OF_KEY] as const).some(
+        (keyword) => schema?.[keyword] !== undefined && !isConstantOptionList(schema[keyword]),
+      ),
+    );
+    const union = graph.adopt(
+      (!holdsList && entries.some((entry) => 'title' in entry) ? { oneOf: entries } : { enum: offered }) as S,
+    );
     return { graph: union.graph, seeds: [...scoped, { node: union.node, refPath: [], scope: [`b${union.node}`] }] };
   };
 }

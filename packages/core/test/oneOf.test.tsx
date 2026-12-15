@@ -8144,6 +8144,155 @@ describe('oneOf with a precompiled validator', () => {
       },
     );
 
+    it.each<[string, RJSFSchema, RJSFSchema, UiSchema | undefined]>([
+      [
+        "each option's ui:enumNames on its own values",
+        { enum: ['xs', 's'] },
+        { enum: ['l', 'xl'] },
+        {
+          oneOf: [
+            { size: { 'ui:enumNames': ['Extra small', 'Small one'] } },
+            { size: { 'ui:enumNames': ['Large one', 'Extra large'] } },
+          ],
+        },
+      ],
+      [
+        "each option's ui:options.enumNames on its own values",
+        { enum: ['xs', 's'] },
+        { enum: ['l', 'xl'] },
+        { oneOf: [{}, { size: { 'ui:options': { enumNames: ['Large one', 'Extra large'] } } }] },
+      ],
+      [
+        "each option's ui:enumNames on the values its $ref names",
+        { enum: ['xs', 's'] },
+        { $ref: '#/$defs/Large' },
+        { oneOf: [{}, { size: { 'ui:enumNames': ['Large one', 'Extra large'] } }] },
+      ],
+      [
+        "the titles each option's constants give",
+        {
+          oneOf: [
+            { const: 'xs', title: 'Extra small' },
+            { const: 's', title: 'Small one' },
+          ],
+        },
+        {
+          oneOf: [
+            { const: 'l', title: 'Large one' },
+            { const: 'xl', title: 'Extra large' },
+          ],
+        },
+        undefined,
+      ],
+    ])("labels the select of every option's values with %s", (_, small, large, uiSchema) => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          $defs: { Large: { enum: ['l', 'xl'] } },
+          properties: { size: { type: 'string' } },
+          oneOf: [
+            { title: 'Small', properties: { size: small } },
+            { title: 'Large', properties: { size: large } },
+          ],
+        },
+        uiSchema,
+        formData: { size: 'l' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      const labels = [...select.options].map(({ text }) => text).filter(Boolean);
+      // ui:enumNames are the shown option's, Large's; a schema's titles are every option's
+      expect(labels).toEqual(
+        uiSchema ? ['xs', 's', 'Large one', 'Extra large'] : ['Extra small', 'Small one', 'Large one', 'Extra large'],
+      );
+    });
+
+    it("titles the constants of the select of every option's values with the shown option's ui:enumNames", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { size: { type: 'string' } },
+          oneOf: [
+            { title: 'Small', properties: { size: { enum: ['xs', 's'] } } },
+            { title: 'Large', properties: { size: { oneOf: [{ const: 'l', title: 'Large one' }] } } },
+          ],
+        },
+        uiSchema: { oneOf: [{ size: { 'ui:enumNames': ['Extra small', 'Small one'] } }, {}] },
+        formData: { size: 'xs' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual([
+        'Extra small',
+        'Small one',
+        'Large one',
+      ]);
+    });
+
+    it("titles the constants of the select of every option's values with the shown option's entries for its list", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { size: { type: 'string' } },
+          oneOf: [
+            { title: 'Small', properties: { size: { enum: ['xs', 's'] } } },
+            {
+              title: 'Large',
+              properties: {
+                size: {
+                  oneOf: [
+                    { const: 'l', title: 'L' },
+                    { const: 'xl', title: 'XL' },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+        uiSchema: { oneOf: [{}, { size: { oneOf: [{ 'ui:title': 'Large UI' }, {}] } }] },
+        formData: { size: 'l' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['xs', 's', 'Large UI', 'XL']);
+    });
+
+    it("offers every option's values as an enum beside a list the object gives the property itself", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            size: {
+              oneOf: [
+                { type: 'string', minLength: 1 },
+                { type: 'string', maxLength: 5 },
+              ],
+            },
+          },
+          oneOf: [
+            {
+              title: 'Small',
+              properties: { size: { oneOf: [{ const: 'xs', title: 'Extra small' }, { const: 's' }] } },
+            },
+            { title: 'Large', properties: { size: { enum: ['l', 'xl'] } } },
+          ],
+        },
+        formData: { size: 'l' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['xs', 's', 'l', 'xl']);
+    });
+
+    it("labels an enum of objects the shown option pins it to by the option's ui:enumNames", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { size: {} },
+          oneOf: [{ title: 'Small', properties: { size: { enum: [{ a: 1 }, { b: 2 }] } } }],
+        },
+        uiSchema: { oneOf: [{ size: { 'ui:enumNames': ['A one', 'B two'] } }] },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['A one', 'B two']);
+    });
+
     it("renders a select for an enum the shown option pins it to, where the options don't differ in it", () => {
       const { node } = createFormComponent({
         schema: {

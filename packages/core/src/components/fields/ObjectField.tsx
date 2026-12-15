@@ -516,8 +516,9 @@ export default function ObjectField<
       sharedOptionProperties<T, S, F>(schema, uiSchema, shownOption.option, shownOption.index, {
         rootSchema,
         uiSchemaDefinitions,
+        schemaUtils,
       }),
-    [shownOption, schema, uiSchema, rootSchema, uiSchemaDefinitions],
+    [shownOption, schema, uiSchema, rootSchema, uiSchemaDefinitions, schemaUtils],
   );
   const schemaRef = useRef(schema);
   const shownOptionRef = useRef(shownOption);

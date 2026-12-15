@@ -10397,6 +10397,43 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(asWritten(retrieveProperty(testValidator, field, 'color', schema, undefined))).toEqual(expected);
       });
 
+      it("offers every option's values as a list of constants, titled where an option's list titles them", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { size: { type: 'string' } },
+          oneOf: [
+            { properties: { size: { oneOf: [{ const: 'xs', title: 'Extra small' }, { const: 's' }] } } },
+            { properties: { size: { enum: ['l'] } } },
+          ],
+        };
+        const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
+        expect(retrieveProperty(testValidator, field, 'size', schema, undefined).oneOf).toEqual([
+          { const: 'xs', title: 'Extra small' },
+          { const: 's' },
+          { const: 'l' },
+        ]);
+      });
+
+      it("offers every option's values as an enum where the object gives the property a list of its own", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: {
+            size: {
+              oneOf: [
+                { type: 'string', minLength: 1 },
+                { type: 'string', maxLength: 5 },
+              ],
+            },
+          },
+          oneOf: [
+            { properties: { size: { oneOf: [{ const: 'xs', title: 'Extra small' }, { const: 's' }] } } },
+            { properties: { size: { enum: ['l'] } } },
+          ],
+        };
+        const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
+        expect(retrieveProperty(testValidator, field, 'size', schema, undefined).enum).toEqual(['xs', 's', 'l']);
+      });
+
       it('takes the list of constants of an option where another lists the same values under other titles', () => {
         const titled = (red: string, green: string): RJSFSchema => ({
           properties: {
