@@ -95,7 +95,7 @@ export default function App() {
 A select, radio buttons and a multi-select offer each listed value that the rest of the field's schema accepts: every other list of constants, its `const` and a `not` naming values by `const` or `enum`, whether the field holds them itself or gets them from an `allOf` entry, a `$ref` or the branch of an `if` that value takes.
 So `{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }` offers `a` and `x`.
 A keyword that lists no values, such as `minLength`, leaves out no option, and validation reports a value it rejects.
-What a field offers depends on its schema, not on the value it holds, with one exception: a value the schema rejects stays offered while the field holds it, so it can be seen and changed.
+What a field offers depends on its schema, not on the value it holds, with one exception: a value the schema rejects stays offered once the field holds it, for as long as the form is shown, so it can be seen and changed.
 
 ### Custom labels for `enum` fields
 
@@ -267,7 +267,8 @@ No single field can render every type, so a field whose schema allows more than 
 
 A select, an `enum` or constant `oneOf`/`anyOf` options, is the exception: its options fix its values, so one whose type list names several types other than `null` renders as a string select, which keeps each option's value as it is.
 
-A `ui:widget` of `select` or `radio` on a field that lists no values of its own offers Yes and No wherever its type list names `boolean`, first or not.
+A `ui:widget` of `select` or `radio` on a field that lists no values of its own offers Yes and No wherever its type list names `boolean`, first or not, and the field starts as a boolean does.
+A widget the form registers under the `select` or `radio` name is its own, and renders for the type the list names first.
 
 By default the other types can't be entered.
 Turning on the [`useFallbackUiForUnsupportedType`](../api-reference/form-props.md#usefallbackuiforunsupportedtype) prop renders such a field with a selector of exactly the types the schema allows, alongside the field for the type currently selected.
