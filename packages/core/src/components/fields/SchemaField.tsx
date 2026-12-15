@@ -28,6 +28,7 @@ import {
   hasWidget,
   isComponentType,
   isConstant,
+  isDecidedByData,
   isConstantOptionList,
   isFormDataAvailable,
   isLabelledByTemplate,
@@ -778,6 +779,8 @@ function getFieldComponent<
         ? registry.schemaUtils.isSelect(schema)
         : resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions));
   const fieldSchema = isListedForData ? unlisted : schema;
+  /** Whether the field lists its values whichever it holds, rather than only while its data takes a branch listing some */
+  const isSelectField = isSelectSchema && !isListedForData;
 
   // A select's options pin its value, so a select whose declared type list names several non-null types is rendered
   // by StringField, which keeps each option's value as it is, and one naming a single non-null type by that type's
@@ -836,11 +839,12 @@ function getFieldComponent<
   const hasGuessedType = hasSchemaMarker(schema, GUESSED_TYPE_FLAG);
   const isNamedWidget = !widget || typeof widget === 'string';
   // A select or radios named for a list offer the values of one branch too, which the value field for a pinned type,
-  // whose schema holds no `if`, can't read
+  // whose schema holds no `if`, can't read. A schema no data decides has no branch to list any
   const offersListed = () =>
     isUnion &&
     namesSelectOrRadio(widget) &&
     (componentName === 'StringField' || componentName === 'BooleanField') &&
+    isDecidedByData<S>(schema) &&
     readListedOptions<T, S, F>(
       schema,
       undefined,
@@ -853,15 +857,18 @@ function getFieldComponent<
         : undefined,
     ) !== undefined;
   const mayDivert =
-    globalFormOptions.useFallbackUiForUnsupportedType && !isSelectSchema && !branchesList && !offersListed();
+    globalFormOptions.useFallbackUiForUnsupportedType && !isSelectField && !branchesList && !offersListed();
   const optionsTakeOverSelector =
     mayDivert &&
     optionsTakeOverTypeSelector<T, S, F>(schema, registry.schemaUtils, namedField === fields.FallbackField);
+  // A `const` only the branch the data takes gives comes and goes as a list does, so only one the field holds with no
+  // data pins its value
+  const pinsValue = () => isConstant<S>(fieldSchema) && isConstant<S>(registry.schemaUtils.retrieveSchema(schema));
   const isDivertedToFallbackUi =
     mayDivert &&
     (isNamedWidget || hasGuessedType) &&
-    !schema.enum &&
-    !isConstant<S>(schema) &&
+    !fieldSchema.enum &&
+    !pinsValue() &&
     ((isUnion && !optionsTakeOverSelector) || hasGuessedType);
   if (isDivertedToFallbackUi) {
     componentName = 'FallbackField';

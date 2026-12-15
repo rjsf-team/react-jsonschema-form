@@ -1196,6 +1196,18 @@ describe('BooleanField', () => {
         { 'ui:widget': 'select' },
         ['', 'Yes', 'No'],
       ],
+      [
+        'read the enum when the oneOf mixes constants with a boolean schema beside an if',
+        {
+          type: 'boolean',
+          enum: [true, false],
+          oneOf: [{ const: true, title: 'Y' }, { const: false, title: 'N' }, false],
+          if: { const: true },
+          then: { title: 'T' },
+        },
+        { 'ui:widget': 'select' },
+        ['', 'Yes', 'No'],
+      ],
     ])('should %s', (_, rendered, uiSchema, expected) => {
       const { node } = createFormComponent({ schema: rendered, uiSchema });
 
@@ -1376,13 +1388,16 @@ describe('BooleanField', () => {
   });
 
   describe('an enum beside constant options', () => {
-    it('should offer every constant option, leaving one the enum excludes to validation', () => {
+    it.each<[string, RJSFSchema]>([
+      ['no if', {}],
+      ['an if no option meets', { if: { const: 'zz' }, then: { title: 'Z' } }],
+    ])('should offer the constant options the enum lists too with %s (#6192)', (_, condition) => {
       const { node } = createFormComponent({
-        schema: { type: 'boolean', enum: [true], oneOf: [{ const: true }, { const: false }] },
+        schema: { type: 'boolean', enum: [true], oneOf: [{ const: true }, { const: false }], ...condition },
         uiSchema: { 'ui:widget': 'select' },
       });
 
-      expect(texts(node)).toEqual(['', 'Yes', 'No']);
+      expect(texts(node)).toEqual(['', 'Yes']);
     });
 
     it('should start a required one on its placeholder where the enum leaves out the false its options offer', () => {
@@ -1407,7 +1422,10 @@ describe('BooleanField', () => {
       expect(getSelectedOptionValue(elementOf(node, 'select#root_a', HTMLSelectElement))).toBe('');
     });
 
-    it('should keep a chosen option the enum excludes, and fail it on submit', async () => {
+    it.each<[string, RJSFSchema]>([
+      ['no if', {}],
+      ['an if no option meets', { if: { const: 'zz' }, then: { title: 'Z' } }],
+    ])('should keep a held option the enum excludes with %s, and fail it on submit (#6192)', async (_, condition) => {
       const { node, onChange, onError } = createFormComponent({
         schema: {
           type: 'object',
@@ -1420,21 +1438,42 @@ describe('BooleanField', () => {
                 { const: false, title: 'No' },
                 { const: null, title: 'Unknown' },
               ],
+              ...condition,
             },
           },
         },
         uiSchema: { a: { 'ui:widget': 'select' } },
+        formData: { a: null },
       });
 
       const select = node.querySelector<HTMLSelectElement>('select#root_a')!;
-      await user.selectOptions(select, 'Unknown');
-      expectToHaveBeenCalledWithFormData(onChange, { a: null }, 'root_a');
+      expect([...select.options].map((option) => option.text)).toEqual(['', 'Yes', 'No', 'Unknown']);
       expect(getSelectedOptionValue(select)).toBe('Unknown');
       await submitForm(node, user);
       expect(onError).toHaveBeenLastCalledWith([expect.objectContaining({ name: 'enum', property: '.a' })]);
+      await user.selectOptions(select, 'No');
+      expectToHaveBeenCalledWithFormData(onChange, { a: false }, 'root_a');
+      expect([...select.options].map((option) => option.text)).toEqual(['', 'Yes', 'No', 'Unknown']);
     });
 
-    it('should offer the constant options that an empty enum allows none of', () => {
+    it('should leave out an option the enum excludes while it is not held (#6192)', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: ['boolean', 'null'],
+          enum: [true, false],
+          oneOf: [
+            { const: true, title: 'Yes' },
+            { const: false, title: 'No' },
+            { const: null, title: 'Unknown' },
+          ],
+        },
+        uiSchema: { 'ui:widget': 'select' },
+      });
+
+      expect(texts(node)).toEqual(['', 'Yes', 'No']);
+    });
+
+    it('should offer none of the constant options that an empty enum allows none of (#6192)', () => {
       const { node } = createFormComponent({
         schema: {
           type: 'boolean',
@@ -1447,10 +1486,10 @@ describe('BooleanField', () => {
         uiSchema: { 'ui:widget': 'radio' },
       });
 
-      expect(radioTexts(node)).toEqual(['A', 'B']);
+      expect(radioTexts(node)).toEqual([]);
     });
 
-    it('should default to a select that lists as many options as SchemaField counted', () => {
+    it('should default to a select as SchemaField counted its constants, offering those the enum lists too (#6192)', () => {
       const { node } = createFormComponent({
         schema: {
           type: 'boolean',
@@ -1462,7 +1501,38 @@ describe('BooleanField', () => {
         },
       });
 
-      expect(texts(node)).toEqual(['', 'I agree', 'I disagree']);
+      expect(texts(node)).toEqual(['', 'I agree']);
+    });
+
+    it.each<[string, RJSFSchema]>([
+      ['its not rejects with no if', { not: { const: false } }],
+      [
+        'its not rejects with an if no option meets',
+        { not: { const: false }, if: { const: 'zz' }, then: { title: 'Z' } },
+      ],
+      ['its const rejects', { const: true }],
+    ])('should leave out the value %s, as a string select does (#6192)', (_, rejecting) => {
+      const { node } = createFormComponent({
+        schema: { type: 'boolean', ...rejecting },
+        uiSchema: { 'ui:widget': 'radio' },
+      });
+
+      expect(radioTexts(node)).toEqual(['Yes']);
+    });
+
+    it('should keep the type selector of a boolean or a string whose not rejects a value with the fallback UI on (#6192)', () => {
+      const { node } = createFormComponent({
+        schema: { type: ['boolean', 'string'], not: { const: false } },
+        uiSchema: { 'ui:widget': 'select' },
+        useFallbackUiForUnsupportedType: true,
+      });
+
+      expect(
+        [...elementOf(node, 'select#root__internalTypeSelector', HTMLSelectElement).options].map(
+          (option) => option.text,
+        ),
+      ).toEqual(['boolean', 'string']);
+      expect(texts(node)).toEqual(['', 'Yes']);
     });
   });
 

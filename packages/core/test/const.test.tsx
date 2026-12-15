@@ -116,7 +116,8 @@ describe('const', () => {
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ s: 'x', p: { k: 'a' } });
   });
 
-  it("should put back a property's own const over another option of its select where the object's const gives the same value under constAsDefaults: 'always' (#6154)", async () => {
+  // Typed, since a select offers no option its `const` rejects (#6192)
+  it("should put back a property's own const over another value typed into it where the object's const gives the same value under constAsDefaults: 'always' (#6154)", async () => {
     const schema: RJSFSchema = {
       type: 'object',
       required: ['p'],
@@ -130,12 +131,15 @@ describe('const', () => {
     };
     const { node, onChange } = createFormComponent({
       schema,
+      uiSchema: { p: { k: { 'ui:widget': 'text' } } },
       defaultFormStateBehavior: { constAsDefaults: 'always' },
     });
 
-    await user.selectOptions(elementOf(node, 'select#root_p_k'), 'c');
+    await user.type(elementOf(node, 'input#root_p_k'), 'c');
 
+    expect(onChange).toHaveBeenCalledOnce();
     expect(onChange.mock.lastCall?.[0].formData).toEqual({ p: { k: 'b' } });
+    expect(elementOf(node, 'input#root_p_k')).toHaveValue('b');
   });
 
   describe("data under an object const that rejects it, under constAsDefaults: 'always' (#6158)", () => {
