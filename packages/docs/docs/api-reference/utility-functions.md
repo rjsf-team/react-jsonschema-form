@@ -434,6 +434,19 @@ Implements a deep equals that treats all functions as equivalent and tracks circ
 
 - boolean: True if the `a` and `b` are deeply equal, false otherwise
 
+### definitionDisputes()
+
+Returns where the `ui:definitions` entries of an `anyOf`/`oneOf` option `retrieveSchema()` merged don't describe it: where the definitions of the field's option and an `allOf` entry's conflict over something data can go without, the option keeps the field's version, and the entry's `ui:definitions` entry doesn't apply there.
+Pass the result for each option to `mergeOptionDefinitions()` beside `definitionRefs()`.
+
+#### Parameters
+
+- schema: unknown - The option, as `retrieveSchema()` returned it
+
+#### Returns
+
+- readonly Dispute[]: For each conflict, the `$ref`s of the entries it concerns and the paths in them that don't apply, or an empty list for a schema not merged so
+
 ### definitionRefs()
 
 Returns the `$ref`s whose `ui:definitions` entries describe a schema, those whose values win first: the one a schema `retrieveSchema()` returned was resolved from, or else its own.
@@ -2742,6 +2755,7 @@ The `anyOf`/`oneOf` field and `getUiRequiredErrorSchema()` call this, so they ag
 - refs: readonly (string | readonly string[] | null | undefined)[] - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, or the keys of one merged from options naming several, those whose values win first, if any
 - optionsUiSchema: UiSchema&lt;T, S, F>[] - The field's `uiSchema.anyOf`/`oneOf` entries, or `[]` where it gives none
 - registry: Pick&lt;Registry&lt;T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'> - The registry containing `uiSchemaDefinitions`
+- [disputes]: readonly (readonly Dispute[] | undefined)[] - Where each option's entries don't describe it, see `definitionDisputes()`, if any
 
 #### Returns
 

@@ -4911,6 +4911,26 @@ describe('option selection as form state', () => {
       },
     );
 
+    it("doesn't require a property two definitions dispute by the allOf entry's ui:definitions entry", async () => {
+      const typed = (title: string, type: 'string' | 'number'): RJSFSchema => ({
+        title,
+        type: 'object',
+        properties: { k: { type } },
+      });
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          definitions: { A: typed('A', 'string'), X: typed('X', 'number') },
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] } },
+        },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { k: { 'ui:required': true } } } },
+        formData: { p: {} },
+      });
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
     it("labels an option a then only relabels as it is headed, without the then's ui:definitions entry", () => {
       const option: RJSFSchema = { type: 'object', properties: { a: string } };
       const p: RJSFSchema = { type: 'object', oneOf: [A], if: true, then: { oneOf: [X] } };

@@ -1,5 +1,6 @@
 import {
   createSchemaUtils,
+  definitionDisputes,
   definitionRefs,
   englishStringTranslator,
   mergeOptionDefinitions,
@@ -667,6 +668,64 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
       x: { 'ui:title': 'uX' },
       b: { x: { 'ui:title': 'bX' } },
     });
+  });
+
+  it("leaves a key two definitions' items dispute out of the allOf entry's entry, as each of its readers merges it", () => {
+    const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+      properties: { l: { type: 'array', items: { type: 'object', properties: { k: { type }, [name]: string } } } },
+    });
+    const rootSchema: RJSFSchema = {
+      $defs: { A: typed('string', 'a'), X: typed('number', 'x') },
+      oneOf: [{ $ref: '#/$defs/A' }],
+      allOf: [list],
+    };
+    const context = { validator: getTestValidator({}) };
+    const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+    const entries: UiSchemaDefinitions = {
+      '#/$defs/X': { l: { items: { k: { 'ui:required': true }, x: { 'ui:title': 'X x' } } } },
+    };
+    const registry = makeRegistry(rootSchema, entries);
+    const undisputed = { l: { items: { x: { 'ui:title': 'X x' } } } };
+    expect(resolveUiSchema(retrieveSchema(context, option, rootSchema), {}, registry)).toEqual(undisputed);
+    expect(mergeOptionDefinitions([definitionRefs(option)], [], registry, [definitionDisputes(option)])).toEqual([
+      undisputed,
+    ]);
+    expect(mergeOptionDefinitions([definitionRefs(option)], [], registry)).toEqual([entries['#/$defs/X']]);
+    expect(definitionDisputes(rootSchema)).toEqual([]);
+  });
+
+  it.each<[string, RJSFSchema, RJSFSchema]>([
+    [
+      "an inline property's",
+      { properties: { p: { properties: { q: { $ref: '#/$defs/Text' } } } } },
+      { properties: { p: { properties: { q: { $ref: '#/$defs/Num' } } } } },
+    ],
+    [
+      "a property's own $ref",
+      { properties: { p: { $ref: '#/$defs/C' } } },
+      { properties: { p: { $ref: '#/$defs/D' } } },
+    ],
+  ])("leaves a key two definitions dispute below %s out of the allOf entry's entry", (_, own, other) => {
+    const rootSchema: RJSFSchema = {
+      $defs: {
+        Text: { type: 'string' },
+        Num: { type: 'number' },
+        C: { properties: { q: { type: 'string' } } },
+        D: { properties: { q: { type: 'number' } } },
+        A: own,
+        X: other,
+      },
+      oneOf: [{ $ref: '#/$defs/A' }],
+      allOf: [{ oneOf: [{ $ref: '#/$defs/X' }] }],
+    };
+    const context = { validator: getTestValidator({}) };
+    const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+    const entries: UiSchemaDefinitions = { '#/$defs/X': { p: { q: { 'ui:widget': 'updown' } } } };
+    expect(resolveUiSchema(retrieveSchema(context, option, rootSchema), {}, makeRegistry(rootSchema, entries))).toEqual(
+      {
+        p: {},
+      },
+    );
   });
 
   it.each<[string, RJSFSchema, string]>([
