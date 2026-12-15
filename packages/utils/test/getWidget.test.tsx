@@ -433,6 +433,10 @@ describe('getFieldTypeForWidget()', () => {
     [{ type: ['string', 'boolean'] }, 'toggle', 'string'],
     [{ type: ['number', 'boolean'] }, 'checkbox', 'boolean'],
     [{ type: ['number', 'boolean'] }, TestWidget, 'number'],
+    [{ type: ['string', 'boolean'] }, 'select', 'boolean'],
+    [{ type: ['null', 'number', 'boolean'] }, 'radio', 'boolean'],
+    [{ type: ['string', 'boolean'] }, 'SelectWidget', 'boolean'],
+    [{ type: ['object', 'boolean'] }, 'select', 'object'],
     [{ type: ['null', 'boolean', 'string'], enum: [null, true, 'a'] }, 'checkbox', 'string'],
     [{ type: ['null', 'boolean'], enum: [null, true] }, undefined, 'boolean'],
     [{ type: ['number', 'string'], format: 'date' }, undefined, 'number'],
@@ -459,6 +463,15 @@ describe('getFieldTypeForWidget()', () => {
     it('should still read an alias the form registers nothing under as the built-in', () => {
       expect(getFieldTypeForWidget(schema, 'textarea', { TextareaWidget: TestWidget })).toBe('string');
     });
+    it.each<[RJSFSchema['type'], string]>([
+      [['string', 'boolean'], 'string'],
+      [['number', 'boolean'], 'number'],
+    ])(
+      'should keep the type %j names first for a select alias the form registers its own widget under',
+      (type, expected) => {
+        expect(getFieldTypeForWidget({ type }, 'select', { select: TestWidget })).toBe(expected);
+      },
+    );
     it('should still render a select through its field', () => {
       expect(
         getFieldTypeForWidget({ type: ['null', 'boolean', 'string'], enum: [null, true, 'a'] }, 'radio', {

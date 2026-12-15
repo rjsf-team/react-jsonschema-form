@@ -1717,6 +1717,18 @@ describe('StringField', () => {
               expectToHaveBeenCalledWithFormData(onChange, { p: false }, 'root_p');
               expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
             });
+            it('starts a required one on No in its select, as a boolean does (#6222)', async () => {
+              const { node, onSubmit } = createFormComponent({
+                schema: { type: 'object', required: ['p'], properties: { p: { type } } },
+                uiSchema: { p: { 'ui:widget': 'select' } },
+              });
+              expect(screen.getByRole('option', { selected: true })).toHaveTextContent('No');
+              await submitForm(node, user);
+              expect(onSubmit).toHaveBeenLastCalledWith(
+                expect.objectContaining({ formData: { p: false } }),
+                expect.anything(),
+              );
+            });
             it('offers Yes and No in radios where no branch lists a value', () => {
               formOf({ type }, undefined, { 'ui:widget': 'radio' });
               expect(radioNames()).toEqual(['Yes', 'No']);
@@ -1731,6 +1743,23 @@ describe('StringField', () => {
               expect(offered()).toEqual(listed);
             });
           });
+          it.each<('boolean' | 'number' | 'string')[]>([
+            ['string', 'boolean'],
+            ['number', 'boolean'],
+          ])(
+            'keeps the field of the type %s names first for a select alias the form registers its own widget under (#6222)',
+            (...type) => {
+              const MySelect = ({ options }: WidgetProps) => (
+                <output>{JSON.stringify(options.enumOptions?.map(({ value }) => value) ?? null)}</output>
+              );
+              createFormComponent({
+                schema: { type: 'object', properties: { p: { type } } },
+                uiSchema: { p: { 'ui:widget': 'select' } },
+                widgets: { select: MySelect },
+              });
+              expect(screen.getByRole('status')).toHaveTextContent('null');
+            },
+          );
           it('keeps its checkbox while it holds a string one branch lists', () => {
             formOf({ type: ['boolean', 'string'], if: { const: 'a' }, then: lists('a') }, 'a');
             expect(screen.getByRole('checkbox')).toBeInTheDocument();
