@@ -1263,6 +1263,7 @@ export function schemaFieldDrawsControlsBesideOptions<T, S extends StrictRJSFSch
  * @param uiSchema - The field's uiSchema
  * @param formData - The field's form data
  * @param keptAbove - Whether the parent found that the field's own value is what leaves it allowing none
+ * @param isItem - Returns whether the field is an array item, read only where `schema` allows none
  * @returns - True when the field renders nothing
  */
 export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1271,6 +1272,7 @@ export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F exten
   uiSchema: UiSchema<T, S, F>,
   formData: T | undefined,
   keptAbove: boolean,
+  isItem: () => boolean,
 ): boolean {
   const resolved = createFieldWidgetResolver<T, S, F>().resolve(
     schema,
@@ -1291,6 +1293,7 @@ export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F exten
       () => schema,
       formData,
       keptAbove,
+      isItem,
     )
   );
 }

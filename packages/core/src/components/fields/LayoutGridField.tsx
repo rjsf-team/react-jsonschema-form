@@ -30,6 +30,7 @@ import {
   READONLY_KEY,
   resolveUiSchema,
   toFieldPath,
+  fieldPathEndsWithIndex,
   fieldPathToList,
   fieldPathToId,
   UI_FIELD_KEY,
@@ -1019,8 +1020,9 @@ function LayoutGridFieldComponent<
         cellUiSchema,
         getByPath<T>(formData, toPath(name)),
         ownValueRejected === true,
+        () => fieldPathEndsWithIndex(fieldPath),
       ),
-    [schema, registry, cellUiSchema, formData, name, ownValueRejected],
+    [schema, registry, cellUiSchema, formData, name, ownValueRejected, fieldPath],
   );
   // A field the cell names never renders, since the grid names `LayoutMultiSchemaField` over it, so it is warned about,
   // as `MultiSchemaField` warns about an option's. Naming `SchemaField` is not: `SchemaField` reads a `ui:field` naming

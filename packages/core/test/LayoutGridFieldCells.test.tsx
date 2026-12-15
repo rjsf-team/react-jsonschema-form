@@ -220,21 +220,6 @@ describe('a cell of a layout grid', () => {
       {},
     ],
     [
-      'an item whose items is false',
-      { type: 'object', properties: { l: { type: 'array', items: false } } },
-      'l.0',
-      { l: ['a'] },
-    ],
-    [
-      'an item past a tuple whose additionalItems has an allOf entry that is false',
-      {
-        type: 'object',
-        properties: { l: { type: 'array', items: [{ type: 'string' }], additionalItems: { allOf: [false] } } },
-      },
-      'l.1',
-      { l: ['a', 'b'] },
-    ],
-    [
       'a select of untyped constants that is not: {}',
       { type: 'object', properties: { x: { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} } } },
       'x',
@@ -245,6 +230,48 @@ describe('a cell of a layout grid', () => {
 
     expect(screen.getByTestId('placeholder')).toBeInTheDocument();
   });
+
+  it.each<[string, RJSFSchema, string, unknown, string]>([
+    [
+      'an item whose items is false',
+      { type: 'object', properties: { l: { type: 'array', items: false } } },
+      'l.0',
+      { l: ['a'] },
+      '.rjsf-unsupported-field',
+    ],
+    [
+      'an item past a tuple whose additionalItems has an allOf entry that is false',
+      {
+        type: 'object',
+        properties: { l: { type: 'array', items: [{ type: 'string' }], additionalItems: { allOf: [false] } } },
+      },
+      'l.1',
+      { l: ['a', 'b'] },
+      '.rjsf-unsupported-field',
+    ],
+    [
+      'a typed item that is not: {}',
+      { type: 'object', properties: { l: { type: 'array', items: { type: 'string', not: {} } } } },
+      'l.0',
+      { l: ['a'] },
+      'input#root_l_0',
+    ],
+    [
+      'a typed item with an allOf entry that is false',
+      { type: 'object', properties: { l: { type: 'array', items: { type: 'string', allOf: [false] } } } },
+      'l.0',
+      { l: ['a'] },
+      'input#root_l_0',
+    ],
+  ])(
+    'renders the field of a cell naming an array item that allows no value, as its list does: %s (#6167)',
+    (_, schema, name, formData, selector) => {
+      const { node } = createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
+
+      expect(screen.queryByTestId('placeholder')).toBeNull();
+      expect(node.querySelector(selector)).not.toBeNull();
+    },
+  );
 
   it.each<[string, RJSFSchema, unknown, string]>([
     [
