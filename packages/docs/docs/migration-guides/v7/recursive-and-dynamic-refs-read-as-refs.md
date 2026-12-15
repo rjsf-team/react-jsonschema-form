@@ -14,6 +14,8 @@ related: [get-root-schema-returns-the-schema-as-passed]
 - On the rendered page: the field behind the reference showed `Unsupported field schema`, and now renders the fields of the schema it resolves to.
 - In your code: a custom field, widget or template that reads `schema.$recursiveRef`, `schema.$dynamicRef`, `$recursiveAnchor` or `$dynamicAnchor`, or that looks a nested `$id` or `$anchor` up in `registry.rootSchema`.
 - In your code or tests: `schemaUtils.getRootSchema()` or `registry.rootSchema` compared by identity with such a schema.
+- In your schema: such a reference whose anchor no subschema declares, such as `$dynamicRef: '#missing'`, which rendered as an unsupported field.
+- In your validator's options: a schema handed to it on its own, such as one in Ajv's `schemas` option, with a `$ref` to a nested `$id` or anchor of such a root.
 
 ## Change
 
@@ -28,10 +30,13 @@ Remove a `ui:field` or custom field whose only job was to render the schema behi
 +  const target = registry.schemaUtils.retrieveSchema(schema, formData);
 ```
 
-A nested `$id`, `$anchor`, `$recursiveAnchor` or `$dynamicAnchor` is absent from the schema read, since every reference in it is a JSON pointer from the root. A JSON pointer into the schema you passed names the same subschema in it.
+A nested `$id`, `$anchor`, `$recursiveAnchor` or `$dynamicAnchor` is absent from the schema read, since every reference in it is a JSON pointer from the root. A JSON pointer into the schema you passed names the same subschema in it. A schema the validator is handed on its own can't name a nested `$id` or anchor of the root any more, so its `$ref` resolves to nothing and the validator reports it. Name the subschema by a pointer from the root's `$id` instead, such as `https://example.com/form#/$defs/tree`.
+
+A reference whose anchor no subschema declares throws `Could not find a definition for #missing.`, as a `$ref` naming nothing does, since the draft resolves it as a `$ref`. Fix the anchor, or remove the reference.
 
 ## Verify
 
 - The field behind the reference renders the fields of the schema it resolves to, with their defaults filled and their errors reported on submit.
 - `getRootSchema()` is `===` the schema you passed for every other root.
 - Data that such a field holds and that was submitted unchecked is now validated, so a form that submitted can report errors.
+- A schema the validator is handed on its own reports no `can't resolve reference` error.
