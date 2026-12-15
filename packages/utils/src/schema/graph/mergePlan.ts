@@ -2684,24 +2684,24 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
   });
 }
 
-/** Whether one of `seeds` that declares `keyword`, see `declaresKeyword()`, is one of `options`, each an option of an
- * `anyOf`/`oneOf` list a plan merged, or a subschema reached through one, as the steps the seed is scoped by say, see
- * `Scope`
+/** Whether one of `seeds` that declares `keyword`, see `declaresKeyword()`, lies in `option`, an option of an
+ * `anyOf`/`oneOf` list a plan merged, or in a subschema reached through it, as the steps the seed is scoped by say,
+ * see `Scope`
  *
  * @param field - The graph and the seeds of the field
  * @param keyword - The keyword
- * @param options - The nodes of the options
- * @returns - Whether one of the options declares the keyword for the field
+ * @param option - The node of the option
+ * @returns - Whether the option declares the keyword for the field
  */
 export function declaredInOption<S extends StrictRJSFSchema = RJSFSchema>(
   { graph, seeds }: { readonly graph: SchemaGraph<S>; readonly seeds: readonly Seed[] },
   keyword: string,
-  options: readonly NodeId[],
+  option: NodeId,
 ): boolean {
   return seeds.some(
     ({ node, scope }) =>
       scope !== undefined &&
-      options.some((option) => scope.includes(`o${option}`) || scope.includes(`b${option}`)) &&
+      (scope.includes(`o${option}`) || scope.includes(`b${option}`)) &&
       declaresKeyword<S>(graph, node, keyword),
   );
 }
