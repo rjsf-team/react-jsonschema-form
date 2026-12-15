@@ -1786,14 +1786,15 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           expect(omit(schema, { s: 'c', t: 'y' })).toEqual({ s: 'c', t: 'y' });
         });
 
-        it('keeps a property a condition of its parent reading its value makes this schema only where it keeps its type', () => {
-          const schema = within(
-            { s: { type: 'string' }, t: { type: 'string' } },
-            { if: { properties: { s: { const: 'b' } }, required: ['s'] }, then: { properties: { s: never } } },
-          );
-          // `false` written in place replaces the property, leaving no type for the form to render a control by,
-          // where a `$ref` merges beside the type
-          expect(omit(schema, { s: 'b', t: 'y' })).toEqual(never === false ? { t: 'y' } : { s: 'b', t: 'y' });
+        it('keeps a property a condition of its parent reading its value makes this schema, which keeps its type', () => {
+          const reading = (s: RJSFSchema) =>
+            within(
+              { s, t: { type: 'string' } },
+              { if: { properties: { s: { const: 'b' } }, required: ['s'] }, then: { properties: { s: never } } },
+            );
+          expect(omit(reading({ type: 'string' }), { s: 'b', t: 'y' })).toEqual({ s: 'b', t: 'y' });
+          // With no type the form renders no control to correct the value with
+          expect(omit(reading({ title: 'S' }), { s: 'b', t: 'y' })).toEqual({ t: 'y' });
         });
 
         it('prunes a property whose own value makes a condition of its parent reject it as declared without it', () => {
@@ -1861,9 +1862,12 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
               properties: { k: { const: 'one' }, s: { type: 'string' } },
               required: ['k'],
               if: { properties: { s: { const: 'b' } }, required: ['s'] },
-              then: { properties: { s: { allOf: [never] } } },
+              then: { properties: { s: never } },
             };
-            const other: RJSFSchema = { properties: { k: { const: 'two' }, z: { type: 'string' } }, required: ['k', 'z'] };
+            const other: RJSFSchema = {
+              properties: { k: { const: 'two' }, z: { type: 'string' } },
+              required: ['k', 'z'],
+            };
             const schema = within({ t: { type: 'string' } }, { [key]: [option, other] });
             expect(omit(schema, { k: 'one', s: 'b', t: 'y' })).toEqual({ k: 'one', s: 'b', t: 'y' });
             expect(omit(schema, { k: 'one', s: 'c', t: 'y' })).toEqual({ k: 'one', s: 'c', t: 'y' });

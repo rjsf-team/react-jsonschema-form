@@ -855,43 +855,31 @@ describe('omitExtraData on submit', () => {
     });
   });
 
-  describe('a loaded value a condition of its parent reading it makes the property allow none (#6167)', () => {
-    const parentReading = (never: RJSFSchema | false): RJSFSchema => ({
-      $defs: { Never: false },
-      type: 'object',
-      properties: { s: { type: 'string' }, t: { type: 'string' } },
-      if: { properties: { s: { const: 'b' } }, required: ['s'] },
-      then: { properties: { s: never } },
-    });
-
-    it('is dropped where the property becomes false, which leaves no control to correct it with', async () => {
+  describe.each<[string, RJSFSchema | false]>([
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+  ])('a loaded value a condition of its parent reading it makes %s (#6167)', (_, never) => {
+    it('keeps the control and its error until the user corrects the value, then submits', async () => {
       const { node, onSubmit, onError } = createFormComponent({
-        schema: parentReading(false),
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { type: 'string' }, t: { type: 'string' } },
+          if: { properties: { s: { const: 'b' } }, required: ['s'] },
+          then: { properties: { s: never } },
+        },
         initialFormData: { s: 'b', t: 'y' },
         omitExtraData: true,
       });
 
-      expect(node.querySelector('#root_s')).toBeNull();
-
-      await submitForm(node, user);
-
-      expect(onError).not.toHaveBeenCalled();
-      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
-    });
-
-    it('is kept and reported where the property keeps its type and control, until the user corrects it', async () => {
-      const { node, onSubmit, onError } = createFormComponent({
-        schema: parentReading({ $ref: '#/$defs/Never' }),
-        initialFormData: { s: 'b', t: 'y' },
-        omitExtraData: true,
-      });
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      expect(input).toHaveValue('b');
 
       await submitForm(node, user);
 
       expect(onSubmit).not.toHaveBeenCalled();
       expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
-      const input = elementOf(node, '#root_s', HTMLInputElement);
-      expect(input).toHaveValue('b');
+      expect(fieldErrorsById(node).root_s).not.toHaveLength(0);
 
       await user.clear(input);
       await user.type(input, 'a');
@@ -903,11 +891,43 @@ describe('omitExtraData on submit', () => {
       );
     });
 
-    it('is dropped where its own then makes a property with no type allow none, which renders no control', async () => {
+    it('keeps the list and its error until the user removes the item the condition reads, then submits', async () => {
       const { node, onSubmit, onError } = createFormComponent({
         schema: {
+          $defs: { Never: false },
           type: 'object',
-          properties: { s: { if: { const: 'b' }, then: false }, t: { type: 'string' } },
+          properties: { a: { type: 'string' }, b: { type: 'array', items: { type: 'string' } } },
+          if: { properties: { b: { contains: { const: 'z' } } }, required: ['b'] },
+          then: { properties: { b: never } },
+        },
+        initialFormData: { a: 'q', b: ['z'] },
+        omitExtraData: true,
+      });
+
+      expect(elementOf(node, '#root_b_0', HTMLInputElement)).toHaveValue('z');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.b' })]));
+
+      await user.click(screen.getByRole('button', { name: 'Remove' }));
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'q', b: [] } }),
+        expect.anything(),
+      );
+    });
+
+    it('drops the value of a property with no type, which renders no control to correct it with', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { title: 'S' }, t: { type: 'string' } },
+          if: { properties: { s: { const: 'b' } }, required: ['s'] },
+          then: { properties: { s: never } },
         },
         initialFormData: { s: 'b', t: 'y' },
         omitExtraData: true,
@@ -919,6 +939,61 @@ describe('omitExtraData on submit', () => {
 
       expect(onError).not.toHaveBeenCalled();
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('drops the value of a property with no type its own then rejects, which renders no control', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { if: { const: 'b' }, then: never }, t: { type: 'string' } },
+        },
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('keeps the control and its error where the then of the option the object shows reads the property', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { t: { type: 'string' } },
+          oneOf: [
+            {
+              properties: { k: { const: 'one' }, s: { type: 'string' } },
+              required: ['k'],
+              if: { properties: { s: { const: 'b' } }, required: ['s'] },
+              then: { properties: { s: never } },
+            },
+            { properties: { k: { const: 'two' }, z: { type: 'string' } }, required: ['k', 'z'] },
+          ],
+        },
+        initialFormData: { k: 'one', s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+
+      await user.clear(input);
+      await user.type(input, 'a');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { k: 'one', s: 'a', t: 'y' } }),
+        expect.anything(),
+      );
     });
   });
 

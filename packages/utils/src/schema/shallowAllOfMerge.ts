@@ -141,6 +141,30 @@ function checkedBelow(assign: Assigner<JSONSchema7>, skips?: (schema: JSONSchema
   };
 }
 
+/** Returns `added`, a schema applied to a property beside `declared`, the schema the property already holds, read as
+ * the constraint it adds to it: a `false` beside a schema object is the `{ not: {} }` it means there, as a `$ref` to
+ * `false` or a `not: {}` written in its place reads. The merge keeps the property's own keywords beside it, its type
+ * among them, so the form renders the property's control for the user to correct a value it rejects, where a `false`
+ * would replace the property's schema and leave it none. A `false` the property itself holds stays `false`
+ */
+function addedTo(declared: unknown, added: JSONSchema7Definition): JSONSchema7Definition {
+  return added === false && isSchemaObject(declared) ? { not: {} } : added;
+}
+
+/** Returns `right` with each property it declares read as `addedTo()` the one `left` declares */
+function withPropertiesAddedTo(left: JSONSchema7, right: JSONSchema7): JSONSchema7 {
+  const { properties } = right;
+  if (!properties || !left.properties || !Object.values(properties).includes(false)) {
+    return right;
+  }
+  const declared = left.properties;
+  const added = Object.entries(properties).map(([key, value]): [string, JSONSchema7Definition] => [
+    key,
+    addedTo(Object.hasOwn(declared, key) ? declared[key] : undefined, value),
+  ]);
+  return { ...right, properties: Object.fromEntries(added) };
+}
+
 const merger = createMerger({
   intersectJson: createIntersector(compareSchemaValues),
   deduplicateJsonSchemaDef: createDeduplicator(compareSchemaDefinitions),
@@ -155,7 +179,12 @@ const merger = createMerger({
     }
   },
   assigners: [
-    [PROPERTIES_ASSIGNER_KEYS, checkedBelow((target, left, right) => merger.propertiesAssigner(target, left, right))],
+    [
+      PROPERTIES_ASSIGNER_KEYS,
+      checkedBelow((target, left, right) =>
+        merger.propertiesAssigner(target, left, withPropertiesAddedTo(left, right)),
+      ),
+    ],
     [
       ITEMS_ASSIGNER_KEYS,
       checkedBelow(
@@ -382,10 +411,11 @@ const branchMerger = createMerger({
             // An entry holding `undefined`, as one built in code can, declares nothing
             const entries = [
               ...Object.entries(records),
-              ...Object.keys(others).map((name): [string, JSONSchema7Definition | undefined] => [
-                name,
-                metWhereDeclared(Object.hasOwn(records, name) ? records[name] : undefined, others[name]),
-              ]),
+              ...Object.keys(others).map((name): [string, JSONSchema7Definition | undefined] => {
+                const declared = Object.hasOwn(records, name) ? records[name] : undefined;
+                const added = key === 'properties' ? addedTo(declared, others[name]) : others[name];
+                return [name, metWhereDeclared(declared, added)];
+              }),
             ];
             // oxlint-disable-next-line no-param-reassign -- the library's assigner sets the keyword on the schema it builds
             target[key] = Object.fromEntries(

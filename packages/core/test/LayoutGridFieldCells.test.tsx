@@ -351,7 +351,7 @@ describe('a cell of a layout grid', () => {
     expect(screen.getByTestId('custom-field')).toBeInTheDocument();
     expect(node).not.toHaveTextContent('Unsupported field schema');
   });
-  it("falls back to its render where the user's own value makes the property false (#6085)", async () => {
+  it("keeps the input of a typed property the user's own value makes false, for the user to change it back (#6167)", async () => {
     const { node } = createFormComponent({
       schema: {
         type: 'object',
@@ -364,7 +364,8 @@ describe('a cell of a layout grid', () => {
 
     await user.type(elementOf(node, 'input#root_x'), 'b');
 
-    expect(screen.getByTestId('placeholder')).toBeInTheDocument();
+    expect(elementOf(node, 'input#root_x', HTMLInputElement)).toHaveValue('b');
+    expect(screen.queryByTestId('placeholder')).toBeNull();
   });
 });
 

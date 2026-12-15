@@ -1099,3 +1099,84 @@ describe('mergeBranchPair()', () => {
     });
   });
 });
+
+describe('a property a branch declares false beside its own declaration (#6167)', () => {
+  const spellings: [string, RJSFSchema | false][] = [
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+    ['not: {}', { not: {} }],
+    ['an allOf holding false', { allOf: [false] }],
+  ];
+  const own: RJSFSchema = { type: 'string', title: 'S' };
+  const paths: [string, (never: RJSFSchema | false) => RJSFSchema, Record<string, unknown>][] = [
+    [
+      "an if reading the property's own value",
+      (never) => ({ if: { properties: { s: { const: 'b' } }, required: ['s'] }, then: { properties: { s: never } } }),
+      { s: 'b' },
+    ],
+    [
+      'the else of an if reading a sibling',
+      (never) => ({ if: { properties: { t: { const: 'n' } }, required: ['t'] }, else: { properties: { s: never } } }),
+      { s: 'b', t: 'y' },
+    ],
+    ['a dependencies entry', (never) => ({ dependencies: { t: { properties: { s: never } } } }), { s: 'b', t: 'y' }],
+    [
+      'the oneOf option a dependencies entry picks',
+      (never) => ({
+        dependencies: {
+          t: { oneOf: [{ properties: { t: { const: 'y' }, s: never } }, { properties: { t: { const: 'n' } } }] },
+        },
+      }),
+      { s: 'b', t: 'y' },
+    ],
+    ['an allOf entry', (never) => ({ allOf: [{ properties: { s: never } }] }), { s: 'b' }],
+  ];
+
+  it.each(paths)(
+    'is met with the declaration as allowing no value, for %s, however it is spelled',
+    (_, branchOf, data) => {
+      const results = spellings.map(([, never]) =>
+        plain(
+          retrievedProperty(
+            {
+              $defs: { Never: false },
+              type: 'object',
+              properties: { s: own, t: { type: 'string' } },
+              ...branchOf(never),
+            },
+            data,
+            's',
+          ),
+        ),
+      );
+      expect(results[0]).toEqual({ ...own, not: {} });
+      for (const result of results.slice(1)) {
+        expect(result).toEqual(results[0]);
+      }
+    },
+  );
+
+  it('stays false where only the branch declares the property, or the declaration is false or true', () => {
+    for (const declared of [undefined, false, true]) {
+      const properties: RJSFSchema['properties'] = declared === undefined ? {} : { s: declared };
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties,
+        if: { required: ['s'] },
+        then: { properties: { s: false } },
+      };
+      expect(retrieved(schema, { s: 'b' }).properties?.s).toBe(false);
+    }
+    const entry: RJSFSchema = { type: 'object', properties: { t: own }, allOf: [{ properties: { s: false } }] };
+    expect(retrieved(entry).properties?.s).toBe(false);
+  });
+
+  it('keeps a false pattern, additionalProperties and items as they close the keys or items they take', () => {
+    expect(
+      mergeBranchPair(
+        { patternProperties: { '^x': own }, additionalProperties: own, items: own },
+        { patternProperties: { '^x': false }, additionalProperties: false, items: false },
+      ),
+    ).toEqual({ patternProperties: { '^x': false }, additionalProperties: false, items: false });
+  });
+});

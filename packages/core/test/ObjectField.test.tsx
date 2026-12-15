@@ -1162,7 +1162,7 @@ describe('ObjectField', () => {
         ['with a ui:field', {}, { x: { 'ui:field': TextField } }],
         ['with its own widget', {}, {}],
         ['holding a value', { x: 'a' }, {}],
-      ])("renders nothing for a typed property a sibling's else makes false, %s", (_, formData, uiSchema) => {
+      ])("keeps the control of a typed property a sibling's else makes false, %s (#6167)", (_, formData, uiSchema) => {
         const { node } = createFormComponent({
           schema: {
             type: 'object',
@@ -1173,7 +1173,7 @@ describe('ObjectField', () => {
           uiSchema,
           formData,
         });
-        expect(node.querySelector('#root_x')).toBeNull();
+        expect(node.querySelector('input#root_x')).toHaveValue(formData.x ?? '');
         expect(node.querySelector('#root_m')).not.toBeNull();
       });
 
@@ -1295,9 +1295,10 @@ describe('ObjectField', () => {
           expect(node.querySelector('input#root_x_a')).not.toBeNull();
         });
 
-        it.each<[string, RJSFSchema]>([
+        it.each<[string, RJSFSchema | false]>([
           ['not: {}', { not: {} }],
           ['a $ref to false', { $ref: '#/$defs/Never' }],
+          ['false', false],
         ])("keeps its option selector where a sibling's then gives it %s", (_, branch) => {
           const { node } = createFormComponent({
             schema: {
@@ -1310,20 +1311,6 @@ describe('ObjectField', () => {
             formData: { m: 'on' },
           });
           expect(node.querySelector('select#root_x__oneof_select')).not.toBeNull();
-        });
-
-        it("renders nothing where a sibling's then sets it to false", () => {
-          const { node } = createFormComponent({
-            schema: {
-              type: 'object',
-              properties: { m: str, x: options },
-              if: { properties: { m: { const: 'on' } }, required: ['m'] },
-              then: { properties: { x: false } },
-            },
-            formData: { m: 'on' },
-          });
-          expect(node.querySelector('select#root_x__oneof_select')).toBeNull();
-          expect(node.querySelector('#root_m')).not.toBeNull();
         });
 
         it('reports a missing ui:required select of untyped constants on submit', async () => {

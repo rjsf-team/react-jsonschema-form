@@ -287,6 +287,7 @@
   "prefix-items-array-renders-as-a-tuple",
   "presentation-declares-description-order",
   "primereact-theme-removed",
+  "property-a-branch-sets-to-false-keeps-its-control",
   "property-beside-options-read-from-beside",
   "property-names-enum-key-renders-as-a-dropdown",
   "property-names-like-proto-are-read-as-own-keys",

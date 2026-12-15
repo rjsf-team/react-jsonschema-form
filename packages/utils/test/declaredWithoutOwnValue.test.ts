@@ -36,7 +36,7 @@ describe('declaredWithoutOwnValue()', () => {
     it('gives the property without the value where a condition of the parent reading the value rejects it', () => {
       const schema = within(
         { s: { type: 'string' }, t: { type: 'string' } },
-        { if: whenIs('s', 'b'), then: { properties: { s: { not: {} } } } },
+        { if: whenIs('s', 'b'), then: { properties: { s: never } } },
       );
       expect(declaredAt(schema, { s: 'b', t: 'y' })).toEqual({ type: 'string' });
       expect(declaredAt(schema, { s: 'a', t: 'y' })).toBeUndefined();
@@ -45,7 +45,15 @@ describe('declaredWithoutOwnValue()', () => {
     it('gives nothing where a condition of the parent reading another property rejects it', () => {
       const schema = within(
         { s: { type: 'string' }, t: { type: 'string' } },
-        { if: whenIs('t', 'y'), then: { properties: { s: { not: {} } } } },
+        { if: whenIs('t', 'y'), then: { properties: { s: never } } },
+      );
+      expect(declaredAt(schema, { s: 'b', t: 'y' })).toBeUndefined();
+    });
+
+    it('gives nothing where a condition of the parent reading the value rejects a property with no type', () => {
+      const schema = within(
+        { s: { title: 'S' }, t: { type: 'string' } },
+        { if: whenIs('s', 'b'), then: { properties: { s: never } } },
       );
       expect(declaredAt(schema, { s: 'b', t: 'y' })).toBeUndefined();
     });
@@ -74,14 +82,6 @@ describe('declaredWithoutOwnValue()', () => {
       expect(declaredAt(schema, 'b')).toBeUndefined();
       expect(declaredAt(within({ s: { type: 'string', allOf: [never] } }), 'b')).toBeUndefined();
     });
-  });
-
-  it('gives nothing where a condition of the parent makes the property false, leaving it no type', () => {
-    const schema = within(
-      { s: { type: 'string' }, t: { type: 'string' } },
-      { if: whenIs('s', 'b'), then: { properties: { s: false } } },
-    );
-    expect(declaredAt(schema, { s: 'b', t: 'y' })).toBeUndefined();
   });
 
   it('gives nothing for a property no keyword of which can reject every value, and for one the parent does not declare', () => {
