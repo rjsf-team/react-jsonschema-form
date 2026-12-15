@@ -16,7 +16,7 @@ import isObject, { isSchemaObject } from '../isObject.ts';
 import mergeObjects from '../mergeObjects.ts';
 import { getByPath } from '../pathUtils.ts';
 import { DISPUTED_KEY, MERGED_REFS_KEY, REF_PAIR_KEY } from '../schemaMarkers.ts';
-import type { Dispute } from '../schemaMarkers.ts';
+import type { Dispute, UiPath } from '../schemaMarkers.ts';
 import { writtenRef } from './graph/staticRefs.ts';
 import { UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
 
@@ -1288,23 +1288,37 @@ function withEachShared(
 }
 
 /** Returns where the uiSchema describes the subschema under `keyword`, at `key` of it, of the schema at `paths` */
-function describedAt(paths: readonly (readonly string[])[], keyword: string, key?: string): (readonly string[])[] {
-  let steps = [key as string];
-  if (keyword !== 'properties') {
-    // The uiSchema describes items under either of two keys, and a key a pattern takes as any extra one
-    steps = ITEM_KEYWORDS.includes(keyword) ? ['items', 'additionalItems'] : ['additionalProperties'];
+function describedAt(paths: readonly UiPath[], keyword: string, key?: string): UiPath[] {
+  let steps: UiPath[] = [[key as string]];
+  if (ITEM_KEYWORDS.includes(keyword) && key !== undefined) {
+    // A tuple position is described at its index of the array under its keyword, or by an `items` given for every item
+    steps = keyword === 'prefixItems' ? [['prefixItems', Number(key)]] : [['items'], ['items', Number(key)]];
+  } else if (ITEM_KEYWORDS.includes(keyword)) {
+    // The uiSchema describes items under either of two keys
+    steps = [['items'], ['additionalItems']];
+  } else if (keyword !== 'properties') {
+    // A key a pattern takes is described as any extra one
+    steps = [['additionalProperties']];
   }
-  return paths.flatMap((path) => steps.map((step) => [...path, step]));
+  return paths.flatMap((path) => steps.map((step) => [...path, ...step]));
 }
 
 /** Returns whether data meeting `sides` and `beside` has to hold the subschema both sides declare under `keyword`, at
  * `key` of it: a property they require, an item within the least number of items they take, a pattern or the extra keys
- * taking a key they require, or either of those where they take a least number of keys. A key a `dependencies` or
- * `dependentRequired` array lists counts as required. shortcut: an `if`/`then`, a `not`, a `propertyNames` or a schema
- * dependency forcing a subschema isn't read; upgrade if a pair one of those forces is offered
+ * taking a key they require, or either of those where they take a least number of keys. What an inline `allOf`,
+ * `anyOf` or `oneOf` member asks counts, as does a key a `dependencies` or `dependentRequired` array lists, and each
+ * property a closed object declares where it takes a least number of keys. shortcut: an `if`/`then`, a `not`, a
+ * `propertyNames`, a schema dependency or a member behind a `$ref` forcing a subschema isn't read; upgrade if a pair one
+ * of those forces is offered
  */
 function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[]) {
-  const held = [...sides, ...beside];
+  const withMembers = (schema: JSONSchema7): JSONSchema7[] => [
+    schema,
+    ...[schema.allOf, schema.anyOf, schema.oneOf].flatMap((members = []) =>
+      members.filter((member) => isSchemaObject(member)).flatMap(withMembers),
+    ),
+  ];
+  const held = [...sides, ...beside].flatMap(withMembers);
   const least = Math.max(
     0,
     ...held.map((schema) =>
@@ -1324,6 +1338,9 @@ function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[
       ...[schema.dependencies, Reflect.get(schema, 'dependentRequired')].flatMap((map) =>
         isObject(map) ? Object.values(map) : [],
       ),
+      (schema.minProperties ?? 0) > 0 &&
+        [schema.additionalProperties, Reflect.get(schema, 'unevaluatedProperties')].includes(false) &&
+        Object.keys({ ...schema.properties }),
     ]
       .filter((list): list is string[] => Array.isArray(list))
       .flat(),
@@ -1353,8 +1370,8 @@ export function withoutConflicts(
   left: JSONSchema7,
   right: JSONSchema7,
   beside: readonly JSONSchema7[] = [],
-  disputed: (readonly string[])[] = [],
-  paths: readonly (readonly string[])[] = [[]],
+  disputed: UiPath[] = [],
+  paths: readonly UiPath[] = [[]],
 ): JSONSchema7 {
   const mustHold = mustHoldIn([left, right], beside);
   return withEachShared(left, right, (one, other, keyword, key) => {
@@ -1363,7 +1380,7 @@ export function withoutConflicts(
     }
     const at = describedAt(paths, keyword, key);
     // Only two schemas that are objects conflict
-    const inner: (readonly string[])[] = [];
+    const inner: UiPath[] = [];
     const rest = withoutConflicts(one as JSONSchema7, other as JSONSchema7, [], inner, at);
     if (canMerge([one, rest])) {
       disputed.push(...inner);
@@ -1403,7 +1420,7 @@ function withRefRead(
   isBranch: boolean,
   beside: readonly JSONSchema7[] = [],
   reading: readonly string[] = [],
-  nested: (readonly string[])[] = [],
+  nested: UiPath[] = [],
 ): DefinitionPair {
   if (!isSchemaObject(left) || !isSchemaObject(right)) {
     return [left, right];
@@ -1418,7 +1435,7 @@ function withRefRead(
     (one: JSONSchema7Definition, another: JSONSchema7Definition, keyword: string, key?: string) => {
       try {
         // What is left out below is left out of the entries describing this schema too, under the subschema's path
-        const inner: (readonly string[])[] = [];
+        const inner: UiPath[] = [];
         const met = withRefRead(one, another, resolve, isBranch, [], [...reading, pair], inner);
         nested.push(...describedAt([[]], keyword, key).flatMap((at) => inner.map((path) => [...at, ...path])));
         return met;
@@ -1444,7 +1461,8 @@ function withRefRead(
     const [leftRead, rightRead] = withEachShared(leftWritten, written, meetSharedIn([leftWritten, written]));
     // The pair's merge sees no conflict behind the `$ref` it keeps, so one the two definitions have is looked for here
     const meets = canMerge([leftRead, rightRead]) && rightRead === written;
-    if (bothNamed || !meets) {
+    // A subschema met on the left, as one whose `$ref`s differ is, is kept only where the left is read
+    if (bothNamed || !meets || leftRead !== leftWritten) {
       const keepsLeft = isBranch || !meets || (!namesFromRoot(right, resolve) && namesFromRoot(left, resolve));
       const disputes = [...disputesOf(keepsLeft ? right : left)];
       let read = keepsLeft ? rightRead : leftRead;
@@ -1460,7 +1478,10 @@ function withRefRead(
         const isPlaced = (schema: JSONSchema7) => schema.$ref !== undefined && !namesFromRoot(schema, resolve);
         read = leftParts.reduce<JSONSchema7>((schema, part) => withoutHeldBy(schema, part, false, isPlaced), read);
       }
-      read = { ...read, [MERGED_REFS_KEY]: refsOf(keepsLeft ? right : left), [DISPUTED_KEY]: disputes } as JSONSchema7;
+      // Both sides' `$ref`s, as `setPairedLists()` records them, since a subschema of the pair met here may be merged
+      // with nothing more than the `$ref` of the side not read
+      const refs = [...new Set((isBranch ? [right, left] : [left, right]).flatMap(refsOf))];
+      read = { ...read, [MERGED_REFS_KEY]: refs, [DISPUTED_KEY]: disputes } as JSONSchema7;
       [own, other] = keepsLeft ? [left, read] : [read, right];
     }
   }

@@ -460,12 +460,12 @@ Pass the result for each option to `mergeOptionDefinitions()` beside `definition
 
 #### Returns
 
-- readonly Dispute[]: For each conflict, the `$ref`s of the entries it concerns and the paths in them that don't apply, or an empty list for a schema not merged so
+- readonly Dispute[]: For each conflict, the `$ref`s of the entries it concerns and the paths in them that don't apply, whose numbers are positions in an `items` or `prefixItems` array, or an empty list for a schema not merged so
 
 ### definitionRefs()
 
 Returns the `$ref`s whose `ui:definitions` entries describe a schema, those whose values win first: the one a schema `retrieveSchema()` returned was resolved from, or else its own.
-An `anyOf`/`oneOf` option merged from options that each name a `$ref` gives each of theirs, that of a `then`, `else` or `dependencies` option before the field's option's, and the field's option's before an `allOf` entry's.
+An `anyOf`/`oneOf` option merged from options that each name a `$ref` gives each of theirs, that of a `then`, `else` or `dependencies` option before the field's option's, and the field's option's before an `allOf` entry's. One merged from an option written inline and a conflicting one naming a `$ref` gives that `$ref`.
 Pass the result for each option to `mergeOptionDefinitions()` to merge their entries.
 
 #### Parameters

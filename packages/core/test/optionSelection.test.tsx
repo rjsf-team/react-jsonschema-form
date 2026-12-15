@@ -4930,6 +4930,89 @@ describe('option selection as form state', () => {
       expect(onSubmit).toHaveBeenCalledTimes(1);
     });
 
+    it("doesn't apply the allOf entry's ui:definitions entry to a key two definitions dispute at a tuple position", async () => {
+      const holding = (type: 'string' | 'number', name: string): RJSFSchema => ({
+        properties: { l: { type: 'array', items: [{ type: 'object', properties: { k: { type }, [name]: string } }] } },
+      });
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          definitions: { A: holding('string', 'a'), X: holding('number', 'x') },
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] } },
+        },
+        uiSchema: {
+          'ui:definitions': { [X.$ref!]: { l: { items: [{ k: { 'ui:widget': 'updown', 'ui:required': true } }] } } },
+        },
+        formData: { p: { l: [{}] } },
+      });
+      expect(node.querySelector('#root_p_l_0_k')).toHaveAttribute('type', 'text');
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the ui:definitions entry of a field's own $ref where the option it shows has a dispute", () => {
+      const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+        properties: { k: { type }, [name]: string },
+      });
+      const { node } = createFormComponent({
+        schema: {
+          definitions: {
+            P: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] },
+            A: typed('string', 'a'),
+            X: typed('number', 'x'),
+          },
+          type: 'object',
+          properties: { p: { $ref: '#/definitions/P' } },
+        },
+        uiSchema: { 'ui:definitions': { '#/definitions/P': { a: { 'ui:title': 'P a' } } } },
+      });
+      expect(node.querySelector('label[for="root_p_a"]')).toHaveTextContent(/^P a$/);
+    });
+
+    it("applies the ui:definitions entry of an allOf entry's $ref but where it conflicts with an inline option", () => {
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { X: { title: 'X', properties: { k: { type: 'number' }, x: string } } },
+          type: 'object',
+          properties: {
+            p: {
+              type: 'object',
+              oneOf: [{ title: 'A', properties: { k: string, a: string } }],
+              allOf: [{ oneOf: [X] }],
+            },
+          },
+        },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { 'ui:title': 'uiX', x: { 'ui:title': 'X x' } } } },
+      });
+      expect(selectOf(node, 'root_p__oneof_select').options[0]).toHaveTextContent(/^A, uiX$/);
+      expect(node.querySelector('label[for="root_p_x"]')).toHaveTextContent(/^X x$/);
+    });
+
+    it('labels a property whose $refs conflict alike for options named by $ref and written inline', () => {
+      const holding = (name: string): RJSFSchema => ({ properties: { p: { $ref: `#/definitions/${name}` } } });
+      const definitions = {
+        C: { type: 'object', properties: { q: string, c: string } },
+        D: { type: 'object', properties: { q: { type: 'number' }, d: string } },
+        HoldsC: holding('C'),
+        HoldsD: holding('D'),
+      } satisfies RJSFSchema['definitions'];
+      for (const [own, other] of [
+        [{ $ref: '#/definitions/HoldsC' }, { $ref: '#/definitions/HoldsD' }],
+        [definitions.HoldsC, definitions.HoldsD],
+      ]) {
+        const { node } = createFormComponent({
+          schema: {
+            definitions,
+            type: 'object',
+            properties: { top: { type: 'object', oneOf: [own], allOf: [{ oneOf: [other] }] } },
+          },
+          uiSchema: { 'ui:definitions': { '#/definitions/D': { d: { 'ui:title': 'D d' } } } },
+        });
+        expect(node.querySelector('label[for="root_top_p_d"]')).toHaveTextContent(/^D d$/);
+      }
+    });
+
     it("labels an option a then only relabels as it is headed, without the then's ui:definitions entry", () => {
       const option: RJSFSchema = { type: 'object', properties: { a: string } };
       const p: RJSFSchema = { type: 'object', oneOf: [A], if: true, then: { oneOf: [X] } };

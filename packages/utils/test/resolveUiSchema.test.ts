@@ -728,6 +728,170 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
     );
   });
 
+  it.each<[string, object, object]>([
+    ['an object', { k: { 'ui:widget': 'updown' }, x: { 'ui:title': 'X x' } }, { x: { 'ui:title': 'X x' } }],
+    ['an array', [{ k: { 'ui:widget': 'updown' }, x: { 'ui:title': 'X x' } }], [{ x: { 'ui:title': 'X x' } }]],
+    ['an array shorter than the tuple', [], []],
+  ])(
+    "leaves a key two definitions dispute at a tuple position out of the allOf entry's items given as %s",
+    (_, items, kept) => {
+      const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+        properties: {
+          l: { type: 'array', items: [{}, { type: 'object', properties: { k: { type }, [name]: string } }] },
+        },
+      });
+      const rootSchema: RJSFSchema = {
+        $defs: { A: typed('string', 'a'), X: typed('number', 'x') },
+        oneOf: [{ $ref: '#/$defs/A' }],
+        allOf: [list],
+      };
+      const context = { validator: getTestValidator({}) };
+      const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+      const position = Array.isArray(items) ? [{}, ...items] : items;
+      const registry = makeRegistry(rootSchema, { '#/$defs/X': { l: { items: position } } });
+      expect(resolveUiSchema(retrieveSchema(context, option, rootSchema), {}, registry)).toEqual({
+        l: { items: Array.isArray(kept) ? [{}, ...kept] : kept },
+      });
+    },
+  );
+
+  it('keeps the entry of the definition a field is named by where the option it shows has a dispute', () => {
+    const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+      properties: { k: { type }, [name]: string },
+    });
+    const rootSchema: RJSFSchema = {
+      $defs: {
+        P: { oneOf: [{ $ref: '#/$defs/A' }], allOf: [list] },
+        A: typed('string', 'a'),
+        X: typed('number', 'x'),
+      },
+      $ref: '#/$defs/P',
+    };
+    const context = { validator: getTestValidator({}) };
+    const registry = makeRegistry(rootSchema, {
+      '#/$defs/P': { a: { 'ui:title': 'P a' } },
+      '#/$defs/X': { k: { 'ui:widget': 'updown' }, x: { 'ui:title': 'X x' } },
+    });
+    const field = resolveUiSchema(rootSchema, undefined, registry);
+    const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+    expect(resolveUiSchema(retrieveSchema(context, option, rootSchema), field, registry)).toEqual({
+      a: { 'ui:title': 'P a' },
+      x: { 'ui:title': 'X x' },
+    });
+  });
+
+  it("merges the entry of an allOf entry's $ref with a conflicting option written inline but where they conflict", () => {
+    const rootSchema: RJSFSchema = {
+      $defs: { X: { properties: { k: { type: 'number' }, x: string } } },
+      oneOf: [{ properties: { k: string, a: string } }],
+      allOf: [list],
+    };
+    const context = { validator: getTestValidator({}) };
+    const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+    const registry = makeRegistry(rootSchema, {
+      '#/$defs/X': { 'ui:title': 'uiX', k: { 'ui:widget': 'updown' }, x: { 'ui:title': 'X x' } },
+    });
+    expect(definitionRefs(option)).toEqual(['#/$defs/X']);
+    expect(resolveUiSchema(retrieveSchema(context, option, rootSchema), undefined, registry)).toEqual({
+      'ui:title': 'uiX',
+      x: { 'ui:title': 'X x' },
+    });
+  });
+
+  it.each([true, false])(
+    "names both definitions of a property's conflicting $refs, with the options named by $ref: %s",
+    (named) => {
+      const A: RJSFSchema = { properties: { p: { $ref: '#/$defs/C' } } };
+      const X: RJSFSchema = { properties: { p: { $ref: '#/$defs/D' } } };
+      const rootSchema: RJSFSchema = {
+        $defs: {
+          C: { properties: { q: string, c: string } },
+          D: { properties: { q: { type: 'number' }, d: string } },
+          A,
+          X,
+        },
+        oneOf: [named ? { $ref: '#/$defs/A' } : A],
+        allOf: [{ oneOf: [named ? { $ref: '#/$defs/X' } : X] }],
+      };
+      const context = { validator: getTestValidator({}) };
+      const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+      const p = retrieveSchema(
+        context,
+        retrieveSchema(context, option, rootSchema).properties!.p as RJSFSchema,
+        rootSchema,
+      );
+      expect(definitionRefs(p)).toEqual(['#/$defs/C', '#/$defs/D']);
+      const registry = makeRegistry(rootSchema, {
+        '#/$defs/D': { q: { 'ui:widget': 'updown' }, d: { 'ui:title': 'D d' } },
+      });
+      expect(resolveUiSchema(p, undefined, registry)).toEqual({ d: { 'ui:title': 'D d' } });
+    },
+  );
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])(
+    "names both definitions of a property's agreeing $refs, with the field's option named by $ref: %s and the entry's: %s",
+    (ownNamed, otherNamed) => {
+      const A: RJSFSchema = { properties: { p: { $ref: '#/$defs/C' } } };
+      const X: RJSFSchema = { properties: { p: { $ref: '#/$defs/D' } } };
+      const rootSchema: RJSFSchema = {
+        $defs: { C: { properties: { q: string, c: string } }, D: { properties: { q: string, d: string } }, A, X },
+        oneOf: [ownNamed ? { $ref: '#/$defs/A' } : A],
+        allOf: [{ oneOf: [otherNamed ? { $ref: '#/$defs/X' } : X] }],
+      };
+      const context = { validator: getTestValidator({}) };
+      const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+      const p = retrieveSchema(
+        context,
+        retrieveSchema(context, option, rootSchema).properties!.p as RJSFSchema,
+        rootSchema,
+      );
+      expect(definitionRefs(p)).toEqual(['#/$defs/C', '#/$defs/D']);
+    },
+  );
+
+  it.each<[string, string]>([
+    ['items', 'items'],
+    ['prefixItems', 'prefixItems'],
+  ])("leaves only the tuple position two definitions dispute out of the allOf entry's %s entries", (keyword, uiKey) => {
+    // The merge sees a conflict at a whole position only under `items`
+    const typed = (ref: string, last: RJSFSchema): RJSFSchema => ({
+      properties: { l: { type: 'array', [keyword]: [string, { $ref: ref }, last] } as RJSFSchema },
+    });
+    const rootSchema: RJSFSchema = {
+      $defs: {
+        A: typed('#/$defs/C', string),
+        X: typed('#/$defs/D', keyword === 'items' ? { type: 'number' } : string),
+        C: { type: 'object', properties: { k: string, c: string } },
+        D: { type: 'object', properties: { k: { type: 'number' }, d: string } },
+      },
+      oneOf: [{ $ref: '#/$defs/A' }],
+      allOf: [list],
+    };
+    const context = { validator: getTestValidator({}) };
+    const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+    const registry = makeRegistry(rootSchema, {
+      '#/$defs/X': {
+        l: {
+          [uiKey]: [
+            { 'ui:title': 'first' },
+            { k: { 'ui:widget': 'updown' }, d: { 'ui:title': 'X d' } },
+            keyword === 'items' ? { 'ui:widget': 'updown' } : {},
+          ],
+          additionalItems: { 'ui:title': 'more' },
+        },
+      },
+    });
+    expect(resolveUiSchema(retrieveSchema(context, option, rootSchema), {}, registry)).toEqual({
+      l: {
+        [uiKey]: [{ 'ui:title': 'first' }, { d: { 'ui:title': 'X d' } }, {}],
+        additionalItems: { 'ui:title': 'more' },
+      },
+    });
+  });
+
   it.each<[string, RJSFSchema, string]>([
     ["a then's option", { if: true, then: list }, 'bothX'],
     ["the field's option over an allOf entry's", { allOf: [list] }, 'bothA'],

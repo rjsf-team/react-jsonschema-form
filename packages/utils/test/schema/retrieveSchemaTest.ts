@@ -2345,6 +2345,24 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { properties: { b: { properties: { k: { $ref: '#/definitions/Num' } } } } },
         false,
       ],
+      [
+        'a property one of an anyOf of required lists names',
+        { properties: { a: string, b: string }, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
+        { properties: { a: { type: 'number' }, b: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property an allOf member requires',
+        { properties: { k: string }, allOf: [{ required: ['k'] }] },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
+        'the only property of a closed object that has to hold a key',
+        { properties: { k: string }, additionalProperties: false, minProperties: 1 },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
     ])("keeps an allOf entry's pair conflicting over %s only where data can go without", (_, own, other, isKept) => {
       const any: RJSFSchema = { title: 'any' };
       expect(optionsOf(under.allOf([own], [other, any]))).toHaveLength(isKept ? 2 : 1);
