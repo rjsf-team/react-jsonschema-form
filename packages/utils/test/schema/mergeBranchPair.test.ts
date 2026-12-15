@@ -1179,6 +1179,26 @@ describe('a property a branch declares false beside its own declaration (#6167)'
     },
   );
 
+  it.each(paths)(
+    'meets a declaration of the object that allows no value with one %s gives, as in the other order',
+    (_, branchOf, data) => {
+      for (const [, never] of spellings) {
+        const Base: RJSFSchema = { type: 'object', properties: { s: never, t: { type: 'string' } } };
+        const branch = branchOf(own);
+        for (const holder of [Base, { $ref: '#/$defs/Base' }, { allOf: [{ $ref: '#/$defs/Base' }] }]) {
+          const allOf = [...(holder.allOf ?? []), ...(branch.allOf ?? [])];
+          const schema: RJSFSchema = {
+            $defs: { Never: false, Base },
+            ...holder,
+            ...branch,
+            ...(allOf.length > 0 ? { allOf } : {}),
+          };
+          expect(plain(retrievedProperty(schema, data, 's'))).toEqual({ ...own, not: {} });
+        }
+      }
+    },
+  );
+
   it('stays false where only the branch declares the property, or the declaration is false or true', () => {
     for (const declared of [undefined, false, true]) {
       const properties: RJSFSchema['properties'] = declared === undefined ? {} : { s: declared };

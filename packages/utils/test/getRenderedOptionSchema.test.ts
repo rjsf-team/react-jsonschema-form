@@ -154,7 +154,7 @@ describe('getRenderedOptionSchema()', () => {
         items: { type: 'object', properties: { a: { type: 'string' }, b: { type: 'number', minimum: 1 } } },
       });
     });
-    test("keeps the parent's false subschema where the option gives a schema, since nothing meets false", () => {
+    test("keeps the parent's false extra-key keyword, and meets its false property with the option's as not: {}", () => {
       const parent: RJSFSchema = {
         type: 'array',
         items: { type: 'object', properties: { a: false }, additionalProperties: false },
@@ -162,7 +162,10 @@ describe('getRenderedOptionSchema()', () => {
       const option: RJSFSchema = {
         items: { properties: { a: { type: 'string' } }, additionalProperties: { type: 'string' } },
       };
-      expect(getRenderedOptionSchema(parent, option)).toEqual(parent);
+      expect(getRenderedOptionSchema(parent, option)).toEqual({
+        type: 'array',
+        items: { type: 'object', properties: { a: { type: 'string', not: {} } }, additionalProperties: false },
+      });
     });
     test("keeps the parent's false subschema where the option's is true", () => {
       const parent: RJSFSchema = { type: 'array', items: false, additionalItems: false };

@@ -68,6 +68,7 @@ import type {
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
 import {
   allowsValueWithoutOwn,
+  declaresProperty,
   ownValueRejectedAt,
   propertyAllowsNoValue,
   withoutBranchConstants,
@@ -332,7 +333,7 @@ function stillRenders<T, S extends StrictRJSFSchema, F extends FormContextType>(
   value: Record<string, unknown>,
   key: string,
   declared: S,
-  uiSchema: () => GenericObjectType | undefined,
+  rendersOwnField: () => boolean,
 ): boolean {
   const data = asFieldValue<T>(value);
   if (Object.hasOwn(Object(schemaUtils.omitExtraData(parent, data)), key)) {
@@ -341,11 +342,45 @@ function stillRenders<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const retrieved = schemaUtils.retrieveSchema(declared, asFieldValue<T>(value[key]));
   return (
     allowsNoValueUntyped<S>(retrieved) &&
-    (Boolean(newTree.useFallbackUiForUnsupportedType || newTree.fields?.FallbackField) ||
-      namesOwnField<T, S, F>(newTree, uiSchema(), [declared])) &&
+    (Boolean(newTree.useFallbackUiForUnsupportedType || newTree.fields?.FallbackField) || rendersOwnField()) &&
     (allowsValueWithoutOwn<T, S, F>(schemaUtils, declared) ||
       ownValueRejectedAt<T, S, F>(schemaUtils, schemaUtils.retrieveSchema(parent, data), data, key))
   );
+}
+
+/** Whether the property `key` of an object rendered with `layers` and `uiSchema` is rendered by a field of the app's
+ * own, as `ObjectField` renders it: with the object's own entry where the object declares the property itself, beside
+ * any option it shows, and with the shown option's entry where only the option declares it. True where a field of the
+ * app's own renders the object or the option, which renders all it holds
+ */
+function rendersOwnPropertyField<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { newTree, schemaUtils }: TreeContext<T, S, F>,
+  layers: readonly S[],
+  value: unknown,
+  shown: ReadonlyMap<string, number>,
+  uiSchema: GenericObjectType | undefined,
+  key: string,
+  declared: S,
+): boolean {
+  if (namesOwnField<T, S, F>(newTree, uiSchema, layers)) {
+    return true;
+  }
+  let container = uiSchema;
+  if (layers.length > 1 && !declaresProperty<S>(layers[0].properties ?? {}, key)) {
+    const optionUiSchema = shownOptionUiSchemaOf<T, S, F>(schemaUtils, layers, value, shown, uiSchema);
+    if (namesOwnField<T, S, F>(newTree, optionUiSchema, layers.slice(1))) {
+      return true;
+    }
+    container = optionUiSchema ?? uiSchema;
+  }
+  const entry: unknown = container?.[key];
+  const resolved = isObject(entry)
+    ? resolveUiSchema<T, S, F>(declared, entry as UiSchema<T, S, F>, {
+        rootSchema: schemaUtils.getRootSchema(),
+        uiSchemaDefinitions: newTree.uiSchema?.[UI_DEFINITIONS_KEY],
+      })
+    : undefined;
+  return namesOwnField<T, S, F>(newTree, resolved, [declared]);
 }
 
 /** Whether `path` is the edited path or one of its ancestors */
@@ -1423,7 +1458,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           judgesAt(ctx, childPath, newValue[key], false) &&
           propertyAllowsNoValue<T, S, F>(ctx.schemaUtils, newSchema, asFieldValue<T>(newValue[key])) &&
           !stillRenders(ctx, newRaw, newValue, key, newSchema, () =>
-            soleUiSchemaOf(ctx.newTree, newRenderedUiSchema(), newChild, (uiSchema) => uiSchema[key]),
+            rendersOwnPropertyField<T, S, F>(ctx, newLayers, newValue, shown, pair.newUiSchema, key, newSchema),
           )
         ) {
           next = DROP;

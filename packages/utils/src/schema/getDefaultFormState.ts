@@ -40,6 +40,7 @@ import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
 import getStaticItemsUiSchema from '../getStaticItemsUiSchema.ts';
 import getUiOptions from '../getUiOptions.ts';
 import { getFieldTypeForUiSchema } from '../getWidget.tsx';
+import getXxxOfKey from '../getXxxOfKey.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
 import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import hasSchemaMarker from '../hasSchemaMarker.ts';
@@ -3348,15 +3349,28 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     }
   };
   // `ObjectField` renders a property the object declares itself beside the option it shows by the object's declaration,
-  // and the option's field renders one only the option declares, so a property is read from the seeds the object
-  // declares it with outside the option where there are any. An option's step is the object's own where every seed of
-  // the object lies in that option, as for an object that is itself an option
+  // and that declaration's control is the one the user sees where it gives the property a type, as `SchemaField` reads
+  // one, so the property is read from those seeds alone. A declaration outside the option that gives it no type, such as
+  // a `title` only, renders no control, and the option's declaration is the one that does, so the property is read
+  // with the option then. An option's step is the object's own where every seed of the object lies in that option, as
+  // for an object that is itself an option
   const objectSteps = view.field.seeds.map(({ scope }) => scope ?? []);
   const isShownOptionStep = (step: string) =>
     step.startsWith('o') && !(objectSteps.length > 0 && objectSteps.every((scope) => scope.includes(step)));
   const renderedFrom = (child: DefaultsField<S>): DefaultsField<S> => {
     const declaredBeside = child.seeds.filter(({ scope }) => !scope?.some(isShownOptionStep));
-    return declaredBeside.length > 0 ? { ...child, seeds: declaredBeside } : child;
+    if (declaredBeside.length === 0) {
+      return child;
+    }
+    const { schema: beside } = buildPlan<S, F>({
+      context,
+      graph: child.graph,
+      seeds: declaredBeside,
+      policy: { allOf: true, conditions: false },
+    });
+    return getSchemaType<S>(beside) !== undefined || getXxxOfKey<S>(beside) !== undefined
+      ? { ...child, seeds: declaredBeside }
+      : child;
   };
   const addProperty = ({
     key,

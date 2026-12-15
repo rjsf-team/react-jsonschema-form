@@ -141,14 +141,15 @@ function checkedBelow(assign: Assigner<JSONSchema7>, skips?: (schema: JSONSchema
   };
 }
 
-/** Returns `added`, a schema applied to a property beside `declared`, the schema the property already holds, read as
- * the constraint it adds to it: a `false` beside a schema object is the `{ not: {} }` it means there, as a `$ref` to
- * `false` or a `not: {}` written in its place reads. The merge keeps the property's own keywords beside it, its type
- * among them, so the form renders the property's control for the user to correct a value it rejects, where a `false`
- * would replace the property's schema and leave it none. A `false` the property itself holds stays `false` under a
- * branch merged over it
+/** Returns `added`, a schema a conjunction applies to a property beside `declared`, the schema the other side declares
+ * for it, read as the constraint it adds to it: a `false` beside a schema object is the `{ not: {} }` it means there,
+ * as a `$ref` to `false` or a `not: {}` written in its place reads. The merge keeps the other side's keywords beside
+ * it, its type among them, so the form renders a control for the user to correct a value it rejects, where a `false`
+ * would replace the schema and leave it none. Both sides of a conjunction are read alike, so a `false` the object
+ * declares itself meets a branch's or an `allOf` entry's declaration of the property as `not: {}` too: a conjunction
+ * reads the same in either order
  */
-function addedTo(declared: unknown, added: JSONSchema7Definition): JSONSchema7Definition {
+function addedTo<D extends JSONSchema7Definition | undefined>(declared: unknown, added: D): D | JSONSchema7 {
   return added === false && isSchemaObject(declared) ? { not: {} } : added;
 }
 
@@ -417,8 +418,9 @@ const branchMerger = createMerger({
               ...Object.entries(records),
               ...Object.keys(others).map((name): [string, JSONSchema7Definition | undefined] => {
                 const declared = Object.hasOwn(records, name) ? records[name] : undefined;
-                const added = key === 'properties' ? addedTo(declared, others[name]) : others[name];
-                return [name, metWhereDeclared(declared, added)];
+                return key === 'properties'
+                  ? [name, metWhereDeclared(addedTo(others[name], declared), addedTo(declared, others[name]))]
+                  : [name, metWhereDeclared(declared, others[name])];
               }),
             ];
             // oxlint-disable-next-line no-param-reassign -- the library's assigner sets the keyword on the schema it builds
