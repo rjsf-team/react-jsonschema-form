@@ -560,6 +560,27 @@ describe('the cost of an edit to a wide object', () => {
       expect(again).toEqual(first);
       expect(validator.calls).toBe(calls);
     });
+    // Each row's select asks whether its data picked the option whose `const` it holds against the row's `const`, which
+    // reads only the row's own data (#6158)
+    it("folds only the row an edit changed, where each row keeps the constant its select picked over the row's const under constAsDefaults: 'always'", () => {
+      const validator = miniValidator();
+      const context: SchemaContext = { ...reusing(validator), defaultFormStateBehavior: { constAsDefaults: 'always' } };
+      const picking: RJSFSchema = {
+        type: 'array',
+        items: {
+          type: 'object',
+          const: { f: 'b' },
+          properties: { f: { type: 'string', oneOf: [{ const: 'b' }, { const: 'c' }] }, t: { type: 'string' } },
+        },
+      };
+      const rows = Array.from({ length: 20 }, (_, index) => ({ f: 'c', t: `t${index}` }));
+      const state = fill(context, rows, { initialDefaultsGenerated: true }, picking);
+      expect(state).toEqual(rows);
+      const first = validator.calls;
+      const edited = Array.isArray(state) ? state.with(3, { f: 'c', t: 'edited' }) : [];
+      expect(fill(context, edited, { initialDefaultsGenerated: true }, picking)).toEqual(edited);
+      expect(validator.calls - first).toBeLessThanOrEqual(3);
+    });
     it('hands a row its fold kept as it stands back as the data a later call gives it', () => {
       const context = reusing(miniValidator());
       // An untyped item keeps its object data as it stands once the defaults are generated
