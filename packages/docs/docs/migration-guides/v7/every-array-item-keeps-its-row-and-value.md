@@ -57,4 +57,4 @@ Where your users need to add items, give the items a schema that allows a value:
 - Under `omitExtraData`, every item the data holds is kept, none is turned into `null`, and the submit fails until the user removes or corrects the items the schema rejects.
 - An item whose schema allows no value shows its control or the unsupported-field message rather than an empty row.
 - An array whose items, or whose items past its tuple, are `false`, a `$ref` to `false`, `not: {}` or `not: true`, or have an `allOf` entry that is `false`, shows no Add or Copy button, and each row the data already holds still has its Remove button.
-- A tuple whose items past it are a `$ref` renders without throwing.
+- A tuple whose items past it are a `$ref` to a definition the schema holds renders without throwing.
