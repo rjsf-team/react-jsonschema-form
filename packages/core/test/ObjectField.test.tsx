@@ -43,6 +43,7 @@ import {
   elementOf,
   expectToHaveBeenCalledWithFormData,
   fieldErrorsById,
+  getSelectedOptionValue,
   handleOf,
   input,
   setupConsoleWarnSuppression,
@@ -3536,6 +3537,34 @@ describe('ObjectField', () => {
         expectToHaveBeenCalledWithFormData(onChange, { num: expected }, 'root');
       },
     );
+
+    describe('a key a select or radios on a type list naming boolean renders (#6222)', () => {
+      const addTo = async (widget: string, type: RJSFSchema['type']) => {
+        const result = createFormComponent({
+          schema: { type: 'object', additionalProperties: { type } },
+          uiSchema: { additionalProperties: { 'ui:widget': widget } },
+          initialFormData: {},
+        });
+        await user.click(screen.getByRole('button', { name: 'Add Item' }));
+        return result;
+      };
+      it.each<('boolean' | 'string')[]>([
+        ['string', 'boolean'],
+        ['boolean', 'string'],
+      ])('should seed a select on %s and %s with a value it offers', async (...type) => {
+        const { onChange } = await addTo('select', type);
+        expectToHaveBeenCalledWithFormData(onChange, { newKey: false }, 'root');
+        expect(getSelectedOptionValue(screen.getByRole<HTMLSelectElement>('combobox'))).toBe('No');
+      });
+      it.each<('boolean' | 'number' | 'string')[]>([
+        ['string', 'boolean'],
+        ['number', 'boolean'],
+      ])('should seed radios on %s and %s with a value they offer', async (...type) => {
+        const { onChange } = await addTo('radio', type);
+        expectToHaveBeenCalledWithFormData(onChange, { newKey: false }, 'root');
+        expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
+      });
+    });
 
     it('should seed a key unevaluatedProperties describes with the default of the field its widget renders', async () => {
       // `unevaluatedProperties` describes the keys the other keywords leave over, so a key it describes is stubbed with
