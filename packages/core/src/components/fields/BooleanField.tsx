@@ -34,7 +34,7 @@ import useListedOptions from './useListedOptions.ts';
  * @param registry - The registry
  * @returns - The labelled options
  */
-function readBooleanOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
+export function readBooleanOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
   uiSchema: UiSchema<T, S, F> | undefined,
   { schemaUtils, translateString, globalUiOptions }: Registry<T, S, F>,
@@ -124,7 +124,11 @@ function BooleanField<
     placeholder,
     ...options
   } = uiOptions;
-  const { Widget } = resolveWidget<T, S, F>(schema, getBooleanFieldWidget<T, S, F>(uiOptions, registry), widgets);
+  const { Widget } = resolveWidget<T, S, F>(
+    schema,
+    getBooleanFieldWidget<T, S, F>(uiOptions, registry, schema),
+    widgets,
+  );
   const labelProps = getWidgetLabelProps<T, S, F>(
     presentation,
     uiTitle ?? schemaTitle ?? title ?? name,

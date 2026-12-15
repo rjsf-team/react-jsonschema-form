@@ -122,6 +122,12 @@ export function writtenListOf<S extends StrictRJSFSchema>(
     if (declared.kind !== 'schema') {
       return undefined;
     }
+    // An option a merge of lists built stands for the first option it was built from, as the one its entry describes
+    const [source] = sourcesOf(declared.raw);
+    if (source !== declared.raw && isSchemaObject<S>(source)) {
+      const { graph: holder, node } = graph.adopt(source);
+      return writtenListOf<S>(holder, node, keyword);
+    }
     const list: unknown = Reflect.get(declared.raw, keyword);
     if (Array.isArray(list)) {
       return list as readonly unknown[];
@@ -156,6 +162,11 @@ export function seedsWrittenList<S extends StrictRJSFSchema>(
  * `mergeOptionDefinitions()` merged from them
  */
 export const orderedEntries = new WeakSet<object>();
+
+/** For an entry list `resolveUiSchema()` ordered by merging the entries of several lists, the entry of each written
+ * option alone, since the merged one can take its title from an option of another list
+ */
+export const entriesByOption = new WeakMap<object, ReadonlyMap<unknown, unknown>>();
 
 /** The options a field `retrieveSchema()` handed out offers, what each was built from, see `builtFrom()`, and the
  * field's list as written with the index in it of the option each stands for, where they trace to it
@@ -209,7 +220,7 @@ export function writtenTrace<S extends StrictRJSFSchema>(view: S, rootSchema: S)
  * reading no uiSchema entry: of the options relabelling one option of the field's, the one as written keeps its
  * entry, else those a later list repeats under its title, else the first; any other is another option of that list
  */
-export function entryIndices<S extends StrictRJSFSchema>(
+function entryIndices<S extends StrictRJSFSchema>(
   built: readonly (readonly unknown[])[],
   written: readonly unknown[],
   traced: readonly number[],
@@ -235,6 +246,25 @@ export function entryIndices<S extends StrictRJSFSchema>(
       ].find((keep) => alike.some(keep)) ?? ((sources: readonly unknown[]) => sources === alike[0]);
     return keeps(built[at]) ? index : -1;
   });
+}
+
+/** Returns the index in `written`, a field's list as written, of the uiSchema entry each of `options` reads, as
+ * `renderedOptionsUiSchema()` reads them, -1 for one reading none, or undefined where an option can't be traced to one
+ * of them
+ *
+ * @param options - The options the field renders, or a list a plan merged them into
+ * @param written - The field's list as written
+ * @param rootSchema - The root schema
+ * @returns - The index of each option's entry in `written`, or undefined
+ */
+export function writtenOptionIndices<S extends StrictRJSFSchema>(
+  options: readonly unknown[],
+  written: readonly unknown[],
+  rootSchema: S,
+): number[] | undefined {
+  const built = options.map((option) => builtFrom<S>(option, rootSchema));
+  const traced = writtenIndices<S>(built, written, rootSchema);
+  return traced && entryIndices<S>(built, written, traced, rootSchema);
 }
 
 /** Returns the name the option `source` is labelled with: its `title`, or that of the definition its `$ref` names, or

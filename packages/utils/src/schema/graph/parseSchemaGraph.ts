@@ -15,7 +15,13 @@ import {
   SCHEMA_KEY,
 } from '../../constants.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
-import { DECLARED_ABOVE_KEY, JOINED_SCHEMAS_KEY, REF_PAIR_KEY } from '../../schemaMarkers.ts';
+import {
+  DECLARED_ABOVE_KEY,
+  JOINED_SCHEMAS_KEY,
+  MERGED_REFS_KEY,
+  OPTION_SOURCES_KEY,
+  REF_PAIR_KEY,
+} from '../../schemaMarkers.ts';
 import { isSubschemaKeyword, keywordShape, normalizeUri, resolveUri } from '../../schemaUri.ts';
 import type { RJSFSchema, StrictRJSFSchema } from '../../types.ts';
 import { schemaFrom } from './schemaFrom.ts';
@@ -707,9 +713,8 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     let target = hops.get(from.id)?.id;
     for (;;) {
       if (target === undefined) {
-        const isUnknown = refKey !== '' && this.resourceOf(refKey) === undefined;
         return {
-          reason: isUnknown ? 'unknown-resource' : 'dangling',
+          reason: refKey === '' || this.resourceOf(refKey) ? 'dangling' : 'unknown-resource',
           message: `Could not find a definition for ${ref}.`,
         };
       }
@@ -838,6 +843,8 @@ const MARKERS: readonly symbol[] = [
   DECLARED_ABOVE_KEY,
   JOINED_SCHEMAS_KEY,
   REF_PAIR_KEY,
+  OPTION_SOURCES_KEY,
+  MERGED_REFS_KEY,
 ];
 
 /** The key of a primitive in a `contentKey()`, apart from a string, which is quoted there to set it apart from these;

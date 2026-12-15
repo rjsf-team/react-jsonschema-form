@@ -62,6 +62,7 @@ import {
   useKeptOptions,
   withFallbackItems,
   withGlobalUiOptions,
+  withoutBranchConstants,
 } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
 import { useSchemaFieldPlan } from './SchemaField.tsx';
@@ -367,7 +368,7 @@ function ArrayAsMultiSelect<
     placeholder,
     ...options
   } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(schema, widget, widgets);
+  const { Widget } = resolveWidget<T[], S, F>(withoutBranchConstants(schema, registry.schemaUtils), widget, widgets);
   const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
   return (
     <Widget
@@ -430,7 +431,7 @@ function ArrayAsCustomWidget<
   } = props;
   const { widgets, globalUiOptions } = registry;
   const { widget, title: uiTitle, placeholder, ...options } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(schema, widget, widgets);
+  const { Widget } = resolveWidget<T[], S, F>(withoutBranchConstants(schema, registry.schemaUtils), widget, widgets);
   const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
   return (
     <Widget
@@ -493,7 +494,7 @@ function ArrayAsFiles<
     placeholder,
     ...options
   } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(schema, widget, widgets);
+  const { Widget } = resolveWidget<T[], S, F>(withoutBranchConstants(schema, registry.schemaUtils), widget, widgets);
   const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
   return (
     <Widget

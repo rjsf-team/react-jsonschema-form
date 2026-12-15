@@ -434,6 +434,20 @@ Implements a deep equals that treats all functions as equivalent and tracks circ
 
 - boolean: True if the `a` and `b` are deeply equal, false otherwise
 
+### definitionRefs()
+
+Returns the `$ref`s whose `ui:definitions` entries describe a schema, those whose values win first: the one a schema `retrieveSchema()` returned was resolved from, or else its own.
+An `anyOf`/`oneOf` option merged from options that each name a `$ref` gives each of theirs, that of a `then`, `else` or `dependencies` option before the field's option's, and the field's option's before an `allOf` entry's.
+Pass the result for each option to `mergeOptionDefinitions()` to merge their entries.
+
+#### Parameters
+
+- schema: unknown - The schema, as written or as `retrieveSchema()` returned it
+
+#### Returns
+
+- readonly string[]: The `$ref`s, as the schema writes them, or an empty list where nothing names it
+
 ### describeUnresolvedComponent()
 
 Describes a value given in place of a component, either directly or as a name to look one up by, that did not resolve to anything `isComponentType()` accepts, for a warning that it was ignored. Every option that takes a component or a name uses it, so their warnings read alike. A React element, such as `<MyField />`, is called out on its own, whether given directly or found under a name, and `null` is called out as `null`, since "got object" would not say what to change.
@@ -1077,12 +1091,12 @@ Without a plan, the label is marked only where the box is natively required.
 ### getConditionBranches\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the `then` and `else` of each `if` that `retrieveSchema()` resolved `retrieved` by, wherever the `if` is written: the branch merged in and the one left out alike.
-It leaves out the `if` of a field that takes neither branch while it has no data, which is one that lists its own values or whose `type` allows no object or array, unless `withNoValue` is set.
+It leaves out the `if` of a field that lists its own values, which a branch can only narrow, unless `skip` says otherwise.
 
 #### Parameters
 
 - retrieved: S - A schema `retrieveSchema()` returned
-- [withNoValue=false]: boolean - Whether to return the branches of such a field too
+- [skip='listed']: 'listed' | 'noValue' | false - The fields whose `if`s to leave out: `'noValue'` also leaves out those that take neither branch while they have no data, as their `type` allows no object or array, and `false` leaves out none
 
 #### Returns
 
@@ -2546,6 +2560,20 @@ Joins the class names of one element into its `className`, leaving out the condi
 
 - string: The class names present, space separated, `''` where there are none
 
+### keepsOwnFields\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it starts with, its own or those of the `anyOf`/`oneOf` options beside it, since a select would take the focus from the one typed into.
+One with no fields while its data takes that branch, such as where only the other branch gives them, shows its value only in a select, as does a field of several types whose list holds no object or array.
+
+#### Parameters
+
+- schema: S - The schema of the field, as `retrieveSchema()` returns it
+- schemaUtils: Pick\<SchemaUtilsType\<T, S, F>, 'isSelect' | 'retrieveSchema'> - The `SchemaUtils` that resolves the schema with no data
+
+#### Returns
+
+- boolean: True where the field is edited through its fields, though `schema` is a select
+
 ### keywordShape()
 
 Classifies one of a schema's own entries by the shape of the subschemas its keyword's value holds: `'map'` for a map of names, which are data, to subschemas, such as `properties`, `'array'` for an array of them, such as `allOf`, `'single'` for one, such as `not`, and `undefined` for a keyword holding data or annotations, such as `const`, `default` or `title`.
@@ -2711,7 +2739,7 @@ The `anyOf`/`oneOf` field and `getUiRequiredErrorSchema()` call this, so they ag
 
 #### Parameters
 
-- refs: readonly (string | null | undefined)[] - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, if any
+- refs: readonly (string | readonly string[] | null | undefined)[] - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, or the keys of one merged from options naming several, those whose values win first, if any
 - optionsUiSchema: UiSchema&lt;T, S, F>[] - The field's `uiSchema.anyOf`/`oneOf` entries, or `[]` where it gives none
 - registry: Pick&lt;Registry&lt;T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'> - The registry containing `uiSchemaDefinitions`
 
@@ -3133,7 +3161,7 @@ Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from
 ### renderedOptionTitles\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns, for each option a field renders, the title of an option built by merging lists, as `MultiSchemaField` and `LayoutMultiSchemaField` label it.
-An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, or else its `title`, and each other option by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
+An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, each other option by the `ui:title` of the `ui:definitions` entry its `$ref` names, and either, where it has none, by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
 Where one of them is named, an untitled one is named by its place in its list with `TranslatableString.OptionPrefix`, as "A, Option 2".
 Options equal but for their annotations are named once, by the one whose annotations the option renders, unless the field's uiSchema entry gives one a `ui:title`: a `then`, `else` or `dependencies` option over the option it is merged over, and otherwise the first the merge took, as an `allOf` keeps the first's; one with the same name only repeats the other.
 An option repeating more than one option of a list it wins over renames none of them.
@@ -3148,7 +3176,7 @@ Known limitation: a `title` written beside a field option's `$ref`, as `{ $ref: 
 - view: S - The field's schema as `retrieveSchema()` handed it out
 - rootSchema: S - The root schema
 - translateString: Registry&lt;T, S, F>['translateString'] - The registry's string translator
-- [uiSchemaDefinitions]: Registry&lt;T, S, F>['uiSchemaDefinitions'] - The registry's `ui:definitions`, whose entry for an option of the field's own list written as a `$ref` titles it where its `uiSchema` entry gives no `ui:title`
+- [uiSchemaDefinitions]: Registry&lt;T, S, F>['uiSchemaDefinitions'] - The registry's `ui:definitions`, whose entry for an option written as a `$ref` titles it, one of the field's own list where its `uiSchema` entry gives no `ui:title`
 
 #### Returns
 
@@ -3199,6 +3227,8 @@ An app that swaps schemas at runtime needs it for the same reason the playground
 
 Computes the widget name a field falls back to when no `ui:widget` is specified, along with the `enumOptions` (if any) that back a `select`-like fallback.
 The default is `select` when `schema` has enumerable options, the schema's `format` when a widget is registered for it under that name or as an alias of the type the schema resolves to, or `text` otherwise.
+Where only the branches of an `if` list the options, the default is `select` when both its `then` and its `else` list some, or when the data's branch lists some and no text input holds them, as for objects, arrays, a `type` list naming no type a text input holds and a field naming no `type`.
+The `enumOptions` are those of the data's branch, which are none for a field with no data; `getConditionBranches()` gives the branches to read the rest from.
 A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved, and a selector property written as a `$ref` is retrieved, so the option is labelled by the `title` it names.
 
 #### Parameters

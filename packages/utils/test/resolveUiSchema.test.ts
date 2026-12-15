@@ -1,8 +1,11 @@
 import {
   createSchemaUtils,
+  definitionRefs,
+  englishStringTranslator,
   mergeOptionDefinitions,
   mergeThemePresentation,
   noop,
+  renderedOptionTitles,
   renderedOptionsUiSchema,
   resolveUiSchema,
   RJSF_REF_KEY,
@@ -615,6 +618,197 @@ describe('resolveUiSchema() - an option entry it merged already', () => {
       local: given,
       definition: { 'ui:title': 'A-def' },
     });
+  });
+});
+
+describe('resolveUiSchema() - an option merged from options naming a $ref each (#6033)', () => {
+  const string: RJSFSchema = { type: 'string' };
+  const $defs: RJSFSchema['$defs'] = {
+    A: { properties: { a: string, both: string } },
+    X: { properties: { x: string, both: string } },
+  };
+  const definitions: UiSchemaDefinitions = {
+    '#/$defs/A': { a: { 'ui:title': 'uA' }, both: { 'ui:title': 'bothA' } },
+    '#/$defs/X': { x: { 'ui:title': 'uX' }, both: { 'ui:title': 'bothX' } },
+  };
+  const list = { oneOf: [{ $ref: '#/$defs/X' }] };
+  const optionOf = (field: RJSFSchema) => {
+    const rootSchema: RJSFSchema = { $defs, oneOf: [{ $ref: '#/$defs/A' }], ...field };
+    const context = { validator: getTestValidator({}) };
+    const view = retrieveSchema(context, rootSchema, rootSchema);
+    const option = view.oneOf?.[0] as RJSFSchema;
+    return {
+      registry: makeRegistry(rootSchema, definitions),
+      view,
+      option,
+      retrieved: retrieveSchema(context, option, rootSchema),
+    };
+  };
+
+  it.each<[string, RJSFSchema, string]>([
+    ["a then's option", { if: true, then: list }, 'bothX'],
+    ["the field's option over an allOf entry's", { allOf: [list] }, 'bothA'],
+  ])('merges the entry of each, the values of %s winning', (_, field, both) => {
+    const { registry, view, option, retrieved } = optionOf(field);
+    const merged = { a: { 'ui:title': 'uA' }, x: { 'ui:title': 'uX' }, both: { 'ui:title': both } };
+    expect(resolveUiSchema(option, undefined, registry)).toEqual(merged);
+    expect(resolveUiSchema(retrieved, undefined, registry)).toEqual(merged);
+    expect(resolveUiSchema(view, undefined, registry, true).oneOf).toEqual([merged]);
+    expect(mergeOptionDefinitions([definitionRefs(retrieved)], [], registry)).toEqual([merged]);
+    expect(resolveUiSchema(option, { both: { 'ui:title': 'mine' } }, registry).both).toEqual({ 'ui:title': 'mine' });
+  });
+
+  it('records each definition over the one merged before it', () => {
+    const { registry, option } = optionOf({ if: true, then: list });
+    const outer: unknown = Reflect.get(resolveUiSchema(option, undefined, registry), UI_DEFINITION_ORIGIN_KEY);
+    expect(outer).toMatchObject({ ref: '#/$defs/A', definition: definitions['#/$defs/A'] });
+    const { local } = outer as { local: object };
+    expect(Reflect.get(local, UI_DEFINITION_ORIGIN_KEY)).toMatchObject({ ref: '#/$defs/X' });
+  });
+
+  const pairsOf = (...names: string[]) => ({ anyOf: names.map((name) => ({ $ref: `#/$defs/${name}` })) });
+  it.each<[string, RJSFSchema, (string | undefined)[], (string | undefined)[]]>([
+    ['a then', { if: true, then: pairsOf('M2', 'N2') }, ['M2', 'N2', 'M2', 'N2'], ['M2', 'N2', 'M2', 'N2']],
+    ['an allOf entry', { allOf: [pairsOf('M2', 'N2')] }, ['M', 'M', 'N', 'N'], ['M2', 'N2', 'M2', 'N2']],
+    [
+      'an allOf entry also holding false',
+      { allOf: [pairsOf('M2', 'N2', 'Never')] },
+      ['M', 'M', undefined, 'N', 'N'],
+      ['M2', 'N2', undefined, 'M2', 'N2'],
+    ],
+  ])(
+    "gives each option built from one of the field's under %s the entries of its own definitions",
+    (_, field, titles, seconds) => {
+      const names = ['M', 'N', 'M2', 'N2'];
+      const rootSchema: RJSFSchema = {
+        $defs: { ...Object.fromEntries(names.map((name) => [name, { properties: { [name]: string } }])), Never: false },
+        ...pairsOf('M', 'N'),
+        ...field,
+      };
+      const registry = makeRegistry(
+        rootSchema,
+        Object.fromEntries(names.map((name) => [`#/$defs/${name}`, { 'ui:title': name, [name]: { 'ui:help': name } }])),
+      );
+      const view = retrieveSchema({ validator: getTestValidator({}) }, rootSchema, rootSchema);
+      const uiSchema = resolveUiSchema(view, undefined, registry);
+      const entries = renderedOptionsUiSchema(uiSchema, view, rootSchema);
+      expect(entries?.map((entry) => entry?.['ui:title'])).toEqual(titles);
+      // Each property takes its definition's entry in the options built from that definition alone
+      expect(entries?.map((entry) => entry?.N2 ?? entry?.M2)).toEqual(
+        seconds.map((name) => name && { 'ui:help': name }),
+      );
+      expect(renderedOptionsUiSchema(resolveUiSchema(view, uiSchema, registry), view, rootSchema)).toEqual(entries);
+    },
+  );
+
+  describe('where each holds a list of its own', () => {
+    const holding = (...keys: string[]): RJSFSchema => ({
+      oneOf: keys.map((key) => ({ properties: { [key]: string } })),
+    });
+    const lists: RJSFSchema['$defs'] = { A: holding('p', 'q'), X: holding('r', 't') };
+    const titled = (title: string): UiSchema => ({ 'ui:title': title });
+    const resolved = (entries: UiSchemaDefinitions, local?: UiSchema) => {
+      const rootSchema: RJSFSchema = { $defs: lists, oneOf: [{ $ref: '#/$defs/A' }], if: true, then: list };
+      const context = { validator: getTestValidator({}) };
+      const [option] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
+      const view = retrieveSchema(context, option, rootSchema);
+      const registry = makeRegistry(rootSchema, entries);
+      const uiSchema = resolveUiSchema(view, local, registry);
+      // Resolved again, as a field handed the entries does, they stay in the order of the options
+      expect(resolveUiSchema(view, uiSchema, registry).oneOf).toEqual(uiSchema.oneOf);
+      return renderedOptionsUiSchema(uiSchema, view, rootSchema);
+    };
+    // X's option comes first in each pair: r and p, r and q, t and p, t and q
+    const A = { oneOf: [{ 'ui:title': 'P', 'ui:help': 'p' }, titled('Q')] };
+    const X = { oneOf: [titled('R'), titled('T')] };
+
+    it("orders each definition's entries by its own list", () => {
+      expect(resolved({ '#/$defs/A': A })).toEqual([A.oneOf[0], A.oneOf[1], A.oneOf[0], A.oneOf[1]]);
+      expect(resolved({ '#/$defs/X': X })).toEqual([X.oneOf[0], X.oneOf[0], X.oneOf[1], X.oneOf[1]]);
+      expect(resolved({ '#/$defs/A': A, '#/$defs/X': X })).toEqual([
+        { 'ui:title': 'R', 'ui:help': 'p' },
+        titled('R'),
+        { 'ui:title': 'T', 'ui:help': 'p' },
+        titled('T'),
+      ]);
+    });
+
+    it("takes the entries given for the field's option in place of its definition's, and none where there is none", () => {
+      const mine = { oneOf: [titled('mine')] };
+      expect(resolved({ '#/$defs/A': A }, mine)).toEqual([mine.oneOf[0], undefined, mine.oneOf[0], undefined]);
+      expect(resolved({ '#/$defs/X': { oneOf: [{ 'ui:help': 'r' }] } }, mine)).toEqual([
+        { 'ui:title': 'mine', 'ui:help': 'r' },
+        { 'ui:help': 'r' },
+        mine.oneOf[0],
+        undefined,
+      ]);
+    });
+
+    it('titles each pair by the entry of each option it was built from', () => {
+      const rootSchema: RJSFSchema = { $defs: lists, oneOf: [{ $ref: '#/$defs/A' }], if: true, then: list };
+      const context = { validator: getTestValidator({}) };
+      const [option] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
+      const view = retrieveSchema(context, option, rootSchema);
+      const uiSchema = resolveUiSchema(view, undefined, makeRegistry(rootSchema, { '#/$defs/A': A, '#/$defs/X': X }));
+      expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator)).toEqual([
+        'R, P',
+        'R, Q',
+        'T, P',
+        'T, Q',
+      ]);
+    });
+
+    it("titles a pair by its options' own ui:definitions entries, read apart from the merged one", () => {
+      const ref = (name: string): RJSFSchema => ({ $ref: `#/$defs/${name}` });
+      const rootSchema: RJSFSchema = {
+        $defs: {
+          P: { properties: { p: string } },
+          R: { properties: { r: string } },
+          A: { oneOf: [ref('P')] },
+          X: { oneOf: [ref('R')] },
+        },
+        oneOf: [ref('A')],
+        if: true,
+        then: { oneOf: [ref('X')] },
+      };
+      const context = { validator: getTestValidator({}) };
+      const [option] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
+      const view = retrieveSchema(context, option, rootSchema);
+      const entries = { '#/$defs/P': titled('uiP'), '#/$defs/R': titled('uiR') };
+      const uiSchema = resolveUiSchema(view, undefined, makeRegistry(rootSchema, entries));
+      expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator, entries)).toEqual(['uiR, uiP']);
+    });
+
+    it("titles the field's option by its resolved entry where no ui:definitions are given", () => {
+      const rootSchema: RJSFSchema = {
+        $defs: { A: { title: 'A', properties: { a: string } }, X: { title: 'X', properties: { x: string } } },
+        oneOf: [{ $ref: '#/$defs/A' }],
+        allOf: [{ oneOf: [{ $ref: '#/$defs/X' }] }],
+      };
+      const view = retrieveSchema({ validator: getTestValidator({}) }, rootSchema, rootSchema);
+      const uiSchema = resolveUiSchema(view, undefined, makeRegistry(rootSchema, { '#/$defs/A': titled('uiA') }));
+      expect(renderedOptionTitles(uiSchema, view, rootSchema, englishStringTranslator)).toEqual(['uiA, X']);
+    });
+
+    it('leaves the entries by position where a definition declares no list to trace the options to', () => {
+      const rootSchema: RJSFSchema = {
+        $defs: { A: { allOf: [holding('p', 'q')] }, X: holding('r', 't') },
+        oneOf: [{ $ref: '#/$defs/A' }],
+        if: true,
+        then: list,
+      };
+      const context = { validator: getTestValidator({}) };
+      const [option] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
+      const view = retrieveSchema(context, option, rootSchema);
+      expect(resolveUiSchema(view, undefined, makeRegistry(rootSchema, { '#/$defs/A': A })).oneOf).toBe(A.oneOf);
+    });
+  });
+
+  it('leaves a schema its own name where an option merged into it was built from others', () => {
+    const { option } = optionOf({ if: true, then: list });
+    expect(definitionRefs(option)).toEqual(['#/$defs/X', '#/$defs/A']);
+    expect(definitionRefs({ ...option, [RJSF_REF_KEY]: '#/$defs/Field' })).toEqual(['#/$defs/Field']);
+    expect(definitionRefs(string)).toEqual([]);
   });
 });
 

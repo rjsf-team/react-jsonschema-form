@@ -3,6 +3,7 @@ import getDecimalSeparator from './getDecimalSeparator.ts';
 import getSchemaType from './getSchemaType.ts';
 import getUnionTypes from './getUnionTypes.ts';
 import { getWidgetType } from './getWidget.tsx';
+import { withoutConstants } from './keepsOwnFields.ts';
 import rangeSpec from './rangeSpec.ts';
 import type { FormContextType, InputPropsType, RJSFSchema, StrictRJSFSchema, UIOptionsType } from './types.ts';
 
@@ -111,11 +112,12 @@ export default function getInputProps<
 
   // Without a `step`, a native number input treats a decimal as a step mismatch and blocks submit. That covers every way
   // of getting one: `ui:options.inputType`, a widget's `defaultType` (`updown`), or the fallback. The type is that of the
-  // field rendering a numeric widget, which for a `['string', 'number']` is `NumberField` rather than its resolved type
+  // field rendering a numeric widget, which for a `['string', 'number']` is `NumberField` rather than its resolved type,
+  // whatever constants the branch its value takes lists
   if (
     plainNativeInput &&
     inputProps.type === 'number' &&
-    getWidgetType(schema, 'updown') === 'number' &&
+    getWidgetType(withoutConstants(schema), 'updown') === 'number' &&
     inputProps.step === undefined
   ) {
     inputProps.step = 'any';
