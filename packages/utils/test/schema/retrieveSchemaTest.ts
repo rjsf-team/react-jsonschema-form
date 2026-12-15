@@ -2378,7 +2378,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const disjoint: RJSFSchema[] = [{ enum: [2] }];
       expect(optionsOf(under.then([{ enum: [1] }], disjoint))).toEqual(disjoint);
       expect(optionsOf(under.then([{ properties: { a: false } }], [{ properties: { a: string } }]))).toEqual([
-        { properties: { a: false } },
+        { properties: { a: { ...string, not: {} } } },
       ]);
     });
     it('reads two definitions each naming itself one level deep', () => {

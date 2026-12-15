@@ -16,6 +16,7 @@ import {
   ELSE_KEY,
   ENUM_KEY,
   IF_KEY,
+  NOT_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
@@ -39,6 +40,7 @@ import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
 import getStaticItemsUiSchema from '../getStaticItemsUiSchema.ts';
 import getUiOptions from '../getUiOptions.ts';
 import { getFieldTypeForUiSchema } from '../getWidget.tsx';
+import getXxxOfKey from '../getXxxOfKey.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
 import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import hasSchemaMarker from '../hasSchemaMarker.ts';
@@ -133,6 +135,7 @@ import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
+import { allowsNoValueOfAny } from './omitExtraData.ts';
 import { resolveDeclaredConstantOptions } from './resolveConstantOptions.ts';
 import {
   dependencyOption,
@@ -3345,6 +3348,30 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       add();
     }
   };
+  // `ObjectField` renders a property the object declares itself beside the option it shows by the object's declaration,
+  // and that declaration's control is the one the user sees where it gives the property a type, as `SchemaField` reads
+  // one, so the property is read from those seeds alone. A declaration outside the option that gives it no type, such as
+  // a `title` only, renders no control, and the option's declaration is the one that does, so the property is read
+  // with the option then. An option's step is the object's own where every seed of the object lies in that option, as
+  // for an object that is itself an option
+  const objectSteps = view.field.seeds.map(({ scope }) => scope ?? []);
+  const isShownOptionStep = (step: string) =>
+    step.startsWith('o') && !(objectSteps.length > 0 && objectSteps.every((scope) => scope.includes(step)));
+  const renderedFrom = (child: DefaultsField<S>): DefaultsField<S> => {
+    const declaredBeside = child.seeds.filter(({ scope }) => !scope?.some(isShownOptionStep));
+    if (declaredBeside.length === 0) {
+      return child;
+    }
+    const { schema: beside } = buildPlan<S, F>({
+      context,
+      graph: child.graph,
+      seeds: declaredBeside,
+      policy: { allOf: true, conditions: false },
+    });
+    return getSchemaType<S>(beside) !== undefined || getXxxOfKey<S>(beside) !== undefined
+      ? { ...child, seeds: declaredBeside }
+      : child;
+  };
   const addProperty = ({
     key,
     propertySchema,
@@ -3462,6 +3489,18 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         }
       }
     }
+    // A property the data lacks that the object, merged for its data, declares allowing no value whatever it holds is
+    // hidden, and `omitExtraData()` drops its value, so it takes none of its defaults, as a `false` property takes none.
+    // Asked only of a property given a value and declared with a keyword that can make it allow none
+    const isHidden =
+      ownProps.rawFormData === undefined &&
+      (property.value !== undefined || property.holdsNull) &&
+      isSchemaObject<S>(propertySchema) &&
+      [REF_KEY, ALL_OF_KEY, NOT_KEY, IF_KEY].some((keyword) => keyword in propertySchema) &&
+      allowsNoValueOfAny<S, F>(context, renderedFrom(child));
+    if (isHidden) {
+      property = { ...property, value: undefined, holdsNull: false };
+    }
     if (property.holdsNull) {
       fillOverUndefined(nullFills, rawFormData, key, property.value);
     }
@@ -3491,7 +3530,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         required,
         declaredIn.required,
         defaultFormStateBehavior?.emptyObjectFields,
-        hasConst() && !leavesOutConst,
+        hasConst() && !leavesOutConst && !isHidden,
         property.holdsNull,
       );
     }

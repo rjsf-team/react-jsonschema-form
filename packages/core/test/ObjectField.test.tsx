@@ -978,6 +978,7 @@ describe('ObjectField', () => {
         },
       ],
       ['only an empty not', { type: 'object', properties: { gone: { not: {} }, k: { type: 'string' } } }],
+      ['only a not that is true', { type: 'object', properties: { gone: { not: true }, k: { type: 'string' } } }],
       [
         'a $ref to false with a title beside it',
         {
@@ -1162,7 +1163,7 @@ describe('ObjectField', () => {
         ['with a ui:field', {}, { x: { 'ui:field': TextField } }],
         ['with its own widget', {}, {}],
         ['holding a value', { x: 'a' }, {}],
-      ])("renders nothing for a typed property a sibling's else makes false, %s", (_, formData, uiSchema) => {
+      ])("renders nothing for a typed property a sibling's else makes false, %s (#6167)", (_, formData, uiSchema) => {
         const { node } = createFormComponent({
           schema: {
             type: 'object',
@@ -1177,12 +1178,13 @@ describe('ObjectField', () => {
         expect(node.querySelector('#root_m')).not.toBeNull();
       });
 
-      it('keeps the input of a typed property that allows no value', () => {
+      it('renders nothing for a typed property that allows no value whatever it holds (#6167)', () => {
         const { node } = createFormComponent({
           schema: ofProperty({ type: 'string', not: {} }),
           formData: { gone: 'a' },
         });
-        expect(node.querySelector('input#root_gone')).toHaveValue('a');
+        expect(node.querySelector('#root_gone')).toBeNull();
+        expect(node.querySelector('#root_k')).not.toBeNull();
       });
 
       it("keeps the ui:field of a property the parent's own if makes false for the property's own value", () => {
@@ -1295,10 +1297,11 @@ describe('ObjectField', () => {
           expect(node.querySelector('input#root_x_a')).not.toBeNull();
         });
 
-        it.each<[string, RJSFSchema]>([
+        it.each<[string, RJSFSchema | false]>([
           ['not: {}', { not: {} }],
           ['a $ref to false', { $ref: '#/$defs/Never' }],
-        ])("keeps its option selector where a sibling's then gives it %s", (_, branch) => {
+          ['false', false],
+        ])("renders nothing where a sibling's then gives it %s (#6167)", (_, branch) => {
           const { node } = createFormComponent({
             schema: {
               $defs: { Never: false },
@@ -1309,24 +1312,11 @@ describe('ObjectField', () => {
             },
             formData: { m: 'on' },
           });
-          expect(node.querySelector('select#root_x__oneof_select')).not.toBeNull();
-        });
-
-        it("renders nothing where a sibling's then sets it to false", () => {
-          const { node } = createFormComponent({
-            schema: {
-              type: 'object',
-              properties: { m: str, x: options },
-              if: { properties: { m: { const: 'on' } }, required: ['m'] },
-              then: { properties: { x: false } },
-            },
-            formData: { m: 'on' },
-          });
           expect(node.querySelector('select#root_x__oneof_select')).toBeNull();
           expect(node.querySelector('#root_m')).not.toBeNull();
         });
 
-        it('reports a missing ui:required select of untyped constants on submit', async () => {
+        it('submits without a ui:required select of untyped constants a sibling hides (#6167)', async () => {
           const { node, onError, onSubmit } = createFormComponent({
             schema: {
               type: 'object',
@@ -1346,14 +1336,12 @@ describe('ObjectField', () => {
             formData: {},
             noHtml5Validate: true,
           });
-          expect(node.querySelector('select#root_x')).not.toBeNull();
+          expect(node.querySelector('select#root_x')).toBeNull();
 
           await submitForm(node, user);
 
-          expect(onSubmit).not.toHaveBeenCalled();
-          expect(onError).toHaveBeenCalledWith([
-            expect.objectContaining({ property: '.x', message: "must have required property 'x'" }),
-          ]);
+          expect(onError).not.toHaveBeenCalled();
+          expect(onSubmit).toHaveBeenCalled();
         });
       });
     });

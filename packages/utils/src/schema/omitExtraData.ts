@@ -4,6 +4,8 @@ import {
   getMatchingPatternProperties,
   patternRegExp,
 } from '../additionalPropertiesUtils.ts';
+import allowsNoValue from '../allowsNoValue.ts';
+import allowsNoValueUntyped from '../allowsNoValueUntyped.ts';
 import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
@@ -23,6 +25,7 @@ import {
   THEN_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../constants.ts';
+import declaredWithoutOwnValue from '../declaredWithoutOwnValue.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
@@ -47,9 +50,10 @@ import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fiel
 import { copyOfData } from './getClosestMatchingOption.ts';
 import { isPlacedInRoot, matchesAsWritten, optionNodeOf } from './getFirstMatchingOption.ts';
 import type { OptionNode } from './getFirstMatchingOption.ts';
-import { getOpenPrefixLength, getRestItemsKeyword } from './getItemSchema.ts';
+import { getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
-import type { MergePlan } from './graph/mergePlan.ts';
+import buildPlan from './graph/mergePlan.ts';
+import type { MergePlan, PlanPolicy } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, ObjectNode, SchemaGraph } from './graph/parseSchemaGraph.ts';
@@ -91,6 +95,48 @@ export function isValueEmpty(value: unknown): boolean {
 function dataOf<T>(value: unknown): T | undefined;
 function dataOf(value: unknown): unknown {
   return value;
+}
+
+/** Plans a field with none of the parts its data decides: no `if` applies a branch, and with no data no `dependencies`
+ * entry qualifies and no option is chosen
+ */
+const UNCONDITIONAL: PlanPolicy = { allOf: true, conditions: false };
+
+/** The branch the `if` of `schema` applies whatever the value: its `then` where every value meets the `if` (`true` or
+ * `{}`), its `else` where none does (`false`)
+ */
+function constantBranch<S extends StrictRJSFSchema>({ if: condition, then, else: otherwise }: S): unknown {
+  if (condition === true || (isObject(condition) && Object.keys(condition).length === 0)) {
+    return then;
+  }
+  return condition === false ? otherwise : undefined;
+}
+
+/** Whether the field `graph` and `seeds` plan allows no value whatever it holds: read with none of its `if` branches,
+ * `dependencies` entries or options applied, which are what the value it holds decides, but the branch of an `if` that
+ * every value meets or none does, which no value decides. A branch already followed on the way, as one a `$ref` leads
+ * back to, adds nothing, so it ends the walk
+ *
+ * @param context - The `SchemaContext` the field is planned with
+ * @param field - The graph and seeds of the field
+ * @param [followed] - The branches already followed
+ * @returns - True when no value is valid against the field
+ */
+export function allowsNoValueOfAny<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  { graph, seeds }: Pick<MergePlan<S>, 'graph' | 'seeds'>,
+  followed = new Set<object>(),
+): boolean {
+  const { schema: planned } = buildPlan<S, F>({ context, graph, seeds, policy: UNCONDITIONAL });
+  const branch = constantBranch(planned);
+  if (allowsNoValue<S>(planned) || branch === false) {
+    return true;
+  }
+  if (!isSchemaObject<S>(branch) || followed.has(branch)) {
+    return false;
+  }
+  followed.add(branch);
+  return allowsNoValueOfAny<S, F>(context, fieldOf<S>(graph, branch), followed);
 }
 
 /** The keywords whose presence makes `retrieveSchema()` merge other schemas into a field or stub its data's extra keys */
@@ -327,7 +373,16 @@ export default function omitExtraData<
      * type whole, as the field holds it: the option keeps nothing of it, and the value is still valid for the field
      */
     inPlace?: boolean;
+    /** The option as written, where the schema is the field of an option the object shows: the parts its value decides
+     * are read from it, since the option handed to the field is retrieved for the value with them applied
+     */
+    writtenOption?: S;
   }
+
+  const retriever = {
+    retrieveSchema: (toRetrieve: S, data?: unknown) =>
+      retrieveSchema<unknown, S, F>(context, toRetrieve, rootSchema, data),
+  };
 
   /** The names the field that kept each object requires of it, for the objects an optional field kept */
   const requiredOfKept = new WeakMap<object, readonly string[]>();
@@ -345,16 +400,18 @@ export default function omitExtraData<
     shownAbove: readonly unknown[] = [],
   ): unknown {
     const kept = keep(fieldSchema, data, place, shownAbove, !required);
-    if (required || !isObject(kept)) {
-      return kept;
+    return isEmptyOptional(kept, required) ? undefined : kept;
+  }
+
+  /** Whether `value` is an optional object holding only empty values, apart from those the field that kept it requires,
+   * which `omit()` drops as holding nothing the user entered
+   */
+  function isEmptyOptional(value: unknown, required: boolean): boolean {
+    if (required || !isObject(value)) {
+      return false;
     }
-    const requiredKeys = requiredOfKept.get(kept) ?? [];
-    for (const key of Object.keys(kept)) {
-      if (requiredKeys.includes(key) || !isValueEmpty(kept[key])) {
-        return kept;
-      }
-    }
-    return undefined;
+    const requiredKeys = requiredOfKept.get(value) ?? [];
+    return Object.keys(value).every((key) => !requiredKeys.includes(key) && isValueEmpty(value[key]));
   }
 
   /** `fieldSchema` expanded where the form collapses it as a recursive field: the data it holds is still the field's,
@@ -370,6 +427,11 @@ export default function omitExtraData<
     const own = graph.node(node);
     const target = own.kind === 'schema' && own.ref !== undefined ? graph.node(own.ref) : undefined;
     return target?.kind === 'boolean' && !target.value;
+  }
+
+  /** Whether the field of `fieldSchema` allows no value whatever it holds, see `allowsNoValueOfAny()` */
+  function allowsNoValueOfAnyField(fieldSchema: S): boolean {
+    return allowsNoValueOfAny<S, F>(context, fieldOf<S>(parseSchemaGraph<S>(rootSchema), fieldSchema));
   }
 
   /** Whether the field of `fieldSchema` renders it as written, so retrieving it would hand it back unchanged: it has one
@@ -411,8 +473,14 @@ export default function omitExtraData<
     dropsEmpty: boolean,
     above?: Above,
   ): unknown {
-    if (data === undefined || fieldSchema === false) {
+    if (data === undefined) {
       return undefined;
+    }
+    // An array item keeps its value whatever its schema allows: its row stays in the form for the user to remove, and
+    // its field renders there with its error, see `SchemaField`
+    const isItem = typeof place?.key === 'number';
+    if (fieldSchema === false) {
+      return isItem ? data : undefined;
     }
     // What a field rendering the whole value keeps, which an entry describing no object keeps none of
     const whole = above?.entry ? undefined : data;
@@ -428,7 +496,7 @@ export default function omitExtraData<
       return keepPlain(fieldSchema, data, place, dropsEmpty);
     }
     if (!asWritten && namesFalse(fieldSchema)) {
-      return undefined;
+      return isItem ? data : undefined;
     }
     // An extra key that an extra-key keyword describing nothing takes is stubbed with the type its data has, and
     // takes that data whole, unless it is handed out with its own seeds, which can describe it where the merged
@@ -442,8 +510,15 @@ export default function omitExtraData<
     if (guessed && hasSchemaMarker(retrieved, GUESSED_TYPE_FLAG)) {
       return data;
     }
-    const { not } = retrieved;
-    if (not === true || (isObject(not) && Object.keys(not).length === 0)) {
+    // A field that allows no value is dropped, as the form hides it, unless its own value is the cause: it allows some
+    // with none of its own `if` branches, `dependencies` entries or options applied. `SchemaField` asks this of a typed
+    // field, which then keeps its control for the user to correct the value, so the value is kept for the validator to
+    // report. One with no type of its own has no control to correct it with, so its value is dropped
+    if (
+      !isItem &&
+      allowsNoValue<S>(retrieved) &&
+      (allowsNoValueUntyped<S>(retrieved) || allowsNoValueOfAnyField(above?.writtenOption ?? field))
+    ) {
       return undefined;
     }
     if (
@@ -495,19 +570,27 @@ export default function omitExtraData<
         check.shown.push({ retrieved, list: written, index: shownIndex });
       }
     }
-    if (shownOption !== undefined && shownOption !== false) {
+    // An option written as `true` is read as `{}`, as it is retrieved
+    const optionSchema = shownOption === true ? schemaFrom(rootSchema, {}) : shownOption;
+    const writtenOption = isSchemaObject<S>(optionSchema) ? optionSchema : undefined;
+    if (writtenOption) {
       optionIndex = shownIndex;
-      option = retrieveSchema<unknown, S, F>(
-        context,
-        isSchemaObject<S>(shownOption) ? shownOption : schemaFrom(rootSchema, {}),
-        rootSchema,
-        data,
-      );
+      option = retrieveSchema<unknown, S, F>(context, writtenOption, rootSchema, data);
       if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
         const ref = getValidationTarget<S>(option, rootSchema).$ref;
         return ref !== undefined && shownAbove.includes(ref)
           ? data
-          : keepShownWhole(field, retrieved, option, data, place, [...shownAbove, ref], dropsEmpty, above);
+          : keepShownWhole(
+              field,
+              retrieved,
+              option,
+              writtenOption,
+              data,
+              place,
+              [...shownAbove, ref],
+              dropsEmpty,
+              above,
+            );
       }
     }
     const type = Array.isArray(picked.type) ? getSchemaTypeForValue<S>(picked, data) : getSchemaType<S>(picked);
@@ -534,7 +617,17 @@ export default function omitExtraData<
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = closes(field, retrieved, above);
     const allows = branchesAllow(field, retrieved, above);
-    let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed, allows, above?.rendersBeside);
+    let ownKept: unknown = omitProperties(
+      own,
+      option,
+      data,
+      place,
+      isDeclared,
+      closed,
+      allows,
+      above?.rendersBeside,
+      above?.writtenOption,
+    );
     // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own. A key only an
     // entry declares is no key of the object's `properties`, which an `additionalProperties: false` beside the entries
     // rejects, and the form renders no field for it
@@ -609,6 +702,7 @@ export default function omitExtraData<
             closed,
             allows,
             rendersBeside: (key) => Object.hasOwn(own.properties ?? {}, key),
+            writtenOption,
           }),
         )
       : ownKept;
@@ -619,13 +713,15 @@ export default function omitExtraData<
   }
 
   /** Keeps what the field of the option `option`, which `field`, retrieved as `retrieved`, shows in place of a field of
-   * its own, renders of `data`. The option's field renders from a copy of the object, so the keys it declares are the
-   * object's, a field's above and the option's own, as for an option inside another option
+   * its own, renders of `data`; `writtenOption` is the option as written. The option's field renders from a copy of the
+   * object, so the keys it declares are the object's, a field's above and the option's own, as for an option inside
+   * another option
    */
   function keepShownWhole(
     field: S,
     retrieved: S,
     option: S,
+    writtenOption: S | undefined,
     data: unknown,
     place: Place,
     shownAbove: readonly unknown[],
@@ -641,6 +737,7 @@ export default function omitExtraData<
       allows: branchesAllow(field, retrieved, above),
       entry: above?.entry,
       inPlace: true,
+      writtenOption,
     });
   }
 
@@ -846,7 +943,8 @@ export default function omitExtraData<
    * its field keeps it. Those keywords are the object's joined with those of the `option` shown beside it, as
    * `retrieveSchema()` stubs the extra keys. Where they hold `additionalProperties: false`, a key is kept only where
    * `isDeclared` says the object declares it or a pattern takes it. A key that `rendersBeside` says the field of the
-   * object beside an option renders is left to that field where the option's own renders no field for its value
+   * object beside an option renders is left to that field where the option's own renders no field for its value.
+   * `writtenOption` is the option as written where `own` is the schema of an option the object shows
    */
   function omitProperties(
     own: S,
@@ -857,6 +955,7 @@ export default function omitExtraData<
     closed: boolean,
     allows: (key: string) => boolean,
     rendersBeside?: (key: string) => boolean,
+    writtenOption?: S,
   ): GenericObjectType {
     // An option holding no extra-key keyword joins nothing to the object's
     const keywords =
@@ -880,7 +979,7 @@ export default function omitExtraData<
         : (!closed && !optionCloses) || isDeclared(key) || byPattern(key));
     // A key the object only names in `required` is one no extra-key keyword rejects, or none of the form's fields
     // would validate
-    return keptProperties(own, data, place, takes, (key) => takes(key, undefined) && extra !== false);
+    return keptProperties(own, data, place, takes, (key) => takes(key, undefined) && extra !== false, writtenOption);
   }
 
   /** Whether `container`, which holds no keyword that merges or takes extra keys, is a container field whose contents
@@ -916,7 +1015,8 @@ export default function omitExtraData<
   /** Keeps the keys of `data` that the `properties` of `own` name and `takes` takes, each as its property's field keeps
    * it, and whole those its `required` alone names, or a merged keyed option alone declares (`keyedOptionTriggers()`),
    * that `takesRequired` takes: the object declares them all the same, and dropping one would leave the data failing
-   * the `required`, or no longer meeting the option. A key holding `undefined` is absent to both, as to the validator
+   * the `required`, or no longer meeting the option. A key holding `undefined` is absent to both, as to the validator.
+   * `writtenOption` is the option as written where `own` is the schema of an option the object shows
    */
   function keptProperties(
     own: S,
@@ -924,12 +1024,23 @@ export default function omitExtraData<
     place: Place,
     takes: (key: string, property: unknown) => boolean,
     takesRequired: (key: string) => boolean,
+    writtenOption?: S,
   ): GenericObjectType {
     const required = own.required ?? [];
     const kept: GenericObjectType = {};
     for (const [key, property] of Object.entries(own.properties ?? {})) {
       if (Object.hasOwn(data, key) && takes(key, property)) {
-        const value = omit(property, data[key], { parent: place, key }, required.includes(key));
+        const isRequired = required.includes(key);
+        const propertyPlace = { parent: place, key };
+        let value = omit(property, data[key], propertyPlace, isRequired);
+        // A value a condition of the object reads to leave its property allowing none is kept where the form renders
+        // the property's control, pruned as the property is declared without it, for the validator to report, where
+        // dropping it would submit the form without it. An optional object holding only empty values holds nothing
+        // to report, so it is dropped as `omit()` drops it elsewhere
+        if (value === undefined && data[key] !== undefined && !isEmptyOptional(data[key], isRequired)) {
+          const declared = declaredWithoutOwnValue(retriever, own, data, key, writtenOption);
+          value = declared && omit(declared, data[key], propertyPlace, isRequired);
+        }
         if (value !== undefined) {
           setOwn(kept, key, value);
         }
@@ -948,8 +1059,9 @@ export default function omitExtraData<
     return kept;
   }
 
-  /** Keeps the items of `data` the array field of `arraySchema` renders: those a tuple's positions describe, up to a `false`
-   * one, and those after them that its rest-items keyword describes; a list keeps every item, as its `items` keeps it
+  /** Keeps the items of `data` the array field of `arraySchema` renders: those a tuple's positions describe and those
+   * after them that its rest-items keyword describes, a `false` one included, since the form renders a row for each for
+   * the user to remove; a list keeps every item, as its `items` keeps it
    */
   function omitItems(arraySchema: S, data: unknown[], place: Place): unknown[] {
     const { items, prefixItems } = arraySchema;
@@ -958,8 +1070,7 @@ export default function omitExtraData<
       return items === undefined ? data : data.map((item, i) => omit(items, item, { parent: place, key: i }, true));
     }
     const rest = arraySchema[getRestItemsKeyword<S>(arraySchema)];
-    const openLength = getOpenPrefixLength<S>(arraySchema);
-    const length = !rest || openLength < tuple.length ? Math.min(openLength, data.length) : data.length;
+    const length = rest === undefined ? Math.min(tuple.length, data.length) : data.length;
     return data
       .slice(0, length)
       .map((item, i) => omit(i < tuple.length ? tuple[i] : rest, item, { parent: place, key: i }, true));
