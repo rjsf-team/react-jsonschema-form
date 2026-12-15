@@ -1158,6 +1158,27 @@ describe('a property a branch declares false beside its own declaration (#6167)'
     },
   );
 
+  it.each(paths)(
+    'is met with a declaration a $ref or an allOf entry of the object holds as with one written in place, for %s',
+    (_, branchOf, data) => {
+      const Base: RJSFSchema = { type: 'object', properties: { s: own, t: { type: 'string' } } };
+      const holders: RJSFSchema[] = [{ $ref: '#/$defs/Base' }, { allOf: [{ $ref: '#/$defs/Base' }] }];
+      for (const holder of holders) {
+        for (const [, never] of spellings) {
+          const branch = branchOf(never);
+          const allOf = [...(holder.allOf ?? []), ...(branch.allOf ?? [])];
+          const schema: RJSFSchema = {
+            $defs: { Never: false, Base },
+            ...holder,
+            ...branch,
+            ...(allOf.length > 0 ? { allOf } : {}),
+          };
+          expect(plain(retrievedProperty(schema, data, 's'))).toEqual({ ...own, not: {} });
+        }
+      }
+    },
+  );
+
   it('stays false where only the branch declares the property, or the declaration is false or true', () => {
     for (const declared of [undefined, false, true]) {
       const properties: RJSFSchema['properties'] = declared === undefined ? {} : { s: declared };

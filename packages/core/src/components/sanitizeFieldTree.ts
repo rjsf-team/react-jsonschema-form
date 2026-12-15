@@ -2,6 +2,7 @@ import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
+  allowsNoValueUntyped,
   ANY_OF_KEY,
   CONST_KEY,
   constrainsAlikeAsideDefault,
@@ -65,7 +66,12 @@ import type {
 } from '@rjsf/utils';
 
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
-import { propertyAllowsNoValue, withoutBranchConstants } from './fields/fieldWidgetUtils.ts';
+import {
+  allowsValueWithoutOwn,
+  ownValueRejectedAt,
+  propertyAllowsNoValue,
+  withoutBranchConstants,
+} from './fields/fieldWidgetUtils.ts';
 import type { FieldEdit, SwitchedFrom } from './formState.ts';
 import { clearsIn, emptyValue } from './keepClears.ts';
 import { moveOfItems } from './keyMove.ts';
@@ -310,6 +316,36 @@ export interface FieldTree<T, S extends StrictRJSFSchema, F extends FormContextT
   uiSchema?: UiSchema<T, S, F>;
   /** The fields the app registers for the tree to be rendered with, which the new tree is judged by */
   fields?: RegistryFieldsType<T, S, F>;
+  /** Whether the tree renders a field with no type of its own through the fallback UI, see `Form`'s prop */
+  useFallbackUiForUnsupportedType?: boolean;
+}
+
+/** Whether the property `key` of the object `parent` holding `value`, whose schema `declared` allows no value for the
+ * value it holds, still renders, as `SchemaField`'s `rendersNoField()` decides, so its value is kept: where its own
+ * value is the cause. A typed property then renders its control, where `omitExtraData()` keeps its value. One with no
+ * type of its own renders only through its `ui:field`, a field the app registers or the fallback UI, which
+ * `omitExtraData()` can't see
+ */
+function stillRenders<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { schemaUtils, newTree }: TreeContext<T, S, F>,
+  parent: S,
+  value: Record<string, unknown>,
+  key: string,
+  declared: S,
+  uiSchema: () => GenericObjectType | undefined,
+): boolean {
+  const data = asFieldValue<T>(value);
+  if (Object.hasOwn(Object(schemaUtils.omitExtraData(parent, data)), key)) {
+    return true;
+  }
+  const retrieved = schemaUtils.retrieveSchema(declared, asFieldValue<T>(value[key]));
+  return (
+    allowsNoValueUntyped<S>(retrieved) &&
+    (Boolean(newTree.useFallbackUiForUnsupportedType || newTree.fields?.FallbackField) ||
+      namesOwnField<T, S, F>(newTree, uiSchema(), [declared])) &&
+    (allowsValueWithoutOwn<T, S, F>(schemaUtils, declared) ||
+      ownValueRejectedAt<T, S, F>(schemaUtils, schemaUtils.retrieveSchema(parent, data), data, key))
+  );
 }
 
 /** Whether `path` is the edited path or one of its ancestors */
@@ -1380,13 +1416,15 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           fillsAlike,
         );
         // A property whose schema now allows no value is hidden, and its value dropped as a `false` property's is,
-        // unless its own value is the cause, as `SchemaField` hides it and `omitExtraData()` drops its value
+        // where `SchemaField` renders nothing for it, see `stillRenders()`
         if (
           isChanged &&
           !isChildEdited &&
           judgesAt(ctx, childPath, newValue[key], false) &&
           propertyAllowsNoValue<T, S, F>(ctx.schemaUtils, newSchema, asFieldValue<T>(newValue[key])) &&
-          !Object.hasOwn(Object(ctx.schemaUtils.omitExtraData(newRaw, asFieldValue<T>(newValue))), key)
+          !stillRenders(ctx, newRaw, newValue, key, newSchema, () =>
+            soleUiSchemaOf(ctx.newTree, newRenderedUiSchema(), newChild, (uiSchema) => uiSchema[key]),
+          )
         ) {
           next = DROP;
         } else if (isChanged) {

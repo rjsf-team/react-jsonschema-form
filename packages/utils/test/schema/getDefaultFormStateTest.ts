@@ -110,6 +110,39 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
         };
         expect(fill(ownEntry)).toStrictEqual({});
       });
+      it.each<[string, string, RJSFSchema]>([
+        ['default', 'oneOf', { type: 'string', default: 'd' }],
+        ['const', 'anyOf', { type: 'string', const: 'c' }],
+      ])(
+        'takes none of its %s where a then of its parent declares it so beside the %s option it shows',
+        (__, list, x) => {
+          const options: RJSFSchema[] = [
+            { properties: { k: { type: 'string' } } },
+            { properties: { j: { type: 'number' } }, required: ['j'] },
+          ];
+          expect(fill({ ...hiddenWhileOn(x), [list]: options }, { m: 'on' })).toStrictEqual({ m: 'on' });
+        },
+      );
+      it('takes none of its default where the then of the option its object shows declares it so', () => {
+        const schema: RJSFSchema = {
+          $defs: { Never: false },
+          type: 'object',
+          properties: {
+            o: {
+              type: 'object',
+              oneOf: [
+                {
+                  properties: { k: { type: 'string' }, a: { type: 'string', default: 'd' } },
+                  if: { properties: { k: { const: 'on' } }, required: ['k'] },
+                  then: { properties: { a: never } },
+                },
+              ],
+            },
+          },
+        };
+        expect(fill(schema, { o: { k: 'on' } })).toStrictEqual({ o: { k: 'on' } });
+        expect(fill(schema, { o: { k: 'off' } })).toStrictEqual({ o: { k: 'off', a: 'd' } });
+      });
       it('takes the default its object gives it where the option the object shows declares it so beside it', () => {
         const schema: RJSFSchema = {
           $defs: { Never: false },

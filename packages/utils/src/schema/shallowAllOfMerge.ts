@@ -145,13 +145,17 @@ function checkedBelow(assign: Assigner<JSONSchema7>, skips?: (schema: JSONSchema
  * the constraint it adds to it: a `false` beside a schema object is the `{ not: {} }` it means there, as a `$ref` to
  * `false` or a `not: {}` written in its place reads. The merge keeps the property's own keywords beside it, its type
  * among them, so the form renders the property's control for the user to correct a value it rejects, where a `false`
- * would replace the property's schema and leave it none. A `false` the property itself holds stays `false`
+ * would replace the property's schema and leave it none. A `false` the property itself holds stays `false` under a
+ * branch merged over it
  */
 function addedTo(declared: unknown, added: JSONSchema7Definition): JSONSchema7Definition {
   return added === false && isSchemaObject(declared) ? { not: {} } : added;
 }
 
-/** Returns `right` with each property it declares read as `addedTo()` the one `left` declares */
+/** Returns `right` with each property it declares read as `addedTo()` the one `left` declares. The two sides of a
+ * conjunction are read alike, since either can hold the declaration: an object's `$ref` meets its own branches
+ * already merged
+ */
 function withPropertiesAddedTo(left: JSONSchema7, right: JSONSchema7): JSONSchema7 {
   const { properties } = right;
   if (!properties || !left.properties || !Object.values(properties).includes(false)) {
@@ -182,7 +186,7 @@ const merger = createMerger({
     [
       PROPERTIES_ASSIGNER_KEYS,
       checkedBelow((target, left, right) =>
-        merger.propertiesAssigner(target, left, withPropertiesAddedTo(left, right)),
+        merger.propertiesAssigner(target, withPropertiesAddedTo(right, left), withPropertiesAddedTo(left, right)),
       ),
     ],
     [

@@ -3347,6 +3347,17 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       add();
     }
   };
+  // `ObjectField` renders a property the object declares itself beside the option it shows by the object's declaration,
+  // and the option's field renders one only the option declares, so a property is read from the seeds the object
+  // declares it with outside the option where there are any. An option's step is the object's own where every seed of
+  // the object lies in that option, as for an object that is itself an option
+  const objectSteps = view.field.seeds.map(({ scope }) => scope ?? []);
+  const isShownOptionStep = (step: string) =>
+    step.startsWith('o') && !(objectSteps.length > 0 && objectSteps.every((scope) => scope.includes(step)));
+  const renderedFrom = (child: DefaultsField<S>): DefaultsField<S> => {
+    const declaredBeside = child.seeds.filter(({ scope }) => !scope?.some(isShownOptionStep));
+    return declaredBeside.length > 0 ? { ...child, seeds: declaredBeside } : child;
+  };
   const addProperty = ({
     key,
     propertySchema,
@@ -3466,16 +3477,13 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     }
     // A property the data lacks that the object, merged for its data, declares allowing no value whatever it holds is
     // hidden, and `omitExtraData()` drops its value, so it takes none of its defaults, as a `false` property takes none.
-    // An object merged with the option it shows renders a property it declares itself beside the option, by its own
-    // declaration, so a property of such a view is filled as declared. Asked only of a property given a value and
-    // declared with a keyword that can make it allow none
+    // Asked only of a property given a value and declared with a keyword that can make it allow none
     const isHidden =
       ownProps.rawFormData === undefined &&
-      view.options.chosen.size === 0 &&
       (property.value !== undefined || property.holdsNull) &&
       isSchemaObject<S>(propertySchema) &&
       [REF_KEY, ALL_OF_KEY, NOT_KEY, IF_KEY].some((keyword) => keyword in propertySchema) &&
-      allowsNoValueOfAny<S, F>(context, child);
+      allowsNoValueOfAny<S, F>(context, renderedFrom(child));
     if (isHidden) {
       property = { ...property, value: undefined, holdsNull: false };
     }
