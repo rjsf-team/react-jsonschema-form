@@ -1,36 +1,38 @@
 import { ALL_OF_KEY, REF_KEY } from './constants.ts';
+import { isSchemaObject } from './isObject.ts';
 import { withoutKeys } from './schema/graph/mergePlan.ts';
-import type { NodeId, ObjectNode, SchemaGraph } from './schema/graph/parseSchemaGraph.ts';
+import type { MergePlan } from './schema/graph/mergePlan.ts';
+import type { NodeId } from './schema/graph/parseSchemaGraph.ts';
 import { planOfView } from './schema/retrieveSchema.ts';
 import { resolveUri } from './schemaUri.ts';
 import type { RJSFSchema, StrictRJSFSchema } from './types.ts';
 
-/** The branches `readableBranch()` returned, by node, so that a branch is the same object each time it is returned */
-const readableBranches = new WeakMap<object, object>();
+type SkippedFields = 'listed' | 'noValue' | false;
 
-/** Returns the branch `branch` holds as written, or, where its `$ref` or `allOf` leads to a `$ref` naming a schema the
- * root doesn't hold, which only the validator may have been given, the `allOf` of everything else they lead to, so that
- * the values written beside such a `$ref` can be read
+/** The branches `readableAt()` returned, by node, so that a branch is the same object each time it is returned */
+const readableBranches = new WeakMap<object, unknown>();
+
+/** Returns the schema as written, as `writtenAt()` does, or, where the `$ref` or `allOf` of the node `branch` leads to a
+ * `$ref` naming a schema the root doesn't hold, which only the validator may have been given, the `allOf` of everything
+ * else they lead to, so that the values written beside such a `$ref` can be read
  */
-function readableBranch(graph: SchemaGraph, branch: ObjectNode): object {
+function readableAt<S extends StrictRJSFSchema>(plan: MergePlan<S>, branch: NodeId): S | boolean | undefined {
+  const { graph } = plan;
   let holdsUnknown = false;
   const entered = new Set<NodeId>();
   const read = (id: NodeId | undefined, baseUri = ''): unknown => {
-    const node = id === undefined || entered.has(id) ? undefined : graph.node(id);
-    if (!node) {
+    if (id === undefined || entered.has(id)) {
       return {};
     }
-    entered.add(node.id);
+    entered.add(id);
+    const node = graph.node(id);
     if (node.kind === 'boolean') {
       return node.value;
     }
     if (node.kind === 'schema') {
       return {
         ...withoutKeys(node.raw, REF_KEY),
-        [ALL_OF_KEY]: [
-          read(node.ref, node.baseUri),
-          ...graph.subschemas(node.id, ALL_OF_KEY).map(([, part]) => read(part)),
-        ],
+        [ALL_OF_KEY]: [read(node.ref, node.baseUri), ...graph.subschemas(id, ALL_OF_KEY).map(([, part]) => read(part))],
       };
     }
     if (node.reason !== 'unknown-resource') {
@@ -40,36 +42,58 @@ function readableBranch(graph: SchemaGraph, branch: ObjectNode): object {
     holdsUnknown = true;
     return read(node.target);
   };
-  let readable = readableBranches.get(branch);
-  if (!readable) {
-    const rebuilt = read(branch.id) as object;
-    readable = holdsUnknown ? rebuilt : branch.raw;
-    readableBranches.set(branch, readable);
+  const key = graph.node(branch);
+  if (!readableBranches.has(key)) {
+    const rebuilt = read(branch);
+    readableBranches.set(key, holdsUnknown ? rebuilt : writtenAt(plan, branch));
   }
-  return readable;
+  return readableBranches.get(key) as S | boolean | undefined;
 }
 
 /** Returns the `then` and `else` of each `if` that `retrieveSchema()` resolved `retrieved` by, wherever the `if` is
- * written: the branch merged in and the one left out alike. It leaves out the `if` of a field that takes neither branch
- * while it has no data, which is one that lists its own values or whose `type` allows no object or array, unless
- * `withNoValue` is set
+ * written: the branch merged in and the one left out alike. It leaves out the `if` of a field that lists its own values,
+ * which a branch can only narrow, unless `skip` says otherwise
  *
  * @param retrieved - A schema `retrieveSchema()` returned
- * @param [withNoValue=false] - Whether to return the branches of such a field too
+ * @param [skip='listed'] - The fields whose `if`s to leave out: `'noValue'` also leaves out those that take neither branch
+ * while they have no data, as their `type` allows no object or array, and `false` leaves out none
  * @returns - The branches as written, but without a `$ref` to a schema the root schema doesn't hold, or an empty list for
  *          any other schema
  */
 export default function getConditionBranches<S extends StrictRJSFSchema = RJSFSchema>(
   retrieved: S,
-  withNoValue = false,
+  skip: SkippedFields = 'listed',
 ): S[] {
-  const plan = planOfView(retrieved);
+  return conditionBranches<S>(retrieved, false, skip)
+    .flat()
+    .filter((branch) => isSchemaObject<S>(branch));
+}
+
+/** Returns the `then` and `else` of each `if` `getConditionBranches()` reads, in pairs, a boolean or missing one included.
+ * With `ownOnly`, it leaves out the `if`s a branch holds, which are read only while the data takes that branch, and
+ * returns a branch only the validator can resolve as written. `skip` is that of `getConditionBranches()`
+ */
+export function conditionBranches<S extends StrictRJSFSchema>(
+  retrieved: S,
+  ownOnly = false,
+  skip: SkippedFields = 'listed',
+) {
+  const plan = planOfView(retrieved) as MergePlan<S> | undefined;
   return plan
-    ? plan.checked.flatMap(({ noValue, branches = [] }) =>
-        (noValue && !withNoValue ? [] : branches).flatMap((branch) => {
-          const node = branch === undefined ? undefined : plan.graph.node(branch);
-          return node?.kind === 'schema' ? [readableBranch(plan.graph, node) as S] : [];
-        }),
+    ? plan.checked.flatMap(({ branches, inBranch, ...fields }) =>
+        branches && !(skip && fields[skip]) && !(ownOnly && inBranch)
+          ? [branches.map((id) => (id === undefined ? undefined : (ownOnly ? writtenAt : readableAt)(plan, id)))]
+          : [],
       )
     : [];
+}
+
+/** Returns the schema as written that the node `id` of a plan's graph stands for */
+export function writtenAt<S extends StrictRJSFSchema>({ graph }: MergePlan<S>, id: NodeId): S | boolean | undefined {
+  const node = graph.node(id);
+  if (node.kind === 'boolean') {
+    return node.value;
+  }
+  /* v8 ignore next -- a `$ref` to nothing is a node of its own, which throws before a plan holds it */
+  return node.kind === 'schema' ? node.raw : undefined;
 }

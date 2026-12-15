@@ -20,6 +20,7 @@ import {
   getTemplates,
   getUiOptions,
   getUnionTypes,
+  getWidgetType,
   getXxxOfKey,
   GUESSED_TYPE_FLAG,
   hasOwnContentBesideOptions,
@@ -31,12 +32,14 @@ import {
   isFormDataAvailable,
   isLabelledByTemplate,
   isSchemaObject,
+  keepsOwnFields,
   logOnce,
   omitConsumedStyling,
   ONE_OF_KEY,
   optionsList,
   renderedOptionsUiSchema,
   rendersOwnFieldBesideOption,
+  resolveDefaultWidget,
   resolveUiSchema,
   resolveWidget,
   RJSF_REF_CYCLE_KEY,
@@ -76,6 +79,7 @@ import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { retrievedOptionsOf, shownOption as pickShownOption } from '../uiState.ts';
 import type { UiState } from '../uiState.ts';
 import UiStateContext from '../UiStateContext.ts';
+import { readBooleanOptions } from './BooleanField.tsx';
 import FallbackField, { fallbackUiType } from './FallbackField.tsx';
 import getFieldWidget, {
   booleanListsConstantOptions,
@@ -86,7 +90,9 @@ import getFieldWidget, {
   getSelectSchemaInfo,
   getTemplateParts,
   allowsValueWithoutOwn,
+  namesSelectOrRadio,
   withoutAdditionalFlag,
+  withoutBranchConstants,
   withoutDescribers,
   withoutOwnDrawing,
   withoutOwnParts,
@@ -107,6 +113,7 @@ import { useSelectorsAbove } from './SelectorsAboveContext.ts';
 import ShownOptionContext from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { definitionRecordOf, useTemplateWarnEntry } from './TemplateWarnEntryContext.ts';
 import type { DefinitionRecord, TemplateWarnEntry } from './TemplateWarnEntryContext.ts';
+import { readListedOptions } from './useListedOptions.ts';
 import useSchemaFieldPresentation from './useSchemaFieldPresentation.ts';
 import type { ShownOptionField } from './useSchemaFieldPresentation.ts';
 import WrittenSchemaContext from './WrittenSchemaContext.ts';
@@ -479,13 +486,19 @@ function createFieldWidgetResolver<
         )
       : (uiField?.uiSchema ?? ownUiSchema);
     const widgetUiSchema = writeBackWidget(resolvedUiSchema, inferWidget(selectSchemaInfo, resolvedUiSchema), fields);
+    const typeOfField = (value?: unknown) =>
+      getFieldTypeForUiSchema<T, S, F>(
+        withoutBranchConstants<T, S, F>(selectSchemaInfo.schema, schemaUtils),
+        widgetUiSchema,
+        registry.widgets,
+        value,
+      );
     // The value is a container kept in its own field, for which another type's widget means nothing, and `ArrayField`
     // would render it in place of the items. A field written for the schema reads its `uiSchema` as given
     const widgetIsAnotherTypes =
       !isWrittenField<T, S, F>(uiField?.namedField, fields) &&
       Array.isArray(selectSchemaInfo.schema.type) &&
-      getFieldTypeForUiSchema<T, S, F>(selectSchemaInfo.schema, widgetUiSchema, registry.widgets, formData) !==
-        getFieldTypeForUiSchema<T, S, F>(selectSchemaInfo.schema, widgetUiSchema, registry.widgets);
+      typeOfField(formData) !== typeOfField();
     const uiSchema = widgetIsAnotherTypes ? dropWidget(widgetUiSchema) : widgetUiSchema;
     const ownUiOptions = readOwnUiOptions(uiSchema);
     const uiOptions = overGlobalUiOptions(globalUiOptions, ownUiOptions);
@@ -743,6 +756,26 @@ function getFieldComponent<
 } {
   const { widget } = uiOptions;
   const { fields, globalFormOptions } = registry;
+  const isUnion = getUnionTypes<S>(schema) !== undefined;
+  const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey]);
+  // A list only the branch the data takes holds comes and goes as the field is typed into, so the field is picked, and an
+  // option selector rendered, as without it: another field or no selector would take the focus from the input
+  const withoutList = isSelectSchema
+    ? { ...schema, enum: undefined, ...(xxxOfKey && !offersOptions && { [xxxOfKey]: undefined }) }
+    : schema;
+  const keepsFields = hasConstantOptions && keepsOwnFields<T, S, F>(schema, registry.schemaUtils);
+  const unlisted = isUnion || offersOptions || keepsFields ? withoutList : schema;
+  // One a `ui:widget` has typed into keeps its type's field, as `StringField` would store the `2` typed into a number's
+  // `text` as a string
+  const isTypedInto =
+    typeof widget === 'string' && !namesSelectOrRadio(widget) && getWidgetType<S>(unlisted, widget) !== undefined;
+  const isListedForData =
+    keepsFields ||
+    (unlisted !== schema &&
+      !(isTypedInto
+        ? registry.schemaUtils.isSelect(schema)
+        : resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions));
+  const fieldSchema = isListedForData ? unlisted : schema;
 
   // A select's options pin its value, so a select whose declared type list names several non-null types is rendered
   // by StringField, which keeps each option's value as it is, and one naming a single non-null type by that type's
@@ -751,7 +784,7 @@ function getFieldComponent<
   // that type has the widget it renders with: a `textarea` on a `['null', 'number', 'string']` is rendered by
   // `StringField`, which keeps the `'007'` typed into it as it is rather than casting it to `7` the way `NumberField`
   // would. `getFieldTypeForWidget()` answers both, so `getDisplayLabel()` and the defaults agree with the field
-  const widgetFieldType = getFieldTypeForWidget<S>(schema, widget, registry.widgets);
+  const widgetFieldType = getFieldTypeForWidget<S>(fieldSchema, widget, registry.widgets);
   const type = widgetFieldType ?? '';
 
   // Looked up as an own property, for the reason `lookUpUiField()` looks the `ui:field` up that way: a `type` such
@@ -761,7 +794,25 @@ function getFieldComponent<
   // array constants, spelled as an `enum` or a `oneOf`/`anyOf`, is rendered by the field that renders every other
   // select, while `schema.type` stays as declared. An empty list offers nothing to choose, so the object or array is
   // still edited through its own field
-  if ((type === 'object' || type === 'array') && hasConstantOptions) {
+  // Where only the branches of an `if` list the options, the schema of a field with no data holds none of them, so a
+  // type list is read as a select's here too, and an option selector is left out as it is once a value is picked. One
+  // beside a field with no `type` is kept where its options name types, as no field renders it without them
+  const branchesList =
+    !isSelectSchema &&
+    !isTypedInto &&
+    (isUnion || (offersOptions && componentName !== '')) &&
+    resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions !== undefined;
+  const isContainerSelect = (type === 'object' || type === 'array') && hasConstantOptions && !keepsFields;
+  if (isContainerSelect || (branchesList && isUnion)) {
+    componentName = 'StringField';
+  }
+  // A select or radios named for such a list offer the values a branch lists, which `NumberField` would cast: `'007'` to
+  // `7`. An alias the form registers a widget of its own under keeps its type's field, see `getFieldTypeForWidget()`
+  const picksListedValue =
+    widget === 'SelectWidget' ||
+    widget === 'RadioWidget' ||
+    ((widget === 'select' || widget === 'radio') && !Object.hasOwn(registry.widgets, widget));
+  if (componentName === 'NumberField' && picksListedValue && isUnion) {
     componentName = 'StringField';
   }
   // A schema that allows more than one type, or whose type was guessed from the form data of an `additionalProperties`
@@ -782,7 +833,25 @@ function getFieldComponent<
   // to handle, so the widget renders within it for the chosen one
   const hasGuessedType = hasSchemaMarker(schema, GUESSED_TYPE_FLAG);
   const isNamedWidget = !widget || typeof widget === 'string';
-  const mayDivert = globalFormOptions.useFallbackUiForUnsupportedType && !isSelectSchema;
+  // A select or radios named for a list offer the values of one branch too, which the value field for a pinned type,
+  // whose schema holds no `if`, can't read
+  const offersListed = () =>
+    isUnion &&
+    namesSelectOrRadio(widget) &&
+    (componentName === 'StringField' || componentName === 'BooleanField') &&
+    readListedOptions<T, S, F>(
+      schema,
+      undefined,
+      undefined,
+      registry,
+      undefined,
+      // As `BooleanField` reads them, which a branch that can't be resolved doesn't keep from rendering
+      componentName === 'BooleanField'
+        ? (each, eachUiSchema) => readBooleanOptions<T, S, F>(each, eachUiSchema, registry)
+        : undefined,
+    ) !== undefined;
+  const mayDivert =
+    globalFormOptions.useFallbackUiForUnsupportedType && !isSelectSchema && !branchesList && !offersListed();
   const optionsTakeOverSelector =
     mayDivert &&
     optionsTakeOverTypeSelector<T, S, F>(schema, registry.schemaUtils, namedField === fields.FallbackField);
@@ -791,7 +860,7 @@ function getFieldComponent<
     (isNamedWidget || hasGuessedType) &&
     !schema.enum &&
     !isConstant<S>(schema) &&
-    ((getUnionTypes<S>(schema) !== undefined && !optionsTakeOverSelector) || hasGuessedType);
+    ((isUnion && !optionsTakeOverSelector) || hasGuessedType);
   if (isDivertedToFallbackUi) {
     componentName = 'FallbackField';
   }
@@ -827,7 +896,10 @@ function getFieldComponent<
   /** An `anyOf`/`oneOf` that represents a select is rendered by the field for the schema's type as one control, rather
    * than by an option selector
    */
-  const rendersOptionSelector = xxxOfKey !== undefined && !isSelectSchema && !optionsGiveWayToField;
+  const rendersOptionSelector =
+    xxxOfKey !== undefined &&
+    (isSelectSchema ? offersOptions && isListedForData : !branchesList) &&
+    !optionsGiveWayToField;
   /** The types the schema says its value has, read only where the answer can matter — the two flags are what the one
    * reader below already requires, so they keep `getSchemaOwnTypes()` off the path of every ordinary union in every
    * form without the opt-in

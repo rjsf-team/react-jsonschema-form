@@ -147,6 +147,7 @@ import isObject, { isSchemaObject } from './isObject.ts';
 import isPlainObject from './isPlainObject.ts';
 import isWholeValueSelect from './isWholeValueSelect.ts';
 import joinClassNames from './joinClassNames.ts';
+import keepsOwnFields from './keepsOwnFields.ts';
 import labelValue from './labelValue.ts';
 import listboxAriaProps from './listboxAriaProps.ts';
 import localToUTC from './localToUTC.ts';
@@ -179,7 +180,7 @@ import replaceEqualDeep from './replaceEqualDeep.ts';
 import resolveDefaultWidget from './resolveDefaultWidget.ts';
 import resolveFieldPresentation from './resolveFieldPresentation.ts';
 import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
-import resolveUiSchema, { mergeOptionDefinitions } from './resolveUiSchema.ts';
+import resolveUiSchema, { definitionRefs, mergeOptionDefinitions } from './resolveUiSchema.ts';
 import {
   findFieldInSchema as findFieldInSchemaApi,
   findSelectedOptionInXxxOf as findSelectedOptionInXxxOfApi,
@@ -414,6 +415,7 @@ export {
   deepEquals,
   deepEqualsUndefinedAsMissing,
   DEFAULT_BOOLEAN_WIDGET,
+  definitionRefs,
   describeUnresolvedComponent,
   descriptionId,
   englishStringTranslator,
@@ -520,6 +522,7 @@ export {
   isSchemaObject,
   isWholeValueSelect,
   joinClassNames,
+  keepsOwnFields,
   labelValue,
   listboxAriaProps,
   localToUTC,

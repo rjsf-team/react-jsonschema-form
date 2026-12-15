@@ -170,6 +170,12 @@ export default function App() {
 
 You can override specific properties from `ui:definitions` by providing values at the field path. Local values are merged with definitions, with local values taking precedence.
 
+#### Options Merged From Two Lists
+
+An option a field offers by merging one of its own with one of an `allOf` entry, `then`, `else` or `dependencies` schema (see [`oneOf`, `anyOf`, and `allOf`](../json-schema/oneof.md#allof)) takes the `ui:definitions` entry of each `$ref` the two name. Where both entries set a value, that of the `then`, `else` or `dependencies` option wins, and the field's option's wins over an `allOf` entry's.
+A `then`, `else` or `dependencies` option that differs from the field's only in annotations such as `title` or `description` is the exception: the option is headed and named by its `title`, but its `ui:definitions` entry doesn't apply, so a `ui:title` there names neither.
+Where both options hold a `oneOf` or `anyOf` of their own, those lists are merged too, and each definition's `oneOf` or `anyOf` entries describe the options of its own list, whatever their place in the merged one. Entries in `uiSchema` describe the list of the field's option.
+
 #### oneOf/anyOf with Same Property Names
 
 When using `oneOf` or `anyOf` with branches that have properties with the same name, each branch's `$ref` maps to its own entry in `ui:definitions`, ensuring correct UI is applied:
@@ -670,7 +676,7 @@ Allows a user to provide labels for enum values in the schema. Can be an array (
 
 A map's keys are strings, so it names a string, number, boolean or `null` value by its `String()` form, and can't name an object or array value; use the array form for those. An object or array value without a name is labelled with its JSON.
 
-Where only the `then` and `else` of the field's `if` list its values, and the field has no `type` or one that allows an object, array or boolean, the array form counts the `enum` values of every branch, in the order the schema writes them. A value that two branches list counts once. On a boolean, the array names `true` first and `false` second instead, unless one branch's `enum` lists both, whose order it then follows.
+Where only the `then` and `else` of the field's `if` list its values, the array form counts the `enum` values of every branch, in the order the schema writes them. A value that two branches list counts once. On a boolean, the array names `true` first and `false` second instead, unless one branch's `enum` lists both, whose order it then follows.
 
 ```tsx
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
@@ -1204,9 +1210,8 @@ Because the third element in the `schema` does not have an associated element in
 
 :::
 
-Where the options are constants that only the `then` and `else` of the field's `if` list, and the field has no `type` or one that allows an object, array or boolean, the entries count the `anyOf` options of every branch, in the order the schema writes them.
+Where the options are constants that only the `then` and `else` of the field's `if` list, the entries count the `anyOf` options of every branch, in the order the schema writes them.
 An option that two branches list counts once.
-On a boolean, the options of the branch `true` takes come first, whichever branch that is.
 
 ### oneOf
 
