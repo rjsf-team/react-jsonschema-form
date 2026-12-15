@@ -702,25 +702,6 @@ function propertiesOf<S extends StrictRJSFSchema>(layers: readonly S[]): Map<str
   return properties;
 }
 
-/** Whether the property `key` of `value`, the data of the field written as `raw`, is hidden, so the value it holds is
- * dropped as a `false` property's is: its schema allows no value, and its own value is not what leaves it allowing
- * none, as `SchemaField` hides it and `omitExtraData()` drops its value
- */
-function hidesProperty<T, S extends StrictRJSFSchema, F extends FormContextType>(
-  schemaUtils: SchemaUtilsType<T, S, F>,
-  raw: S,
-  value: GenericObjectType,
-  key: string,
-  property: S,
-): boolean {
-  const held = asFieldValue<T>(value[key]);
-  if (held === undefined || !propertyAllowsNoValue<T, S, F>(schemaUtils, property, held)) {
-    return false;
-  }
-  const kept = schemaUtils.omitExtraData(raw, asFieldValue<T>(value));
-  return !isObject(kept) || !Object.hasOwn(kept, key);
-}
-
 /** The schema of a field that constrains nothing: an item at a position the old schema declared `true` or `false` at,
  * or a property either tree declares `true` */
 const UNCONSTRAINED = {};
@@ -1398,11 +1379,14 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
           newValue[key],
           fillsAlike,
         );
+        // A property whose schema now allows no value is hidden, and its value dropped as a `false` property's is,
+        // unless its own value is the cause, as `SchemaField` hides it and `omitExtraData()` drops its value
         if (
           isChanged &&
           !isChildEdited &&
           judgesAt(ctx, childPath, newValue[key], false) &&
-          hidesProperty(ctx.schemaUtils, newRaw, newValue, key, newSchema)
+          propertyAllowsNoValue<T, S, F>(ctx.schemaUtils, newSchema, asFieldValue<T>(newValue[key])) &&
+          !Object.hasOwn(Object(ctx.schemaUtils.omitExtraData(newRaw, asFieldValue<T>(newValue))), key)
         ) {
           next = DROP;
         } else if (isChanged) {
