@@ -2748,7 +2748,9 @@ export interface SchemaUtilsType<
   F extends FormContextType = FormContextType,
 > {
   /** Returns the `rootSchema` in the `SchemaUtilsType`: the object the `SchemaUtilsType` was created with, its `$ref`s
-   * as written, since each one is resolved against the `$id`s around it where it is looked up
+   * as written, since each one is resolved against the `$id`s around it where it is looked up. For a root holding a
+   * `$dynamicRef` or `$recursiveRef` its draft defines, it is the schema every method reads the root as, which means
+   * the same with `$ref`s alone: the one to hand a validator as the root of a schema a method returned
    *
    * @returns - The rootSchema
    */

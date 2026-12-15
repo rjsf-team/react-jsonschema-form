@@ -463,7 +463,7 @@ const UNLINKED = new WeakMap<object, WeakSet<object>>();
  * without this such a `$ref` names nothing there and holds for any data. Each document is added to `targets` under the
  * subschema it is compiled from, so a subschema several `$ref`s name is compiled once. A `$ref` to the whole root is
  * renamed to the key the module compiles the root under instead. An extra in which nothing is renamed is returned as it
- * is.
+ * is, and found again by `compiledFrom`, the root schema the caller compiles, whatever object it is read as.
  */
 function linkedToForm(
   extra: object,
@@ -472,10 +472,10 @@ function linkedToForm(
   targets: Map<unknown, GenericObjectType>,
   targetId: () => string,
   rootKey: unknown,
+  compiledFrom: object,
 ): object {
-  const root = reading.root.schema as object;
-  const unlinked = UNLINKED.get(root) ?? new WeakSet<object>();
-  UNLINKED.set(root, unlinked);
+  const unlinked = UNLINKED.get(compiledFrom) ?? new WeakSet<object>();
+  UNLINKED.set(compiledFrom, unlinked);
   if (unlinked.has(extra)) {
     return extra;
   }
@@ -536,6 +536,16 @@ function sizeOf(extra: object): string {
     SIZES.set(extra, size);
   }
   return size;
+}
+
+/** Returns the root as `getValidationSchemas()` lists it, which is what a form hands its validator: `schema`, or for
+ * one holding a `$dynamicRef` or `$recursiveRef` the schema with `$ref`s alone it is read as, which the other schemas
+ * listed point into. The list holds it under its key as an `$id`, in place of the `$id` `schema` has or lacks.
+ */
+function listedRoot<S extends StrictRJSFSchema>(schema: S, schemaMaps: Record<string, S>): GenericObjectType {
+  const { [ID_KEY]: _key, ...listed } = schemaMaps[schemaKey(schema)];
+  const { [ID_KEY]: id } = schema;
+  return id === undefined ? listed : { ...listed, [ID_KEY]: id };
 }
 
 /** Compiles a schema into a precompiled validator module. ata's
@@ -607,13 +617,14 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
       winners.set(id, extra);
     }
   }
-  const reading = readRoot(schema, winners);
+  const root = listedRoot(schema, schemaMaps);
+  const reading = readRoot(root, winners);
   const targets = new Map<unknown, GenericObjectType>();
   let targetCount = 0;
   const taken = new Set([...[...formIds].map(documentKey), ...reading.extras]);
   // A generated `$id` a `$ref` of the form or of an extra names would make that `$ref` resolve in the module where it
   // names nothing at runtime
-  JSON.stringify([schema, ...winners.values()], (key, value: unknown) => {
+  JSON.stringify([root, ...winners.values()], (key, value: unknown) => {
     if (key === REF_KEY && typeof value === 'string') {
       taken.add(documentKey(value));
     }
@@ -634,7 +645,9 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
     return { ...standalone(withoutId, reading), [ID_KEY]: key.startsWith('#') ? targetId() : key };
   });
   const rootKey = schemaKey(schema);
-  const bundled = [...winners].map(([id, extra]) => linkedToForm(extra, id, reading, targets, targetId, rootKey));
+  const bundled = [...winners].map(([id, extra]) =>
+    linkedToForm(extra, id, reading, targets, targetId, rootKey, schema),
+  );
   for (const [id, extra] of winners) {
     if (/^https?:\/\/json-schema\.org\//.test(id)) {
       logOnce(

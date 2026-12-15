@@ -14,6 +14,7 @@ import logOnce from './logOnce.ts';
 import mergeObjects from './mergeObjects.ts';
 import KeyedMemo from './schema/graph/keyedMemo.ts';
 import parseSchemaGraph, { stringKeyword } from './schema/graph/parseSchemaGraph.ts';
+import { writtenRef } from './schema/graph/staticRefs.ts';
 import { declaresNoKey } from './schema/graph/validationTargets.ts';
 import { resolveOwnRef } from './schema/retrieveSchema.ts';
 import { DEPENDENT_SCHEMA_KEYWORDS } from './schema/schemaKeywords.ts';
@@ -52,7 +53,7 @@ function recordDefinitionOrigin(merged: object, ref: string, local: unknown, def
  * definition is named by the definition it came from, where a `$ref` it still holds is one nothing has followed yet.
  */
 export function definitionRef(schema: unknown): string | undefined {
-  return stringKeyword(schema, RJSF_REF_KEY) ?? stringKeyword(schema, REF_KEY);
+  return stringKeyword(schema, RJSF_REF_KEY) ?? writtenRef(schema);
 }
 
 /** Returns the names of every `ui:definitions` entry for `schema`, those whose values win first: the one it is named by,
@@ -129,7 +130,7 @@ function offeredOptions<S extends StrictRJSFSchema>(
     if (isFollowed) {
       // A member naming a definition already followed is one whose `allOf` loops back to it. A branch is followed per
       // occurrence and `dependencies` key, as the keywords beside its `$ref` and the key choosing its option can differ
-      const visit = inBranch ? [node, dependencyKey] : [ref];
+      const visit = inBranch ? [node, dependencyKey] : [writtenRef(node)];
       if (followed.peek(visit)) {
         return;
       }

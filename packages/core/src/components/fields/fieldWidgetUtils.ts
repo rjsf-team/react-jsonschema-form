@@ -897,7 +897,7 @@ export function optionDefinitionRef<S extends StrictRJSFSchema>(
   option: S,
   uiSchemaDefinitions: object | undefined,
 ): string | undefined {
-  const ref: unknown = Reflect.get(option, RJSF_REF_KEY) ?? option.$ref;
+  const ref: unknown = Reflect.get(option, RJSF_REF_KEY) ?? definitionRefs(option)[0];
   return typeof ref === 'string' && uiSchemaDefinitions && Object.hasOwn(uiSchemaDefinitions, ref) ? ref : undefined;
 }
 

@@ -1,4 +1,5 @@
 import deepEquals from './deepEquals.ts';
+import readRootSchema from './schema/readRootSchema.ts';
 import retrieveSchema from './schema/retrieveSchema.ts';
 import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from './types.ts';
 
@@ -24,9 +25,11 @@ export default function createRootSchemaGuard<
     if (accepted.has(schema)) {
       return;
     }
+    const readRoot = readRootSchema<S>(rootSchema);
     if (
       !deepEquals(schema, rootSchema) &&
-      !deepEquals(schema, retrieveSchema(schemaContext, rootSchema, rootSchema, formData))
+      !deepEquals(schema, readRoot) &&
+      !deepEquals(schema, retrieveSchema(schemaContext, readRoot, readRoot, formData))
     ) {
       throw new Error(
         'The schema associated with the precompiled validator differs from the rootSchema provided for validation',

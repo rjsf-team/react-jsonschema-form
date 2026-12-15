@@ -294,6 +294,7 @@
   "react-19-2-required",
   "react-bootstrap-group-label-title-and-help-ids",
   "react-dom-peer-of-core",
+  "recursive-and-dynamic-refs-read-as-refs",
   "recursive-ref-defaults-stop-at-the-cycle",
   "ref-cycle-expansion-uses-expand-ref-cycle",
   "ref-to-id-under-unknown-keyword-throws",

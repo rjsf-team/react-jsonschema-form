@@ -7,7 +7,7 @@ It is not an AJV replacement. See the package [README](https://github.com/rjsf-t
 ## Differences from `@rjsf/validator-ajv8`
 
 - AJV-only options and extensions such as `AjvClass`, `$data`, `discriminator`, and `ajv-errors`'s `errorMessage` are not supported.
-- `$dynamicRef` and `$dynamicAnchor` are not currently supported by the underlying engine.
+- `$dynamicRef` and `$dynamicAnchor` are not currently supported by the underlying engine. A form validates a schema holding them all the same, since it hands the validator [the schema with `$ref`s alone it reads the root as](../json-schema/definitions.md#references-resolved-by-the-path-recursiveref-and-dynamicref). The validator called directly with the schema as written ignores them.
 - Error messages differ from AJV, and there is no `ajv-i18n` localizer equivalent. Use `transformErrors` to customize messages.
 - Precompiled-validator mode is not supported.
 - The wrapper normalizes `undefined` form-data values before validation and caches validators by schema id to make repeated RJSF `isValid()` calls safe.

@@ -113,3 +113,22 @@ export function keywordShape(key: string, value: unknown): 'map' | 'array' | 'si
   }
   return undefined;
 }
+
+/** Returns `token`, a key of a schema, escaped as a reference token of a JSON pointer */
+export function escapeToken(token: string): string {
+  return token.replaceAll('~', '~0').replaceAll('/', '~1');
+}
+
+/** Returns the key the reference token `token` of a JSON pointer names */
+export function unescapeToken(token: string): string {
+  return token.replaceAll('~1', '/').replaceAll('~0', '~');
+}
+
+/** Returns the percent-decoded `fragment` of a URI, or `undefined` where it is malformed */
+export function decodeFragment(fragment: string): string | undefined {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return undefined;
+  }
+}

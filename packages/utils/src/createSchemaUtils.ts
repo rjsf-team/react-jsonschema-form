@@ -24,6 +24,7 @@ import {
   retrieveSchema,
   sanitizeDataForNewSchema,
 } from './schema/index.ts';
+import readRootSchema, { readSchema, readSchemas } from './schema/readRootSchema.ts';
 import type {
   FieldFill,
   FormContextType,
@@ -89,12 +90,24 @@ class SchemaUtils<
   }
 
   /** Returns the `rootSchema` in the `SchemaUtilsType`: the object the `SchemaUtilsType` was created with, its `$ref`s
-   * as written, since each one is resolved against the `$id`s around it where it is looked up
+   * as written, since each one is resolved against the `$id`s around it where it is looked up. For a root holding a
+   * `$dynamicRef` or `$recursiveRef` its draft reads, it is the schema every API reads the root as, which says the same
+   * with `$ref`s alone: the one to hand a validator as the root of a schema these APIs returned
    *
    * @returns - The `rootSchema`
    */
   getRootSchema() {
-    return this.rootSchema;
+    return readRootSchema<S>(this.rootSchema);
+  }
+
+  /** Returns the schema a method reads in place of the `schema` it is handed, see `readSchema()` */
+  private read(schema: S): S {
+    return readSchema<S>(schema, this.rootSchema);
+  }
+
+  /** Returns the list a method reads in place of the `options` it is handed, see `readSchemas()` */
+  private readAll(options: S[]): S[] {
+    return readSchemas<S>(options, this.rootSchema);
   }
 
   /** Returns the `ValidatorType` in the `SchemaUtilsType`
@@ -142,7 +155,7 @@ class SchemaUtils<
    * @returns - True when the object takes keys beyond the ones its `properties` name
    */
   allowsAdditionalProperties(schema: S): boolean {
-    return allowsAdditionalProperties<S, F>(this.context, schema);
+    return allowsAdditionalProperties<S, F>(this.context, this.read(schema));
   }
 
   /** Checks whether the field described by `schema`, having the `uiSchema` and `formData`, supports expanding, an
@@ -155,7 +168,7 @@ class SchemaUtils<
    *          and has an allowed property name left to take
    */
   canExpand(schema: S, uiSchema?: UiSchema<T, S, F>, formData?: T): boolean {
-    return canExpand<T, S, F>(this.context, schema, uiSchema, formData);
+    return canExpand<T, S, F>(this.context, this.read(schema), uiSchema, formData);
   }
 
   /** Says whether `newSchema` constrains a field as `oldSchema` did, each `default` read as the one the defaults fill
@@ -168,7 +181,14 @@ class SchemaUtils<
    * @returns - Whether both schemas constrain the field alike
    */
   constrainsAlike(oldSchema: S, newSchema: S, oldFill?: FieldFill, newFill?: FieldFill): boolean {
-    return constrainsAlike<S, F>(this.context, oldSchema, newSchema, this.rootSchema, oldFill, newFill);
+    return constrainsAlike<S, F>(
+      this.context,
+      this.read(oldSchema),
+      this.read(newSchema),
+      this.getRootSchema(),
+      oldFill,
+      newFill,
+    );
   }
 
   /** Returns what the defaults hand the child of the field `schema` describes at `key`, a property name or an item's
@@ -180,7 +200,7 @@ class SchemaUtils<
    * @returns - What the defaults hand the child
    */
   childFillOf(schema: S, fill: FieldFill, key: string | number): FieldFill {
-    return childFillOf<S, F>(this.context, schema, this.rootSchema, fill, key);
+    return childFillOf<S, F>(this.context, this.read(schema), this.getRootSchema(), fill, key);
   }
 
   /** Finds the field specified by the `path` within the root or recursed `schema`. If there is no field for the specified
@@ -196,7 +216,7 @@ class SchemaUtils<
    *            `{ field: undefined, isRequired: undefined }` is returned.
    */
   findFieldInSchema(schema: S, path: SchemaFieldPath, formData?: T): FoundFieldType<S> {
-    return findFieldInSchema(this.context, this.rootSchema, schema, path, formData);
+    return findFieldInSchema(this.context, this.getRootSchema(), this.read(schema), path, formData);
   }
 
   /** Finds the option of `schema['any/oneOf']` a field renders for `formData`: with a discriminator, the option whose
@@ -212,7 +232,14 @@ class SchemaUtils<
    *            discriminator, or undefined if a discriminated list selects nothing
    */
   findSelectedOptionInXxxOf(schema: S, fallbackField: string, xxx: 'anyOf' | `oneOf`, formData?: T): S | undefined {
-    return findSelectedOptionInXxxOf(this.context, this.rootSchema, schema, fallbackField, xxx, formData);
+    return findSelectedOptionInXxxOf(
+      this.context,
+      this.getRootSchema(),
+      this.read(schema),
+      fallbackField,
+      xxx,
+      formData,
+    );
   }
 
   /** Returns the superset of `formData` that includes the given set updated to include any missing fields that have
@@ -245,9 +272,9 @@ class SchemaUtils<
     fieldState?: FormFieldState<S>,
   ): T | T[] | null | undefined {
     return getDefaultFormState<T, S, F>(this.context, {
-      schema,
+      schema: this.read(schema),
       formData,
-      rootSchema: this.rootSchema,
+      rootSchema: this.getRootSchema(),
       includeUndefinedValues,
       initialDefaultsGenerated,
       uiSchema,
@@ -264,7 +291,7 @@ class SchemaUtils<
    * @returns - The value the field is filled with, or `undefined` where there is none
    */
   getFilledDefault(schema: S, fill?: FieldFill): unknown {
-    return getFilledDefault<S, F>(this.context, schema, this.rootSchema, fill);
+    return getFilledDefault<S, F>(this.context, this.read(schema), this.getRootSchema(), fill);
   }
 
   /** Returns the default the field `schema` describes takes before the defaults fill it out, given `fill`, what they
@@ -275,7 +302,7 @@ class SchemaUtils<
    * @returns - The field's default, or `undefined` where it has none
    */
   getFieldDefault(schema: S, fill?: FieldFill): unknown {
-    return getFieldDefault<S, F>(this.context, schema, this.rootSchema, fill);
+    return getFieldDefault<S, F>(this.context, this.read(schema), this.getRootSchema(), fill);
   }
 
   /** Determines whether the combination of `schema` and `uiSchema` properties indicates that the label for the `schema`
@@ -288,7 +315,7 @@ class SchemaUtils<
    */
   getDisplayLabel(schema: S, uiSchema?: UiSchema<T, S, F>, globalOptions?: GlobalUISchemaOptions) {
     // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method answers as the deprecated function does through v7
-    return getDisplayLabel<T, S, F>(this.context, schema, uiSchema, this.rootSchema, globalOptions);
+    return getDisplayLabel<T, S, F>(this.context, this.read(schema), uiSchema, this.getRootSchema(), globalOptions);
   }
 
   /** Determines which of the given `options` provided most closely matches the `formData`.
@@ -316,12 +343,12 @@ class SchemaUtils<
   ): number {
     return getClosestMatchingOption<T, S, F>(
       this.context,
-      this.rootSchema,
+      this.getRootSchema(),
       formData,
-      options,
+      this.readAll(options),
       selectedOption,
       discriminatorField,
-      offeredBy,
+      offeredBy && this.read(offeredBy),
     );
   }
 
@@ -335,7 +362,13 @@ class SchemaUtils<
    * @returns - The firstindex of the matched option or 0 if none is available
    */
   getFirstMatchingOption(formData: T | undefined, options: S[], discriminatorField?: string): number {
-    return getFirstMatchingOption<T, S, F>(this.context, formData, options, this.rootSchema, discriminatorField);
+    return getFirstMatchingOption<T, S, F>(
+      this.context,
+      formData,
+      this.readAll(options),
+      this.getRootSchema(),
+      discriminatorField,
+    );
   }
 
   /** Reads the value at `path` within a schema, additionally retrieving `$ref`s as needed to resolve
@@ -351,8 +384,8 @@ class SchemaUtils<
   getFromSchema(schema: S, path: SchemaFieldPath, defaultValue: T | S): T | S {
     return getFromSchema<T, S, F>(
       this.context,
-      this.rootSchema,
-      schema,
+      this.getRootSchema(),
+      this.read(schema),
       path,
       // @ts-expect-error TS2769: No overload matches this call
       defaultValue,
@@ -366,7 +399,7 @@ class SchemaUtils<
    * @returns - True if schema/uiSchema contains an array of files, otherwise false
    */
   isFilesArray(schema: S, uiSchema?: UiSchema<T, S, F>) {
-    return isFilesArray<T, S, F>(this.context, schema, uiSchema, this.rootSchema);
+    return isFilesArray<T, S, F>(this.context, this.read(schema), uiSchema, this.getRootSchema());
   }
 
   /** Checks to see if the `schema` combination represents a multi-select
@@ -375,7 +408,7 @@ class SchemaUtils<
    * @returns - True if schema contains a multi-select, otherwise false
    */
   isMultiSelect(schema: S) {
-    return isMultiSelect<T, S, F>(this.context, schema, this.rootSchema);
+    return isMultiSelect<T, S, F>(this.context, this.read(schema), this.getRootSchema());
   }
 
   /** Checks to see if the `schema` combination represents a select
@@ -384,7 +417,7 @@ class SchemaUtils<
    * @returns - True if schema contains a select, otherwise false
    */
   isSelect(schema: S) {
-    return isSelect<T, S, F>(this.context, schema, this.rootSchema);
+    return isSelect<T, S, F>(this.context, this.read(schema), this.getRootSchema());
   }
   /**
    * The function takes a `schema` and `formData` and returns a copy of the formData with any fields not defined in the schema removed.
@@ -397,7 +430,7 @@ class SchemaUtils<
    * @returns The new form data, with any fields not defined in the schema removed
    */
   omitExtraData(schema: S, formData?: T, fieldState?: FormFieldState<S>): T | undefined {
-    return omitExtraData<T, S, F>(this.context, schema, this.rootSchema, formData, fieldState);
+    return omitExtraData<T, S, F>(this.context, this.read(schema), this.getRootSchema(), formData, fieldState);
   }
 
   /** Retrieves an expanded schema that has had all of its conditions, additional properties, references and
@@ -413,13 +446,14 @@ class SchemaUtils<
   retrieveSchema(schema: S, rawFormData?: T, resolveAnyOfOrOneOfRefs?: boolean, selectedOption?: number) {
     // `Form` renders an error for a non-object schema instead of throwing, so one reaches here despite the type, and a
     // `WeakMap` refuses it as a key
-    const cacheKey = schema !== null && typeof schema === 'object' ? schema : undefined;
+    const read = this.read(schema);
+    const cacheKey = read !== null && typeof read === 'object' ? read : undefined;
     const slot = `${Boolean(resolveAnyOfOrOneOfRefs)}|${selectedOption}`;
     const results = cacheKey && this.lastRetrievedSchemas.get(cacheKey);
     const retrieved = retrieveSchema<T, S, F>(
       this.context,
-      schema,
-      this.rootSchema,
+      read,
+      this.getRootSchema(),
       rawFormData,
       resolveAnyOfOrOneOfRefs,
       selectedOption,
@@ -447,7 +481,14 @@ class SchemaUtils<
    * @returns - A function returning the title of the field at a data path
    */
   getFieldTitleLookup(formData?: T, uiSchema?: UiSchema<T, S, F>, formContext?: F, fieldState?: FormFieldState<S>) {
-    return createFieldTitleLookup<T, S, F>(this.context, this.rootSchema, formData, uiSchema, formContext, fieldState);
+    return createFieldTitleLookup<T, S, F>(
+      this.context,
+      this.getRootSchema(),
+      formData,
+      uiSchema,
+      formContext,
+      fieldState,
+    );
   }
 
   /** Returns an `ErrorSchema` holding a required error for every field marked `ui:required: true` (via
@@ -471,7 +512,7 @@ class SchemaUtils<
   ) {
     return getUiRequiredErrorSchema<T, S, F>(
       this.context,
-      this.rootSchema,
+      this.getRootSchema(),
       uiSchema,
       formData,
       uiSchemaDefinitions,
@@ -498,7 +539,13 @@ class SchemaUtils<
    *      data, and a copy of that `const` where the data holds the old schema's
    */
   sanitizeDataForNewSchema(newSchema?: S, oldSchema?: S, data?: unknown): T {
-    return sanitizeDataForNewSchema(this.context, this.rootSchema, newSchema, oldSchema, data);
+    return sanitizeDataForNewSchema(
+      this.context,
+      this.getRootSchema(),
+      newSchema && this.read(newSchema),
+      oldSchema && this.read(oldSchema),
+      data,
+    );
   }
 }
 

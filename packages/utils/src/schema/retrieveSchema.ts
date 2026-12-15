@@ -80,6 +80,7 @@ import type { GuardChain, Provenance } from './graph/provenance.ts';
 import { childField, collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge, FieldPosition } from './graph/recursionRule.ts';
 import { schemaFrom, schemaOfBoolean } from './graph/schemaFrom.ts';
+import { writtenRef, WRITTEN_REF_KEY } from './graph/staticRefs.ts';
 import { declaresProperties, pointerTo, scoringTarget, targetOf, withVariantId } from './graph/validationTargets.ts';
 import {
   constrainsValue,
@@ -684,19 +685,18 @@ function findOwnRef<S extends StrictRJSFSchema = RJSFSchema>(
     return { resolved: known.resolved, target: known.target };
   }
   const { graph, id } = ownRefNode<S>(rootGraph, schema, ref);
-  const found = ownRefAt<S>(graph, id, schema, ref, customMergeAllOf);
+  const found = ownRefAt<S>(graph, id, schema, customMergeAllOf);
   if (!('error' in found)) {
     ownRefs.set(keys, found);
   }
   return found;
 }
 
-/** Returns the own `$ref` `ref` of `schema` resolved from the node `id` declaring it, as `findOwnRef()` answers it */
+/** Returns the own `$ref` of `schema` resolved from the node `id` declaring it, as `findOwnRef()` answers it */
 function ownRefAt<S extends StrictRJSFSchema>(
   graph: SchemaGraph<S>,
   id: NodeId,
   schema: S,
-  ref: string,
   customMergeAllOf: CustomMergeAllOf<S> | undefined,
 ): OwnRef<S> {
   const node = graph.node(id);
@@ -708,11 +708,12 @@ function ownRefAt<S extends StrictRJSFSchema>(
     return { error: target.message };
   }
   const definition = refDefinition<S>(graph, id, customMergeAllOf);
-  const siblings = withoutKeys(schema, REF_KEY);
+  const siblings = withoutKeys(schema, REF_KEY, WRITTEN_REF_KEY);
+  const name = writtenRef(schema);
   const resolved: S =
     conjunctionOf<S>(graph, id) === undefined
-      ? { ...definition, ...siblings, [RJSF_REF_KEY]: ref }
-      : { ...conjoinDefinition(schema, siblings, definition, customMergeAllOf), [RJSF_REF_KEY]: ref };
+      ? { ...definition, ...siblings, [RJSF_REF_KEY]: name }
+      : { ...conjoinDefinition(schema, siblings, definition, customMergeAllOf), [RJSF_REF_KEY]: name };
   return { resolved, target: target?.kind === 'schema' ? target.raw : undefined };
 }
 
@@ -798,7 +799,7 @@ export function resolveMergedOwnRef<S extends StrictRJSFSchema = RJSFSchema>(
   if (known !== undefined && isSchemaObject<S>(known.resolved)) {
     return known.resolved;
   }
-  const found = required<S>(ownRefAt<S>(graph, declaring.node, schema, ref, customMergeAllOf));
+  const found = required<S>(ownRefAt<S>(graph, declaring.node, schema, customMergeAllOf));
   ownRefs.set(keys, found);
   return found.resolved;
 }

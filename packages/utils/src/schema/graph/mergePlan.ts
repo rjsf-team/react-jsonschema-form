@@ -53,6 +53,7 @@ import type { KeepsOpen, ResolveRef } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
+import { writtenRef, WRITTEN_REF_KEY } from './staticRefs.ts';
 import {
   declaredProperties,
   declaresNoKey,
@@ -1186,7 +1187,7 @@ function ownProviders<S extends StrictRJSFSchema>(
 ): Map<string | symbol, Provider<S>> {
   const providers = new Map<string | symbol, Provider<S>>();
   for (const key of Reflect.ownKeys(node.raw)) {
-    if (key !== REF_KEY) {
+    if (key !== REF_KEY && key !== WRITTEN_REF_KEY) {
       providers.set(key, { node, refPath });
     }
   }
@@ -1849,8 +1850,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
       // `not` beside it would
       Reflect.set(schema, NOT_KEY, {});
     }
-    const ref: unknown = Reflect.get(node.raw, REF_KEY);
-    if (typeof ref === 'string') {
+    const ref = writtenRef(node.raw);
+    if (ref !== undefined) {
       Reflect.set(schema, RJSF_REF_KEY, ref);
       const refs: unknown = Reflect.get(node.raw, MERGED_REFS_KEY);
       if (refs !== undefined) {
