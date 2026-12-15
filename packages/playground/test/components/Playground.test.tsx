@@ -105,4 +105,11 @@ describe('Playground', () => {
 
     expect(container.querySelector('#rjsf_options_defaultFormStateBehavior_constAsDefaults')).toHaveValue('');
   });
+
+  it('gives each form landmark a distinct accessible name', () => {
+    renderPlayground();
+
+    expect(screen.getByRole('form', { name: 'Form Options' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Demo Form' })).toBeInTheDocument();
+  });
 });

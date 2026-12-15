@@ -191,6 +191,10 @@ export interface FormProps<
   tagName?: ElementType;
   /** The value of this prop will be passed to the `target` HTML attribute on the form */
   target?: string;
+  /** The value of this prop will be passed to the `aria-label` HTML attribute on the form */
+  'aria-label'?: string;
+  /** The value of this prop will be passed to the `aria-labelledby` HTML attribute on the form */
+  'aria-labelledby'?: string;
   // Errors and validation
   /** Formerly the `validate` prop; Takes a function that specifies custom validation rules for the form */
   customValidate?: CustomValidator<Uninferred<T>, S, F>;
@@ -551,6 +555,8 @@ function Form<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends Fo
     autoComplete,
     enctype,
     acceptCharset,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
     noHtml5Validate = false,
     disabled,
     readonly,
@@ -617,6 +623,8 @@ function Form<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends Fo
         autoComplete={autoComplete}
         encType={enctype}
         acceptCharset={acceptCharset}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         noValidate={noHtml5Validate}
         onSubmit={model.handleSubmit}
         ref={setFormElement}
