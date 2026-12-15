@@ -310,7 +310,7 @@ Once a new major lands on `main`, freeze the outgoing major's docs:
    Until the new major's first stable release (e.g. `7.0.0`) is published, also give the frozen version `banner: 'none'`: until then, npm's `latest` tag still installs the frozen major, so its docs are the ones that match.
 3. Check that `pnpm --filter ./packages/docs build` passes and that the version dropdown links the frozen pages.
 
-Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`, as do the codemod commands in `packages/codemod/README.md` and `packages/codemod/skills/rjsf-v7-upgrade/`. `.claude-plugin/marketplace.json` installs the codemod's Claude Code and Codex plugin from the same tag.
+Until then, a prerelease is published under npm's `next` tag, so the install commands in `packages/docs/docs/00-introduction.mdx` and the package READMEs name each `@rjsf/*` package with `@next`, as do the codemod commands in `packages/codemod/README.md`, `packages/codemod/skills/rjsf-v7-upgrade/`, `packages/docs/docs/migration-guides/v7.x upgrade guide.mdx` and the agent files' preamble in `packages/docs/plugins/upgrade-guide/outputs.js`. `.claude-plugin/marketplace.json` installs the codemod's Claude Code and Codex plugin from the same tag.
 When the new major's first stable release is published, remove that `banner: 'none'`, so the frozen docs show Docusaurus's "no longer actively maintained" banner, drop the `@next` from all of those commands, and remove `"version": "next"` from the marketplace file.
 
 After that, fix the outgoing major's docs in its `versioned_docs/version-<x.y.z>/` copy, not in `packages/docs/docs`.

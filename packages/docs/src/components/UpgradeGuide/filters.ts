@@ -31,6 +31,8 @@ export interface Entry {
   related: string[];
   /** The IDs of the console warnings RJSF logs for this entry's v6 code, which `setWarningOptions()` can make throw. */
   warning: string[];
+  /** The codemod transform that rewrites or reports this entry's v6 code. */
+  codemod?: string;
   permalink: string;
 }
 
@@ -345,6 +347,7 @@ export function toMarkdownDocument(
       `- affects: ${codeList(entry.affects)}${entry.deprecated ? '; deprecated' : ''}`,
       `- packages: ${codeList(entry.packages)}`,
       ...(entry.warning.length ? [`- warning: ${codeList(entry.warning)}`] : []),
+      ...(entry.codemod ? [`- codemod: \`${entry.codemod}\``] : []),
       `- source: ${markdownUrl(entry, page.origin)}`,
     ];
     const body = texts[index].replace(FRONT_MATTER, '').trim();

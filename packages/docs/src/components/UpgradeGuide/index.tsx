@@ -4,6 +4,7 @@ import { useHistory, useLocation } from '@docusaurus/router';
 import MDXContent from '@theme/MDXContent';
 
 import { DEPRECATIONS, byHeading, headingNumber } from '../../../plugins/upgrade-guide/vocabulary.js';
+import { CodemodTransform } from './CodemodTransform.tsx';
 import {
   CORE_ONLY,
   NO_FILTERS,
@@ -243,6 +244,7 @@ const Row = memo(function Row({
         <InlineMarkdown text={entry.description} />
       </p>
       <WarnsAs ids={entry.warning} className={styles.description} />
+      <CodemodTransform name={entry.codemod} className={styles.description} />
       {isOpen && (
         <EntryBody
           entry={entry}

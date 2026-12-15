@@ -20,7 +20,7 @@ const ORDER_RULE =
   'Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`.';
 
 const CODEMOD_RULE =
-  "An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet.";
+  'An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; run it with `npx @rjsf/codemod@next v7 src/`.';
 
 /**
  * @typedef {import('./resolve.js').ResolvedVersion} ResolvedVersion
