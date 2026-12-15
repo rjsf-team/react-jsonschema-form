@@ -2245,6 +2245,31 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(retrieveSchema(context, option, root).properties).toEqual({ k: string, a: string, x: string });
       },
     );
+    it.each([
+      ['inline', 'a $ref'],
+      ['a $ref', 'inline'],
+      ['a $ref', 'a $ref'],
+    ])(
+      "keeps the field's version of a property its definition gives %s and an allOf entry's gives %s, its type another",
+      (own, other) => {
+        const spelled = (type: 'string' | 'number', spelling: string): RJSFSchema =>
+          spelling === 'inline' ? { type } : { $ref: `#/definitions/${type}` };
+        const defs = {
+          string,
+          number: { type: 'number' },
+          A: { properties: { k: spelled('string', own), a: string } },
+          X: { properties: { k: spelled('number', other), x: string } },
+        } as RJSFSchema['definitions'];
+        const field: RJSFSchema = { type: 'object', ...under.allOf(named('A'), named('X')) };
+        const root: RJSFSchema = { definitions: defs, properties: { p: field } };
+        const context = { validator: testValidator };
+        const [option] = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
+        const { properties } = retrieveSchema(context, option, root);
+        expect(Object.keys(properties!).sort()).toEqual(['a', 'k', 'x']);
+        const k = retrieveSchema(context, properties!.k as RJSFSchema, root);
+        expect(JSON.parse(JSON.stringify(k))).toEqual(string);
+      },
+    );
     it.each<[string, RJSFSchema, RJSFSchema, boolean]>([
       ['items an array can be empty of', { items: string }, { items: { type: 'number' } }, true],
       ['items an array has to hold', { items: string, minItems: 1 }, { items: { type: 'number' } }, false],
