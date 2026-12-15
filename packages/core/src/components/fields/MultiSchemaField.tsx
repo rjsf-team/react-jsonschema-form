@@ -466,7 +466,9 @@ function AnyOfField<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
 
 export default AnyOfField;
 
-/** The keywords of an option's field that render nothing of their own once its properties are gone */
+/** The keywords of an option's field that render nothing of their own once its properties are gone, as a vendor's
+ * `x-` extension doesn't either
+ */
 const RENDERS_NO_FIELD = new Set([
   'type',
   'properties',
@@ -492,6 +494,8 @@ const RENDERS_NO_FIELD = new Set([
   'dependentRequired',
   'const',
   'enum',
+  // ajv-errors' messages, shown on the fields they're about
+  'errorMessage',
 ]);
 
 /** Returns `option` without the properties `parent` declares, or null where it declares every one and the option holds
@@ -509,7 +513,9 @@ function withoutPropertiesOf<S extends StrictRJSFSchema>(parent: S, option: S, n
   if (kept.length === properties.length) {
     return option;
   }
-  return !namesField && kept.length === 0 && Object.keys(option).every((keyword) => RENDERS_NO_FIELD.has(keyword))
+  return !namesField &&
+    kept.length === 0 &&
+    Object.keys(option).every((keyword) => RENDERS_NO_FIELD.has(keyword) || keyword.startsWith('x-'))
     ? null
     : { ...option, properties: Object.fromEntries(kept) };
 }

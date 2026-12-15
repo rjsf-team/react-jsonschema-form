@@ -8048,9 +8048,11 @@ describe('oneOf with a precompiled validator', () => {
       expect(node.querySelectorAll('fieldset')).toHaveLength(1);
     });
 
-    it.each<[string, RJSFSchema, boolean]>([
+    it.each<[string, RJSFSchema & { 'x-order'?: number }, boolean]>([
       ['no box for an option declaring nothing else', {}, false],
       ['no box for an option only bounding the object besides', { minProperties: 1, not: { required: ['x'] } }, false],
+      ["no box for an option giving ajv-errors' errorMessage besides", { errorMessage: 'pick one' }, false],
+      ['no box for an option giving a vendor extension besides', { 'x-order': 1 }, false],
       [
         "the option's box for one declaring another property",
         { properties: { kind: { const: 'a' }, extra: { type: 'string' } } },
