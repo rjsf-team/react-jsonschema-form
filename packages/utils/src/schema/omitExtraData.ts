@@ -5,6 +5,7 @@ import {
   patternRegExp,
 } from '../additionalPropertiesUtils.ts';
 import allowsNoValue from '../allowsNoValue.ts';
+import allowsNoValueUntyped from '../allowsNoValueUntyped.ts';
 import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
@@ -24,6 +25,7 @@ import {
   THEN_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../constants.ts';
+import declaredWithoutOwnValue from '../declaredWithoutOwnValue.ts';
 import getRenderedOptionSchema from '../getRenderedOptionSchema.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
@@ -33,7 +35,6 @@ import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
 import { withoutConstants } from '../keepsOwnFields.ts';
-import ownValueRejectedAt from '../ownValueRejectedAt.ts';
 import rendersOwnFieldBesideOption from '../rendersOwnFieldBesideOption.ts';
 import setOwn from '../setOwn.ts';
 import type {
@@ -100,6 +101,16 @@ function dataOf(value: unknown): unknown {
  * entry qualifies and no option is chosen
  */
 const UNCONDITIONAL: PlanPolicy = { allOf: true, conditions: false };
+
+/** The branch the `if` of `schema` applies whatever the value: its `then` where every value meets the `if` (`true` or
+ * `{}`), its `else` where none does (`false`)
+ */
+function constantBranch<S extends StrictRJSFSchema>({ if: condition, then, else: otherwise }: S): unknown {
+  if (condition === true || (isObject(condition) && Object.keys(condition).length === 0)) {
+    return then;
+  }
+  return condition === false ? otherwise : undefined;
+}
 
 /** The keywords whose presence makes `retrieveSchema()` merge other schemas into a field or stub its data's extra keys */
 const MERGING_KEYWORDS = new Set([
@@ -392,11 +403,14 @@ export default function omitExtraData<
   }
 
   /** Whether the field of `fieldSchema` allows no value whatever it holds: read with none of its `if` branches,
-   * `dependencies` entries or options applied, which are what the value it holds decides
+   * `dependencies` entries or options applied, which are what the value it holds decides, but the branch of an `if`
+   * that every value meets or none does, which no value decides
    */
   function allowsNoValueOfAny(fieldSchema: S): boolean {
     const { graph, seeds } = fieldOf<S>(parseSchemaGraph<S>(rootSchema), fieldSchema);
-    return allowsNoValue<S>(buildPlan<S, F>({ context, graph, seeds, policy: UNCONDITIONAL }).schema);
+    const { schema: planned } = buildPlan<S, F>({ context, graph, seeds, policy: UNCONDITIONAL });
+    const branch = constantBranch(planned);
+    return allowsNoValue<S>(planned) || branch === false || (isSchemaObject<S>(branch) && allowsNoValueOfAny(branch));
   }
 
   /** Whether the field of `fieldSchema` renders it as written, so retrieving it would hand it back unchanged: it has one
@@ -469,8 +483,11 @@ export default function omitExtraData<
     if (guessed && hasSchemaMarker(retrieved, GUESSED_TYPE_FLAG)) {
       return data;
     }
-    // A value the field's own `if`, `dependencies` or options make it reject is kept, for the validator to report
-    if (allowsNoValue<S>(retrieved) && allowsNoValueOfAny(above?.writtenOption ?? field)) {
+    // A value the field's own `if`, `dependencies` or options make it reject is kept for the validator to report where
+    // the user can correct it: where the field has a type for the form to render a control by, or is an array item,
+    // whose row the user can remove
+    const rendersNoControl = typeof place?.key !== 'number' && allowsNoValueUntyped<S>(retrieved);
+    if (allowsNoValue<S>(retrieved) && (rendersNoControl || allowsNoValueOfAny(above?.writtenOption ?? field))) {
       return undefined;
     }
     if (
@@ -522,15 +539,12 @@ export default function omitExtraData<
         check.shown.push({ retrieved, list: written, index: shownIndex });
       }
     }
-    const writtenOption = isSchemaObject<S>(shownOption) ? shownOption : undefined;
-    if (shownOption !== undefined && shownOption !== false) {
+    // An option written as `true` is read as `{}`, as it is retrieved
+    const optionSchema = shownOption === true ? schemaFrom(rootSchema, {}) : shownOption;
+    const writtenOption = isSchemaObject<S>(optionSchema) ? optionSchema : undefined;
+    if (writtenOption) {
       optionIndex = shownIndex;
-      option = retrieveSchema<unknown, S, F>(
-        context,
-        isSchemaObject<S>(shownOption) ? shownOption : schemaFrom(rootSchema, {}),
-        rootSchema,
-        data,
-      );
+      option = retrieveSchema<unknown, S, F>(context, writtenOption, rootSchema, data);
       if (!rendersOwnFieldBesideOption<S>(retrieved, option)) {
         const ref = getValidationTarget<S>(option, rootSchema).$ref;
         return ref !== undefined && shownAbove.includes(ref)
@@ -972,17 +986,18 @@ export default function omitExtraData<
     for (const [key, property] of Object.entries(own.properties ?? {})) {
       if (Object.hasOwn(data, key) && takes(key, property)) {
         const isRequired = required.includes(key);
-        const value = omit(property, data[key], { parent: place, key }, isRequired);
-        // A value a condition of the object reads to leave its property allowing none is kept whole, as the form keeps
-        // its control: the validator reports it, where dropping it would submit the form without it. An optional
-        // object holding only empty values holds nothing to report, so it is dropped as `omit()` drops it elsewhere
-        const isKept =
-          value !== undefined ||
-          (data[key] !== undefined &&
-            !isEmptyOptional(data[key], isRequired) &&
-            ownValueRejectedAt(retriever, own, data, key));
-        if (isKept) {
-          setOwn(kept, key, value ?? data[key]);
+        const propertyPlace = { parent: place, key };
+        let value = omit(property, data[key], propertyPlace, isRequired);
+        // A value a condition of the object reads to leave its property allowing none is kept where the form renders
+        // the property's control, pruned as the property is declared without it, for the validator to report, where
+        // dropping it would submit the form without it. An optional object holding only empty values holds nothing
+        // to report, so it is dropped as `omit()` drops it elsewhere
+        if (value === undefined && data[key] !== undefined && !isEmptyOptional(data[key], isRequired)) {
+          const declared = declaredWithoutOwnValue(retriever, own, data, key);
+          value = declared && omit(declared, data[key], propertyPlace, isRequired);
+        }
+        if (value !== undefined) {
+          setOwn(kept, key, value);
         }
       }
     }

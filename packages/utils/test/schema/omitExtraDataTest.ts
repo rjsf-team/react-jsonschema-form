@@ -1695,11 +1695,36 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
 
         it.each<[string, RJSFSchema]>([
           ['the then of its own if', { type: 'string', if: { const: 'b' }, then: never }],
-          ['the then of its own if, with no type', { if: { const: 'b' }, then: never }],
           ['the else of its own if', { type: 'string', if: { const: 'ok' }, else: never }],
         ])('keeps a value that makes %s reject it', (__, s) => {
           const data = { s: 'b', t: 'y' };
           expect(omit(within({ s, t: { type: 'string' } }), data)).toEqual(data);
+        });
+
+        it.each<[string, RJSFSchema]>([
+          ['then', { if: { const: 'b' }, then: never }],
+          ['else', { if: { const: 'ok' }, else: never }],
+        ])('drops a value with no type that its own %s rejects, as the form renders no control for it', (__, s) => {
+          expect(omit(within({ s, t: { type: 'string' } }), { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+          expect(omit({ $defs: { Never: false }, ...s }, 'b')).toBeUndefined();
+        });
+
+        it('keeps an array item with no type that its own then rejects, as its row can be removed', () => {
+          const schema = within({ a: { type: 'array', items: { if: { const: 'b' }, then: never } } });
+          expect(omit(schema, { a: ['a', 'b'] })).toEqual({ a: ['a', 'b'] });
+        });
+
+        it.each<[string, RJSFSchema]>([
+          ['then of an if every value meets', { type: 'string', if: {}, then: never }],
+          ['then of an if that is true', { type: 'string', if: true, then: never }],
+          ['else of an if that is false', { type: 'string', if: false, else: never }],
+        ])('drops a value the %s rejects, which no value decides', (__, s) => {
+          expect(omit(within({ s, t: { type: 'string' } }), { s: 'b', t: 'y' })).toEqual({ t: 'y' });
+        });
+
+        it('keeps a value the then of an if that is false never applies to', () => {
+          const schema = within({ s: { type: 'string', if: false, then: never }, t: { type: 'string' } });
+          expect(omit(schema, { s: 'b', t: 'y' })).toEqual({ s: 'b', t: 'y' });
         });
 
         it('keeps an object a dependencies entry rejects, without its extra keys', () => {
@@ -1749,13 +1774,42 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           }
         });
 
-        it('keeps a property whose own value makes a condition of its parent reject it', () => {
+        it('keeps a property whose own value makes a condition of its parent reject it, beside its type', () => {
+          const schema = within(
+            { s: { type: 'string' }, t: { type: 'string' } },
+            {
+              if: { properties: { s: { const: 'b' } }, required: ['s'] },
+              then: { properties: { s: { allOf: [never] } } },
+            },
+          );
+          expect(omit(schema, { s: 'b', t: 'y' })).toEqual({ s: 'b', t: 'y' });
+          expect(omit(schema, { s: 'c', t: 'y' })).toEqual({ s: 'c', t: 'y' });
+        });
+
+        it('keeps a property a condition of its parent reading its value makes this schema only where it keeps its type', () => {
           const schema = within(
             { s: { type: 'string' }, t: { type: 'string' } },
             { if: { properties: { s: { const: 'b' } }, required: ['s'] }, then: { properties: { s: never } } },
           );
-          expect(omit(schema, { s: 'b', t: 'y' })).toEqual({ s: 'b', t: 'y' });
-          expect(omit(schema, { s: 'c', t: 'y' })).toEqual({ s: 'c', t: 'y' });
+          // `false` written in place replaces the property, leaving no type for the form to render a control by,
+          // where a `$ref` merges beside the type
+          expect(omit(schema, { s: 'b', t: 'y' })).toEqual(never === false ? { t: 'y' } : { s: 'b', t: 'y' });
+        });
+
+        it('prunes a property whose own value makes a condition of its parent reject it as declared without it', () => {
+          const box: RJSFSchema = { type: 'object', properties: { y: { type: 'string' } } };
+          const schema = within(
+            { a: box, b: box, c: { type: 'array', items: box } },
+            {
+              if: { required: ['a', 'b', 'c'] },
+              then: { properties: { b: { allOf: [never] }, c: { allOf: [never] } } },
+            },
+          );
+          expect(omit(schema, { a: { y: 'q' }, b: { y: 'z', extra: 1 }, c: [{ y: 'z', extra: 1 }] })).toEqual({
+            a: { y: 'q' },
+            b: { y: 'z' },
+            c: [{ y: 'z' }],
+          });
         });
 
         it('drops a property a condition of its parent reading another property rejects', () => {
@@ -1771,7 +1825,7 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           const box: RJSFSchema = { type: 'object', properties: { y: { type: 'string' } } };
           const schema = within(
             { a: box, b: box },
-            { if: { required: ['a', 'b'] }, then: { properties: { b: never } } },
+            { if: { required: ['a', 'b'] }, then: { properties: { b: { allOf: [never] } } } },
           );
           for (const b of [{}, { y: undefined }, { y: '' }]) {
             expect(omit(schema, { a: { y: 'q' }, b })).toEqual({ a: { y: 'q' } });
@@ -1796,6 +1850,20 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
                 expect(omit(schema, { k: 'one', y: 'b', extra: 1 })).toEqual({ k: 'one', y: 'b' });
                 expect(omit(schema, { k: 'one', y: 'c', extra: 1 })).toEqual({ k: 'one', y: 'c' });
               }
+            }
+          },
+        );
+
+        it.each(['anyOf', 'oneOf'] as const)(
+          'reads a shown option of an %s written as true as the option {}, beside a then that rejects the object',
+          (key) => {
+            const other: RJSFSchema = { properties: { z: { type: 'string' } }, required: ['z'] };
+            const rest = { if: { properties: { s: { const: 'b' } }, required: ['s'] }, then: never };
+            for (const option of [true, {}]) {
+              const typed = within({ s: { type: 'string' } }, { ...rest, [key]: [option, other] });
+              expect(omit(typed, { s: 'b' })).toEqual({ s: 'b' });
+              // With no type, the object renders only the option selector, which can't correct the value
+              expect(omit({ $defs: { Never: false }, ...rest, [key]: [option, other] }, { s: 'b' })).toBeUndefined();
             }
           },
         );

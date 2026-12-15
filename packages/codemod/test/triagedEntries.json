@@ -255,6 +255,7 @@
   "object-field-template-property-type-is-generic",
   "object-field-template-spreads-add-button-props",
   "object-or-array-select-displays-its-label",
+  "omit-extra-data-drops-a-rejected-value-no-control-shows",
   "omit-extra-data-drops-keys-a-false-pattern-matches",
   "omit-extra-data-drops-keys-no-untyped-option-property-renders",
   "omit-extra-data-keeps-a-const-option-value-whole",

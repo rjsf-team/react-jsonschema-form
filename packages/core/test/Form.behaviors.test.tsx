@@ -855,6 +855,73 @@ describe('omitExtraData on submit', () => {
     });
   });
 
+  describe('a loaded value a condition of its parent reading it makes the property allow none (#6167)', () => {
+    const parentReading = (never: RJSFSchema | false): RJSFSchema => ({
+      $defs: { Never: false },
+      type: 'object',
+      properties: { s: { type: 'string' }, t: { type: 'string' } },
+      if: { properties: { s: { const: 'b' } }, required: ['s'] },
+      then: { properties: { s: never } },
+    });
+
+    it('is dropped where the property becomes false, which leaves no control to correct it with', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: parentReading(false),
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('is kept and reported where the property keeps its type and control, until the user corrects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: parentReading({ $ref: '#/$defs/Never' }),
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      expect(input).toHaveValue('b');
+
+      await user.clear(input);
+      await user.type(input, 'a');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { s: 'a', t: 'y' } }),
+        expect.anything(),
+      );
+    });
+
+    it('is dropped where its own then makes a property with no type allow none, which renders no control', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { s: { if: { const: 'b' }, then: false }, t: { type: 'string' } },
+        },
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+  });
+
   const keyedOptions: RJSFSchema[] = [
     { properties: { a: { const: '1' } }, unevaluatedProperties: false },
     { properties: { a: { const: '2' }, extra: {} } },
