@@ -922,6 +922,79 @@ describe('omitExtraData on submit', () => {
     });
   });
 
+  describe.each(neverSpellings)('a typed property a sibling makes %s, without omitExtraData (#6167)', (_, never) => {
+    const hiddenWhileOn = (x: RJSFSchema): RJSFSchema => ({
+      $defs: { Never: false },
+      type: 'object',
+      properties: { m: { type: 'string' }, x },
+      if: { properties: { m: { const: 'on' } }, required: ['m'] },
+      then: { properties: { x: never } },
+    });
+
+    it.each<[string, RJSFSchema]>([
+      ['default', { type: 'string', default: 'd' }],
+      ['const', { type: 'string', const: 'c' }],
+    ])('fills in none of its %s and submits', async (_name, x) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: hiddenWhileOn(x),
+        initialFormData: { m: 'on' },
+      });
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { m: 'on' } }), expect.anything());
+    });
+
+    it('fills in none of its default where an allOf entry declares it so, and submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { x: { type: 'string', default: 'd' } },
+          allOf: [{ properties: { x: never } }],
+        },
+      });
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
+    });
+
+    it('drops a value typed before the sibling hid it, and submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({ schema: hiddenWhileOn({ type: 'string' }) });
+
+      await user.type(elementOf(node, '#root_x', HTMLInputElement), 'hello');
+      await user.type(elementOf(node, '#root_m', HTMLInputElement), 'on');
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { m: 'on' } }), expect.anything());
+    });
+
+    it('drops the default it was filled with before the sibling hid it, and submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: hiddenWhileOn({ type: 'string', default: 'd' }),
+      });
+
+      expect(elementOf(node, '#root_x', HTMLInputElement)).toHaveValue('d');
+
+      await user.type(elementOf(node, '#root_m', HTMLInputElement), 'on');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { m: 'on' } }), expect.anything());
+    });
+  });
+
   describe.each(neverSpellings)('a loaded value a condition of its parent reading it makes %s (#6167)', (_, never) => {
     it('keeps the control and its error until the user corrects the value, then submits', async () => {
       const { node, onSubmit, onError } = createFormComponent({

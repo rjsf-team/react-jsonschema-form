@@ -65,7 +65,7 @@ import type {
 } from '@rjsf/utils';
 
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
-import { withoutBranchConstants } from './fields/fieldWidgetUtils.ts';
+import { propertyAllowsNoValue, withoutBranchConstants } from './fields/fieldWidgetUtils.ts';
 import type { FieldEdit, SwitchedFrom } from './formState.ts';
 import { clearsIn, emptyValue } from './keepClears.ts';
 import { moveOfItems } from './keyMove.ts';
@@ -700,6 +700,25 @@ function propertiesOf<S extends StrictRJSFSchema>(layers: readonly S[]): Map<str
     }
   }
   return properties;
+}
+
+/** Whether the property `key` of `value`, the data of the field written as `raw`, is hidden, so the value it holds is
+ * dropped as a `false` property's is: its schema allows no value, and its own value is not what leaves it allowing
+ * none, as `SchemaField` hides it and `omitExtraData()` drops its value
+ */
+function hidesProperty<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  raw: S,
+  value: GenericObjectType,
+  key: string,
+  property: S,
+): boolean {
+  const held = asFieldValue<T>(value[key]);
+  if (held === undefined || !propertyAllowsNoValue<T, S, F>(schemaUtils, property, held)) {
+    return false;
+  }
+  const kept = schemaUtils.omitExtraData(raw, asFieldValue<T>(value));
+  return !isObject(kept) || !Object.hasOwn(kept, key);
 }
 
 /** The schema of a field that constrains nothing: an item at a position the old schema declared `true` or `false` at,
@@ -1370,7 +1389,23 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         const previousValue = valueAt(oldValue, previousKey);
         const fillsAlike = from ? () => false : fillsAlikeBelow;
         const isChildEdited = edited && isEdited(ctx, childPath);
-        if (!isUnchanged(ctx, isChildEdited, oldSchema, newSchema, previousValue, newValue[key], fillsAlike)) {
+        const isChanged = !isUnchanged(
+          ctx,
+          isChildEdited,
+          oldSchema,
+          newSchema,
+          previousValue,
+          newValue[key],
+          fillsAlike,
+        );
+        if (
+          isChanged &&
+          !isChildEdited &&
+          judgesAt(ctx, childPath, newValue[key], false) &&
+          hidesProperty(ctx.schemaUtils, newRaw, newValue, key, newSchema)
+        ) {
+          next = DROP;
+        } else if (isChanged) {
           next = walk(
             from?.ctx ?? ctx,
             {

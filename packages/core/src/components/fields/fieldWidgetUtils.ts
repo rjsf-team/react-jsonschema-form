@@ -159,13 +159,33 @@ export function keepsOwnRejectedValue<T, S extends StrictRJSFSchema, F extends F
     : schemaUtils.omitExtraData(written, formData) !== undefined;
 }
 
+/** Whether a property declared as `declared` allows no value when it holds `value`. Only a property `false` or one
+ * with a keyword that can make it allow none (`$ref`, `allOf`, `not`, `if`) is retrieved, so most properties cost
+ * nothing
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param declared - The property's schema, as its parent declares it
+ * @param value - The value the property holds
+ * @returns - True when no value is valid against the property's schema for that value
+ */
+export function propertyAllowsNoValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  declared: unknown,
+  value: T | undefined,
+): boolean {
+  return (
+    (declared === false ||
+      (isSchemaObject<S>(declared) && [REF_KEY, ALL_OF_KEY, 'not', 'if'].some((keyword) => keyword in declared))) &&
+    allowsNoValue<S>(schemaUtils.retrieveSchema(subschemaOf<S>(declared), value))
+  );
+}
+
 /** Whether the value `data` holds at the property `key` of `parent` is what leaves the property's schema allowing no
  * value, so the property keeps rendering for the user to correct the value, as `omitExtraData()` keeps it: it allows
  * none for that value, and `parent` retrieved with the value removed declares a schema for it in its `properties` that
  * allows some. That counts a condition of `parent` reading the value, which the property's own field can't see, and not
  * one reading a sibling. A key the parent declares nothing for without its value is extra data whatever it holds, so it
- * counts neither. Only a property `false` or a keyword that can make it allow none (`$ref`, `allOf`, `not`, `if`) is
- * retrieved, so most properties cost nothing
+ * counts neither
  *
  * @param schemaUtils - The form's `SchemaUtilsType`
  * @param parent - The parent's retrieved schema
@@ -183,13 +203,7 @@ export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends Form
   parentFor?: (data: T | undefined) => S,
 ): boolean {
   const declared: unknown = getByPath(parent.properties, key);
-  const mayAllowNone =
-    declared === false ||
-    (isSchemaObject<S>(declared) && [REF_KEY, ALL_OF_KEY, 'not', 'if'].some((keyword) => keyword in declared));
-  if (
-    !mayAllowNone ||
-    !allowsNoValue<S>(schemaUtils.retrieveSchema(subschemaOf<S>(declared), getByPath<T>(data, key)))
-  ) {
+  if (!propertyAllowsNoValue<T, S, F>(schemaUtils, declared, getByPath<T>(data, key))) {
     return false;
   }
   const without = withoutKey<T>(data, key);

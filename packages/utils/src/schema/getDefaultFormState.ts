@@ -16,6 +16,7 @@ import {
   ELSE_KEY,
   ENUM_KEY,
   IF_KEY,
+  NOT_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
@@ -133,6 +134,7 @@ import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import isMultiSelect from './isMultiSelect.ts';
 import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
+import { allowsNoValueOfAny } from './omitExtraData.ts';
 import { resolveDeclaredConstantOptions } from './resolveConstantOptions.ts';
 import {
   dependencyOption,
@@ -3462,6 +3464,21 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         }
       }
     }
+    // A property the data lacks that the object, merged for its data, declares allowing no value whatever it holds is
+    // hidden, and `omitExtraData()` drops its value, so it takes none of its defaults, as a `false` property takes none.
+    // An object merged with the option it shows renders a property it declares itself beside the option, by its own
+    // declaration, so a property of such a view is filled as declared. Asked only of a property given a value and
+    // declared with a keyword that can make it allow none
+    const isHidden =
+      ownProps.rawFormData === undefined &&
+      view.options.chosen.size === 0 &&
+      (property.value !== undefined || property.holdsNull) &&
+      isSchemaObject<S>(propertySchema) &&
+      [REF_KEY, ALL_OF_KEY, NOT_KEY, IF_KEY].some((keyword) => keyword in propertySchema) &&
+      allowsNoValueOfAny<S, F>(context, child);
+    if (isHidden) {
+      property = { ...property, value: undefined, holdsNull: false };
+    }
     if (property.holdsNull) {
       fillOverUndefined(nullFills, rawFormData, key, property.value);
     }
@@ -3491,7 +3508,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         required,
         declaredIn.required,
         defaultFormStateBehavior?.emptyObjectFields,
-        hasConst() && !leavesOutConst,
+        hasConst() && !leavesOutConst && !isHidden,
         property.holdsNull,
       );
     }

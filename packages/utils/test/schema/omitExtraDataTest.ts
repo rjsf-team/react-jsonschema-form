@@ -1933,6 +1933,15 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         });
       });
 
+      it('keeps a value whose own then rejects it beside an if that is true whose branch leads back to itself', () => {
+        const schema: RJSFSchema = {
+          $defs: { A: { type: 'string', if: true, then: { $ref: '#/$defs/A' } } },
+          type: 'object',
+          properties: { s: { allOf: [{ $ref: '#/$defs/A' }, { if: { const: 'b' }, then: false }] } },
+        };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, { s: 'b' })).toEqual({ s: 'b' });
+      });
+
       it('drops an extra key an additionalProperties that allows no value takes', () => {
         const schema: RJSFSchema = {
           type: 'object',

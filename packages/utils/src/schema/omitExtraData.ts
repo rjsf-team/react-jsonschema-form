@@ -112,6 +112,33 @@ function constantBranch<S extends StrictRJSFSchema>({ if: condition, then, else:
   return condition === false ? otherwise : undefined;
 }
 
+/** Whether the field `graph` and `seeds` plan allows no value whatever it holds: read with none of its `if` branches,
+ * `dependencies` entries or options applied, which are what the value it holds decides, but the branch of an `if` that
+ * every value meets or none does, which no value decides. A branch already followed on the way, as one a `$ref` leads
+ * back to, adds nothing, so it ends the walk
+ *
+ * @param context - The `SchemaContext` the field is planned with
+ * @param field - The graph and seeds of the field
+ * @param [followed] - The branches already followed
+ * @returns - True when no value is valid against the field
+ */
+export function allowsNoValueOfAny<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  { graph, seeds }: Pick<MergePlan<S>, 'graph' | 'seeds'>,
+  followed = new Set<object>(),
+): boolean {
+  const { schema: planned } = buildPlan<S, F>({ context, graph, seeds, policy: UNCONDITIONAL });
+  const branch = constantBranch(planned);
+  if (allowsNoValue<S>(planned) || branch === false) {
+    return true;
+  }
+  if (!isSchemaObject<S>(branch) || followed.has(branch)) {
+    return false;
+  }
+  followed.add(branch);
+  return allowsNoValueOfAny<S, F>(context, fieldOf<S>(graph, branch), followed);
+}
+
 /** The keywords whose presence makes `retrieveSchema()` merge other schemas into a field or stub its data's extra keys */
 const MERGING_KEYWORDS = new Set([
   REF_KEY,
@@ -402,15 +429,9 @@ export default function omitExtraData<
     return target?.kind === 'boolean' && !target.value;
   }
 
-  /** Whether the field of `fieldSchema` allows no value whatever it holds: read with none of its `if` branches,
-   * `dependencies` entries or options applied, which are what the value it holds decides, but the branch of an `if`
-   * that every value meets or none does, which no value decides
-   */
-  function allowsNoValueOfAny(fieldSchema: S): boolean {
-    const { graph, seeds } = fieldOf<S>(parseSchemaGraph<S>(rootSchema), fieldSchema);
-    const { schema: planned } = buildPlan<S, F>({ context, graph, seeds, policy: UNCONDITIONAL });
-    const branch = constantBranch(planned);
-    return allowsNoValue<S>(planned) || branch === false || (isSchemaObject<S>(branch) && allowsNoValueOfAny(branch));
+  /** Whether the field of `fieldSchema` allows no value whatever it holds, see `allowsNoValueOfAny()` */
+  function allowsNoValueOfAnyField(fieldSchema: S): boolean {
+    return allowsNoValueOfAny<S, F>(context, fieldOf<S>(parseSchemaGraph<S>(rootSchema), fieldSchema));
   }
 
   /** Whether the field of `fieldSchema` renders it as written, so retrieving it would hand it back unchanged: it has one
@@ -489,7 +510,7 @@ export default function omitExtraData<
     // report. One with no type of its own has no control to correct it with, so its value is dropped, unless it is an
     // array item, whose row the user can remove
     const rendersNoControl = typeof place?.key !== 'number' && allowsNoValueUntyped<S>(retrieved);
-    if (allowsNoValue<S>(retrieved) && (rendersNoControl || allowsNoValueOfAny(above?.writtenOption ?? field))) {
+    if (allowsNoValue<S>(retrieved) && (rendersNoControl || allowsNoValueOfAnyField(above?.writtenOption ?? field))) {
       return undefined;
     }
     if (
