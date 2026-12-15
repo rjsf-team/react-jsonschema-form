@@ -77,7 +77,7 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside, writtenOptionIndices } from './fieldShownOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
 import { typeAllows } from './getFirstMatchingOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import {
@@ -151,7 +151,7 @@ import {
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS, holdsDependencies } from './schemaKeywords.ts';
-import { seedsWrittenList } from './writtenTrace.ts';
+import { orderedEntries, seedsWrittenList, writtenOptionIndices } from './writtenTrace.ts';
 
 const PRIMITIVE_TYPES = ['string', 'number', 'integer', 'boolean', 'null'];
 
@@ -2658,8 +2658,10 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const listedOption: unknown = options[index];
   const rendersOwnField = rendersOwnFieldBesideOption<S>(fieldSchema, listedOption);
   // An entry of the field's uiSchema list describes the option of its list as written that the option was built from,
-  // as the field reads it, see `renderedOptionsUiSchema()`
-  const written = Array.isArray(props.uiSchema?.[key]) ? seedsWrittenList<S>(graph, field.seeds, key) : undefined;
+  // as the field reads it, see `renderedOptionsUiSchema()`, unless the entries are in the order of `options` already
+  const entries: unknown = props.uiSchema?.[key];
+  const written =
+    Array.isArray(entries) && !orderedEntries.has(entries) ? seedsWrittenList<S>(graph, field.seeds, key) : undefined;
   const writtenIndex =
     written === undefined || written === options
       ? undefined

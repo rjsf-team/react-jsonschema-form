@@ -13,6 +13,11 @@ export const JOINED_SCHEMAS_KEY = Symbol('__rjsf_joined_schemas');
  */
 export const DECLARED_ABOVE_KEY = Symbol('__rjsf_declared_above');
 
+/** The `$ref`s of the options a merged option was built from, where they name several and it holds one, those whose
+ * annotations win first, so that the `ui:definitions` entry of each applies
+ */
+export const MERGED_REFS_KEY = Symbol('__rjsf_merged_refs');
+
 /** Marks the `allOf` of a branch's subschema and the field's, both naming another `$ref`, that `mergeBranchPair()`
  * builds, see `isRefPair()`
  */

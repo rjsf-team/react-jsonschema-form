@@ -356,6 +356,16 @@ describe('a then, else, dependencies schema or chosen option met with the field 
       });
     });
 
+    it.each(['dependencies', 'dependentSchemas'])(
+      'merges the options of the lists a %s key of both holds (#6121)',
+      (key) => {
+        const declaring = (name: string): RJSFSchema => ({ [key]: { x: { anyOf: [{ required: [name] }] } } });
+        expect(under(declaring('a'), declaring('b'), {})).toEqual({
+          [key]: { x: { anyOf: [{ required: ['a', 'b'] }] } },
+        });
+      },
+    );
+
     it('meets a dependencies key one declares as a list and the other as a schema', () => {
       expect(
         under({ dependencies: { x: ['a'] } }, { dependencies: { x: { required: ['b'] } } }, { x: 1, b: 1 }),
