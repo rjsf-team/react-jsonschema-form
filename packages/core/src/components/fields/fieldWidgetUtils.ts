@@ -160,8 +160,8 @@ export function keepsOwnRejectedValue<T, S extends StrictRJSFSchema, F extends F
 }
 
 /** Whether the value `data` holds at the property `key` of `parent` is what leaves the property's schema allowing no
- * value, so the property keeps rendering for the user to correct the value, as `omitExtraData()` keeps it: it allows none
- * for that value, and `parent` retrieved with the value removed declares a schema for it in its `properties` that
+ * value, so the property keeps rendering for the user to correct the value, as `omitExtraData()` keeps it: it allows
+ * none for that value, and `parent` retrieved with the value removed declares a schema for it in its `properties` that
  * allows some. That counts a condition of `parent` reading the value, which the property's own field can't see, and not
  * one reading a sibling. A key the parent declares nothing for without its value is extra data whatever it holds, so it
  * counts neither. Only a property `false` or a keyword that can make it allow none (`$ref`, `allOf`, `not`, `if`) is
@@ -171,8 +171,8 @@ export function keepsOwnRejectedValue<T, S extends StrictRJSFSchema, F extends F
  * @param parent - The parent's retrieved schema
  * @param data - The parent's data
  * @param key - The property's name
- * @param [parentFor] - Returns the parent's schema for other data, where `parent` is a copy rendered for the data, as an
- *        option an object shows is, which is retrieved again for the data without the value
+ * @param [parentFor] - Returns the parent's schema for other data, where `parent` is a copy rendered for the data, as
+ *        an option an object shows is, which is retrieved again for the data without the value
  * @returns - True when the property's own value is what its schema rejects
  */
 export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends FormContextType>(
