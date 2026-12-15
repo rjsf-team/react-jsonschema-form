@@ -1343,6 +1343,19 @@ describe('omitExtraData on submit', () => {
         ['the fallback UI', { useFallbackUiForUnsupportedType: true }, '#root_s', {}],
         ['its ui:field', { uiSchema: { s: { 'ui:field': OwnField } } }, '#own_s', {}],
         [
+          'its ui:field from the ui:definitions entry its $ref names',
+          {
+            schema: {
+              ...ownThenWithSibling,
+              $defs: { Never: false, S: { if: { const: 'b' }, then: never } },
+              properties: { s: { $ref: '#/$defs/S' }, t: { type: 'string' } },
+            },
+            uiSchema: { 'ui:definitions': { '#/$defs/S': { 'ui:field': OwnField } } },
+          },
+          '#own_s',
+          {},
+        ],
+        [
           'its ui:field, beside a oneOf the uiSchema lists entries for,',
           {
             schema: { ...ownThenWithSibling, oneOf: kindOptions },
