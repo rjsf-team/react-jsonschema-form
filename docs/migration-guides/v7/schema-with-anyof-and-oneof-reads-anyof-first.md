@@ -24,7 +24,7 @@ As a result:
 - A constant default comes from the `anyOf` options on screen, and a `ui:required` field inside the rendered `anyOf` option is reported.
 - The selector's `id` suffix is `__anyof_select`, where it used to be `__oneof_select` whenever a `oneOf` was present.
 - Its options take their labels and per-option `uiSchema` from `uiSchema.anyOf`, where they came from `uiSchema.oneOf`.
-- A schema with constant options under both keywords renders the `anyOf` options. One whose `anyOf` options aren't all constants renders that `anyOf`'s option selector, where it used to render a select of the `oneOf` constants.
+- A schema with constant options under both keywords renders the `anyOf` options, without those its `oneOf` doesn't list, see [A select offers only the values its schema accepts](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/select-offers-only-values-its-schema-accepts.md). One whose `anyOf` options aren't all constants renders that `anyOf`'s option selector, where it used to render a select of the `oneOf` constants.
 
 Give the two keywords the same options, or drop the redundant one:
 

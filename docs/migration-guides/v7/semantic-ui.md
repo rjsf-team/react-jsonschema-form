@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/semantic-ui
 
-> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 319 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 320 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -10431,7 +10431,7 @@ As a result:
 - A constant default comes from the `anyOf` options on screen, and a `ui:required` field inside the rendered `anyOf` option is reported.
 - The selector's `id` suffix is `__anyof_select`, where it used to be `__oneof_select` whenever a `oneOf` was present.
 - Its options take their labels and per-option `uiSchema` from `uiSchema.anyOf`, where they came from `uiSchema.oneOf`.
-- A schema with constant options under both keywords renders the `anyOf` options. One whose `anyOf` options aren't all constants renders that `anyOf`'s option selector, where it used to render a select of the `oneOf` constants.
+- A schema with constant options under both keywords renders the `anyOf` options, without those its `oneOf` doesn't list, see [A select offers only the values its schema accepts](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/select-offers-only-values-its-schema-accepts.md). One whose `anyOf` options aren't all constants renders that `anyOf`'s option selector, where it used to render a select of the `oneOf` constants.
 
 Give the two keywords the same options, or drop the redundant one:
 
@@ -13243,6 +13243,55 @@ Each keyword is counted on its own: `ui:enumNames` names only `enum` values, and
 #### Verify
 
 - Each option shows its own name, and picking it stores the value that name stands for.
+
+### A select offers only the values its schema accepts
+
+- packages: `@rjsf/core`
+- uses: `form`, `custom-widgets`, `markup`
+- schema: `enums`, `any-of-one-of`
+- affects: `experience`, `appearance`, `data`
+- related: [schema-with-anyof-and-oneof-reads-anyof-first](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/schema-with-anyof-and-oneof-reads-anyof-first.md), [boolean-enum-values-labelled-yes-no](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/boolean-enum-values-labelled-yes-no.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/select-offers-only-values-its-schema-accepts.md
+
+A select or radio buttons offered every value the field's `enum` or constant options list, or a boolean's Yes and No, and now leave out one that another list, the `const` or a `not` of the field rejects. Remove that keyword to keep the option.
+
+#### Detect
+
+- In your schema: a field with an `enum` or constant `anyOf`/`oneOf` options beside a `const`, a `not` naming one of those values by `const` or `enum`, or a second list of constants that leaves one of them out. The keyword can be the field's own, or come from an `allOf` entry, a `$ref`, or the `then` or `else` of an `if`.
+- In your schema: a `type: 'boolean'` field shown as a select or radio buttons with an `enum`, a `const` or a `not`, with an `if` or without.
+- On the rendered page, in tests or snapshots: a select or radio buttons offer fewer options.
+- In a custom widget: `options.enumOptions` holds fewer options.
+
+#### Change
+
+A select and radio buttons offer each listed value that every list of constants, the `const` and the `not` of the field accept ([#6192](https://github.com/rjsf-team/react-jsonschema-form/issues/6192)). Before, they offered every value of the list the options are read from, and picking one the schema rejects failed validation.
+
+```ts skip-check
+{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } } // offered a, b, x. Now a, x
+{ type: 'string', enum: ['a', 'b', 'x'], const: 'a' } // offered a, b, x. Now a
+{ type: 'string', enum: ['a', 'b', 'x'], oneOf: [{ const: 'a' }, { const: 'b' }] } // offered a, b, x. Now a, b
+{ type: 'boolean', enum: [true], oneOf: [{ const: true, title: 'On' }, { const: false, title: 'Off' }] } // offered On, Off. Now On
+{ type: 'boolean', not: { const: false } } // radio buttons offered Yes, No. Now Yes
+```
+
+A value the field holds stays offered while the form is shown, so the user can see it and change it, and it fails validation as before. A keyword that lists no values, such as `minLength` or `pattern`, leaves out no option. The field keeps the widget its lists gave it, so a boolean with two constant options is still a select where its `enum` allows one of them.
+
+Where the field has an `if`, each option is checked against the branch its own value takes, so the select offers the options of every branch.
+
+To keep offering a value, remove the keyword that rejects it, or list the value in each list:
+
+```diff
+-{ "type": "string", "enum": ["a", "b", "x"], "not": { "const": "b" } }
++{ "type": "string", "enum": ["a", "b", "x"] }
+```
+
+See [Enumerated values](https://rjsf-team.github.io/react-jsonschema-form/docs/json-schema/single#enumerated-values) for the rule.
+
+#### Verify
+
+- Each select and group of radio buttons offers the options you expect, and every option it offers passes validation where no other keyword rejects it.
+- A form opened on stored data that holds a rejected value still shows that value selected.
+- Tests and snapshots that counted or matched the options are updated and pass.
 
 ### An anyOf or oneOf field keeps the option the user selected
 
