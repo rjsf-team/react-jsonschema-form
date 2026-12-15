@@ -365,20 +365,36 @@ function resolveNamed<T, S extends StrictRJSFSchema, F extends FormContextType>(
             ? undefined
             : writtenTrace<S>(resolvedSchema, registry.rootSchema);
         const indices = trace?.listed.options === schemaOptions ? trace.indices : undefined;
-        let hasExpanded = false;
+        // Options built from one written option, one with each option of another list, can name different definitions,
+        // which one entry at the written option's index can't hold, so then each takes its own, in the order rendered
+        const firstRefs: string[] = [];
+        let isShared = false;
+        indices?.forEach((at, i) => {
+          if (at >= 0) {
+            firstRefs[at] ??= String(optionRefs[i]);
+            isShared ||= firstRefs[at] !== String(optionRefs[i]);
+          }
+        });
+        const byRendered = isShared && !orderedEntries.has(currentUiSchemaArray as object);
+        const entries = byRendered ? indices!.map((at) => uiSchemaArray[at]) : uiSchemaArray;
+        let hasExpanded = byRendered;
         for (let i = 0; i < schemaOptions.length; i++) {
           const optionRef = optionRefs[i];
-          const at = indices?.[i] ?? i;
-          const local = uiSchemaArray[at];
+          const written = indices?.[i] ?? i;
+          const at = byRendered ? i : written;
+          const local = entries[at];
           // An entry merged already, as one resolved again below a named field is, keeps the origin recorded for it
-          if (at >= 0 && optionRef && !(isObject(local) && UI_DEFINITION_ORIGIN_KEY in local)) {
-            uiSchemaArray[at] = optionRef.reduce<UiSchema<T, S, F>>((entry, name) => {
+          if (written >= 0 && optionRef && !(isObject(local) && UI_DEFINITION_ORIGIN_KEY in local)) {
+            entries[at] = optionRef.reduce<UiSchema<T, S, F>>((entry, name) => {
               const merged = mergeDefinition(definitions[name], entry || {});
               recordDefinitionOrigin(merged, name, entry, definitions[name]);
               return merged;
             }, local);
             hasExpanded = true;
           }
+        }
+        if (byRendered) {
+          orderedEntries.add(entries);
         }
 
         if (hasExpanded) {
@@ -387,7 +403,7 @@ function resolveNamed<T, S extends StrictRJSFSchema, F extends FormContextType>(
           if (result === localUiSchema) {
             result = { ...result };
           }
-          (result as GenericObjectType)[keyword] = uiSchemaArray;
+          (result as GenericObjectType)[keyword] = entries;
         }
       }
     }

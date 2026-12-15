@@ -666,6 +666,41 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
     expect(Reflect.get(local, UI_DEFINITION_ORIGIN_KEY)).toMatchObject({ ref: '#/$defs/X' });
   });
 
+  const pairsOf = (...names: string[]) => ({ anyOf: names.map((name) => ({ $ref: `#/$defs/${name}` })) });
+  it.each<[string, RJSFSchema, (string | undefined)[], (string | undefined)[]]>([
+    ['a then', { if: true, then: pairsOf('M2', 'N2') }, ['M2', 'N2', 'M2', 'N2'], ['M2', 'N2', 'M2', 'N2']],
+    ['an allOf entry', { allOf: [pairsOf('M2', 'N2')] }, ['M', 'M', 'N', 'N'], ['M2', 'N2', 'M2', 'N2']],
+    [
+      'an allOf entry also holding false',
+      { allOf: [pairsOf('M2', 'N2', 'Never')] },
+      ['M', 'M', undefined, 'N', 'N'],
+      ['M2', 'N2', undefined, 'M2', 'N2'],
+    ],
+  ])(
+    "gives each option built from one of the field's under %s the entries of its own definitions",
+    (_, field, titles, seconds) => {
+      const names = ['M', 'N', 'M2', 'N2'];
+      const rootSchema: RJSFSchema = {
+        $defs: { ...Object.fromEntries(names.map((name) => [name, { properties: { [name]: string } }])), Never: false },
+        ...pairsOf('M', 'N'),
+        ...field,
+      };
+      const registry = makeRegistry(
+        rootSchema,
+        Object.fromEntries(names.map((name) => [`#/$defs/${name}`, { 'ui:title': name, [name]: { 'ui:help': name } }])),
+      );
+      const view = retrieveSchema({ validator: getTestValidator({}) }, rootSchema, rootSchema);
+      const uiSchema = resolveUiSchema(view, undefined, registry);
+      const entries = renderedOptionsUiSchema(uiSchema, view, rootSchema);
+      expect(entries?.map((entry) => entry?.['ui:title'])).toEqual(titles);
+      // Each property takes its definition's entry in the options built from that definition alone
+      expect(entries?.map((entry) => entry?.N2 ?? entry?.M2)).toEqual(
+        seconds.map((name) => name && { 'ui:help': name }),
+      );
+      expect(renderedOptionsUiSchema(resolveUiSchema(view, uiSchema, registry), view, rootSchema)).toEqual(entries);
+    },
+  );
+
   describe('where each holds a list of its own', () => {
     const holding = (...keys: string[]): RJSFSchema => ({
       oneOf: keys.map((key) => ({ properties: { [key]: string } })),
