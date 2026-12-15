@@ -73,6 +73,14 @@ describe('getListedOptions()', () => {
         [own[2], true],
       ]);
     });
+    it('lists one equal to an object its branch lists beside a string', () => {
+      const own = ['s', { t: 'a', k: 1 }];
+      const written = { ...narrowed([], [], []), type: undefined, enum: own, then: { enum: ['s', { k: 1, t: 'a' }] } };
+      expect(listing(written as RJSFSchema)).toEqual([
+        ['s', true],
+        [own[1], true],
+      ]);
+    });
     it('compares those of a long list no more than its length calls for', () => {
       const readsOf = (length: number) => {
         let reads = 0;

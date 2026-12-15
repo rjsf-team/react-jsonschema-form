@@ -4179,28 +4179,39 @@ describe('oneOf', () => {
       expect(node.querySelector('.shown-label')).toHaveTextContent('My Answer');
     });
 
-    it('should render the anyOf options when a constant oneOf and anyOf disagree on the type', async () => {
+    it('should render the anyOf options a constant oneOf lists too when the two disagree on the type (#6192)', async () => {
       const schema: RJSFSchema = {
-        oneOf: [{ const: 'a' }],
+        oneOf: [{ const: 'a' }, { const: 2 }],
         anyOf: [{ const: 1 }, { const: 2 }],
       };
       const { node, onChange } = createFormComponent({ schema });
 
       const select = node.querySelector<HTMLSelectElement>('select#root')!;
-      expect([...select.options].map((option) => option.text)).toEqual(['', '1', '2']);
+      expect([...select.options].map((option) => option.text)).toEqual(['', '2']);
       await user.selectOptions(select, '2');
       expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ formData: 2 }), 'root');
     });
 
-    it('should render the anyOf options when a constant oneOf and anyOf agree on the type', () => {
+    it('should render the anyOf options a constant oneOf lists too when the two agree on the type (#6192)', () => {
       const schema: RJSFSchema = {
-        oneOf: [{ const: 'a' }],
+        oneOf: [{ const: 'a' }, { const: 'c' }],
         anyOf: [{ const: 'b' }, { const: 'c' }],
       };
       const { node } = createFormComponent({ schema });
 
       const select = node.querySelector<HTMLSelectElement>('select#root');
-      expect([...select!.options].map((option) => option.text)).toEqual(['', 'b', 'c']);
+      expect([...select!.options].map((option) => option.text)).toEqual(['', 'c']);
+    });
+
+    it('should render no option when a constant oneOf and anyOf list no value in common (#6192)', () => {
+      const schema: RJSFSchema = {
+        oneOf: [{ const: 'a' }],
+        anyOf: [{ const: 1 }, { const: 2 }],
+      };
+      const { node } = createFormComponent({ schema });
+
+      const select = node.querySelector<HTMLSelectElement>('select#root');
+      expect([...select!.options].map((option) => option.text)).toEqual(['']);
     });
 
     it('should not infer a type or write form data for an empty oneOf', () => {

@@ -300,7 +300,16 @@ function resolveFieldType<S extends StrictRJSFSchema = RJSFSchema>(
   const found = findWidgetType<S>(schema, widget, type, undefined);
   // Only an alias can be taken: `TextareaWidget` names the built-in's slot, so replacing that widget keeps its type
   const isFormsOwn = found && Object.hasOwn(found.widgets, widget) && Object.hasOwn(registeredWidgets, widget);
-  return found && !isFormsOwn ? found.type : type;
+  if (!found || isFormsOwn) {
+    return type;
+  }
+  // A boolean's two values are what a select or radios offer on it, so either picks the boolean a list names over the
+  // scalar type it names first, whatever the order
+  const key = Object.hasOwn(found.widgets, widget) ? found.widgets[widget] : widget;
+  const { select, radio } = widgetMap.boolean;
+  const picksBoolean =
+    (key === select || key === radio) && WIDGET_FIELD_TYPES.includes(found.type) && schema.type.includes('boolean');
+  return picksBoolean ? 'boolean' : found.type;
 }
 
 /** Gets the type whose field `SchemaField` renders a `schema` with `widget` by, which for a `type` list naming several
@@ -310,7 +319,8 @@ function resolveFieldType<S extends StrictRJSFSchema = RJSFSchema>(
  * type's field, as it constrains only the list's string member: an `email` on a `['number', 'string']` stays a number.
  * A select over such a list is the type `getSelectFieldType()` gives its `type` list, as `SchemaField` renders it
  * through that field whatever the widget, so an `enum` of `[null, true, 'a']` on a `['null', 'boolean', 'string']`
- * keeps its label. A widget the form registers under a built-in alias is the form's own, so it picks no other type, and
+ * keeps its label. A select or radios on a list naming `boolean` is a boolean's, wherever the list names it, as those are
+ * the values it offers. A widget the form registers under a built-in alias is the form's own, so it picks no other type, and
  * a list resolving to `object` or `array` keeps that type's field while its value is an object or array.
  *
  * @param schema - The schema for the field
