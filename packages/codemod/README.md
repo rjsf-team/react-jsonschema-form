@@ -79,12 +79,20 @@ In Claude Code, install it as a plugin, and run it with `/rjsf-upgrade:rjsf-v7-u
 /plugin install rjsf-upgrade --marketplace rjsf-team/react-jsonschema-form
 ```
 
+In Codex, install the same plugin, whose skill Codex lists as `rjsf-upgrade:rjsf-v7-upgrade`:
+
+```
+codex plugin marketplace add rjsf-team/react-jsonschema-form --sparse .claude-plugin
+codex plugin add rjsf-upgrade@rjsf
+```
+
 Point any other agent at the installed files, or at
 `https://unpkg.com/@rjsf/codemod@next/skills/rjsf-v7-upgrade/SKILL.md`.
 
 The plugin is this package: `.claude-plugin/plugin.json` describes it, and `.claude-plugin/marketplace.json` at the root
-of the repository lists it from npm. `plugin.json` has no `version` on purpose. A release doesn't update one there, and
-Claude Code keeps the copy it has while that version stays the same.
+of the repository lists it from npm. Codex reads both files too. `plugin.json` has no `version` on purpose. A release
+doesn't update one there, and Claude Code keeps the copy it has while that version stays the same. Codex keeps its copy
+until `codex plugin add rjsf-upgrade@rjsf` runs again.
 
 ## How it is built
 
