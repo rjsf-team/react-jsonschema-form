@@ -1,6 +1,6 @@
 ---
 title: A field whose schema allows no value renders nothing, with a ui:field too
-description: 'An untyped field that is `not: {}`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a typed schema that allows a value to keep its control.'
+description: 'An untyped field that is `not: {}` or `not: true`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a typed schema that allows a value to keep its control.'
 packages: ['@rjsf/core']
 uses: [custom-fields, ui-schema, form-props]
 schema: [type-lists, defaults, refs]
@@ -9,9 +9,9 @@ affects: [appearance, experience]
 
 ## Detect
 
-A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type keeps its control. Where only its options give it one, that control is the option selector: an option with no type of its own that allows no value renders nothing under it, and a `ui:required` on the field still asks for a value.
+A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type is covered by [A typed field that allows no value renders nothing](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typed-field-that-allows-no-value-renders-nothing.md). Where only its options give a field its type, an option with no type of its own that allows no value renders nothing under the option selector, and a `ui:required` on the field still asks for a value.
 
-- In your schema, a field with no type of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
+- In your schema, a field with no type of its own that is `{ not: {} }` or `{ not: true }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
 - In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.
 - In your `uiSchema`, a `ui:field` on such a field, or a `Form` that sets [useFallbackUiForUnsupportedType](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#usefallbackuiforunsupportedtype).
 - On the rendered page, the field's custom field or fallback editor no longer shows. v6 rendered it, as long as the data held no value there.

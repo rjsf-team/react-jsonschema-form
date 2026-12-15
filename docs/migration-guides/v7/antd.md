@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/antd
 
-> Every v7 breaking change that applies to a user of `@rjsf/antd`: the entries for `@rjsf/antd` and for `*`, `@rjsf/core` and `@rjsf/utils`. 329 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/antd`: the entries for `@rjsf/antd` and for `*`, `@rjsf/core` and `@rjsf/utils`. 332 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -8721,6 +8721,68 @@ Compare against the new spelling, and split a `property` with [`propertyToPath()
 - An error under a key holding a `.`, `[` or `]` shows on that key's own field.
 - Your code finds the errors it matched by `property`, and your snapshots hold the bracketed spelling.
 
+### Every array item keeps its row and its value
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `arrays`
+- affects: `data`, `appearance`
+- related: [typed-field-that-allows-no-value-renders-nothing](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typed-field-that-allows-no-value-renders-nothing.md), [omit-extra-data-drops-a-rejected-value-no-control-shows](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-drops-a-rejected-value-no-control-shows.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/every-array-item-keeps-its-row-and-value.md
+
+`omitExtraData` dropped the items past a `false` `additionalItems` or `unevaluatedItems`; every item now keeps its row, value and error, and no Add button shows where an added item would allow no value. Remove such items, or allow them.
+
+#### Detect
+
+- In your schema, a tuple whose `additionalItems` or `unevaluatedItems` is `false`, such as `{ "type": "array", "items": [{ "type": "string" }], "additionalItems": false }`, with data holding more items than the tuple has positions.
+- A `Form` that sets [omitExtraData](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#omitextradata), or a call to `omitExtraData()`, with such data. v6 dropped the items past the tuple, so the form submitted without them. They are now kept, and the form blocks the submit with an error on each of them.
+- In your schema, an array item whose schema allows no value, such as `"items": false`, a `false` tuple position, or an `items` that a `then` sets to `false` or `not: {}`. v6 rendered an empty row for an item that is `false`. The row now shows the unsupported-field message, its `ui:field` or the fallback UI under `useFallbackUiForUnsupportedType`, or the control of the type the item's own schema gives it, with its error.
+- In your schema, an array whose `items`, or whose items past its tuple, are `false`, a `$ref` to `false`, `not: {}` or `not: true`, or have an `allOf` entry that is `false`, such as `"items": { "type": "string", "not": {} }` or an `"additionalItems": { "not": {} }` past a tuple `items`, or an `items` that a `then` or an `allOf` entry of the array sets to `false`. v6 offered an Add button for each of these, though no row it added could be valid. No Add button, nor Copy, shows now, as none did for `"additionalItems": false`. The rows the data already holds keep their Remove button. Items whose every `anyOf`/`oneOf` option allows no value still offer Add and Copy.
+- In your schema, a tuple `items` whose `additionalItems` is a `$ref` that resolves to no schema, because its definition is missing or its `$ref`s form a cycle, such as `"additionalItems": { "$ref": "#/$defs/Missing" }`. v6 rendered the tuple and its Add button. The form now throws on render, as it already did for such a `$ref` as a list's `items`, and as it does for the `items` beside `prefixItems`.
+
+#### Change
+
+Remove the items your schema doesn't allow from the data you pass the form, or allow them past the tuple:
+
+```diff
+ {
+   "type": "array",
+   "items": [{ "type": "string" }],
+-  "additionalItems": false
++  "additionalItems": { "type": "string" }
+ }
+```
+
+Point a `$ref` for the items past a tuple at a definition the schema holds:
+
+```diff
+ {
+   "type": "array",
+   "items": [{ "type": "string" }],
+-  "additionalItems": { "$ref": "#/$defs/Missing" }
++  "additionalItems": { "$ref": "#/$defs/Extra" },
++  "$defs": { "Extra": { "type": "string" } }
+ }
+```
+
+Where your users need to add items, give the items a schema that allows a value:
+
+```diff
+ {
+   "type": "array",
+-  "items": { "type": "string", "not": {} }
++  "items": { "type": "string" }
+ }
+```
+
+#### Verify
+
+- An item past a tuple whose `additionalItems` or `unevaluatedItems` is `false` renders in its own row with its error and a Remove button, and the form submits once the user removes it.
+- Under `omitExtraData`, every item the data holds is kept, none is turned into `null`, and the submit fails until the user removes or corrects the items the schema rejects.
+- An item whose schema allows no value shows its control or the unsupported-field message rather than an empty row.
+- An array whose items, or whose items past its tuple, are `false`, a `$ref` to `false`, `not: {}` or `not: true`, or have an `allOf` entry that is `false`, shows no Add or Copy button, and each row the data already holds still has its Remove button.
+- A tuple whose items past it are a `$ref` to a definition the schema holds renders without throwing.
+
 ### extraErrors block submission by default
 
 - packages: `@rjsf/core`
@@ -9530,6 +9592,44 @@ To start the form with the key's default, pass it in `formData`, or set [`constA
 - Under `constAsDefaults: 'always'`, a key whose property has a `const` of its own keeps the value the object's `const` gives it after the form changes, and takes it over `formData` holding the property's value.
 - Under `constAsDefaults: 'always'`, `formData` that matches an `anyOf` or `oneOf` option and holds the value of a `const` that option declares keeps it.
 - `constAsDefaults: 'never'` still turns the `const` off, and form data still wins over it.
+
+### omitExtraData drops a rejected value of a field with no type
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form-props`, `utils-api`
+- schema: `type-lists`
+- affects: `data`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-drops-a-rejected-value-no-control-shows.md
+
+`omitExtraData` kept a value its schema rejects where the field has no type, so no control rendered for it and the submit failed for good; it now drops it. Give the field a type to keep the value and its error.
+
+#### Detect
+
+- In your schema, a field with no type of its own whose `then` or `else` is `false` or a `$ref` to `false`, such as `{ "if": { "const": "b" }, "then": false }`, or a property with no type of its own that an `if`, a `dependencies` entry or an `anyOf`/`oneOf` option of its object sets to `false`.
+- In your schema, a field whose `if` is `true` or `{}` and whose `then` is `false`, or whose `if` is `false` and whose `else` is `false`.
+- A `Form` that sets [omitExtraData](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#omitextradata), or a call to `omitExtraData()`, with data holding a value such a schema rejects. v6 kept the value, so the submit failed with its error in the error list and no control to correct it with. The form now submits without the value.
+
+#### Change
+
+To keep the value and have the form report it, give the field a type, so the form renders a control the user can correct the value with:
+
+```diff
+ {
+   "type": "object",
+   "properties": {
+-    "code": { "if": { "const": "b" }, "then": false }
++    "code": { "type": "string", "if": { "const": "b" }, "then": false }
+   }
+ }
+```
+
+A field whose `if` every value meets, or none does, and whose branch for it is `false` allows no value whatever it holds. Declare it `false` if that is what it means, or correct its `if`.
+
+#### Verify
+
+- With such a value in the data, a field with a type shows its control and its error, and the form blocks the submit until the user changes the value.
+- An array item keeps its value whatever its schema allows, whether or not it has a type, since its row can be removed. See [Every array item keeps its row and its value](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/every-array-item-keeps-its-row-and-value.md).
+- A `ui:field` or the fallback UI under `useFallbackUiForUnsupportedType` still renders for a field with no type whose own value its schema rejects, but `omitExtraData` drops that value on submit.
 
 ### omitExtraData drops a declared key a false pattern matches
 
@@ -11721,13 +11821,13 @@ Core's label component is now exported as `FieldLabel`, see [FieldLabel](https:/
 - affects: `appearance`, `experience`
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-that-allows-no-value-renders-nothing.md
 
-An untyped field that is `not: {}`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a typed schema that allows a value to keep its control.
+An untyped field that is `not: {}` or `not: true`, has an `else: false`, or is a root `$ref` to `false` used to render its `ui:field` or the fallback UI; it now renders nothing. Give the field a typed schema that allows a value to keep its control.
 
 #### Detect
 
-A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type keeps its control. Where only its options give it one, that control is the option selector: an option with no type of its own that allows no value renders nothing under it, and a `ui:required` on the field still asks for a value.
+A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type is covered by [A typed field that allows no value renders nothing](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typed-field-that-allows-no-value-renders-nothing.md). Where only its options give a field its type, an option with no type of its own that allows no value renders nothing under the option selector, and a `ui:required` on the field still asks for a value.
 
-- In your schema, a field with no type of its own that is `{ not: {} }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
+- In your schema, a field with no type of its own that is `{ not: {} }` or `{ not: true }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
 - In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.
 - In your `uiSchema`, a `ui:field` on such a field, or a `Form` that sets [useFallbackUiForUnsupportedType](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#usefallbackuiforunsupportedtype).
 - On the rendered page, the field's custom field or fallback editor no longer shows. v6 rendered it, as long as the data held no value there.
@@ -12631,6 +12731,53 @@ A typeless schema with a falsy `const` also changes type: see [A oneOf or anyOf 
 
 - Such fields render an input for their first defined type other than `null`, and their initial data has that type.
 - To let users switch among the listed types, see [The fallback UI renders type lists and unconstrained properties with a type selector](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/fallback-ui-renders-type-lists-with-a-type-selector.md).
+
+### A typed field that allows no value renders nothing
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `utils-api`
+- schema: `defaults`, `refs`
+- affects: `appearance`, `data`
+- related: [field-that-allows-no-value-renders-nothing](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/field-that-allows-no-value-renders-nothing.md), [omit-extra-data-drops-a-rejected-value-no-control-shows](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/omit-extra-data-drops-a-rejected-value-no-control-shows.md), [every-array-item-keeps-its-row-and-value](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/every-array-item-keeps-its-row-and-value.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/typed-field-that-allows-no-value-renders-nothing.md
+
+A field with a type whose schema allows no value, such as one a sibling sets to `not: {}`, kept its control; it now renders nothing unless its own value is the cause. Declare the field only where it allows a value, or drop the keyword that rejects every value.
+
+#### Detect
+
+A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options.
+
+- In your schema, a field with a type that is `{ "not": {} }`, `{ "not": true }`, a `$ref` to `false` or `{ "allOf": [false] }` beside its type, such as `{ "type": "string", "not": {} }`.
+- In your schema, an object whose `if`, `dependencies` entry or `allOf` entry reading another property sets a typed property to one of those, such as `"then": { "properties": { "x": { "not": {} } } }`.
+- In your schema, a typed field whose `if` is `true` or `{}` with a `then` that allows no value, or whose `if` is `false` with such an `else`.
+- On the rendered page, the field's control no longer shows while its schema allows no value. v6 rendered the control. A `ui:required` on the field no longer reports it missing.
+- On the rendered page, the field no longer starts with its `default` or `const` while it is hidden, and a value it held is dropped once a change of another field hides it. v6 filled and kept these values in the control it rendered.
+- Under [omitExtraData](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/form-props#omitextradata), or in a call to `omitExtraData()` or `getUiRequiredErrorSchema()`, the field's value is dropped and its `ui:required` reports nothing.
+- In your code, `getDefaultFormState()` fills no `default` or `const` for such a field the data lacks, beside an `anyOf`/`oneOf` option the object shows too, and for a property only that option gives a type, which its own `then` hides, even where a `title` or `description` outside the option names it.
+- In your code, `retrieveSchema()` returns a typed property a branch sets to `false` as its own schema with `not: {}` beside its keywords, where v6 returned `false`, whether the object declares the property in place or through a `$ref` or an `allOf` entry. It reads the other order alike: a property the object declares `false` itself, which a branch or an `allOf` entry declares with keywords, is returned as that declaration with `not: {}`, where v6 returned `false`. An `anyOf`/`oneOf` option merged from two lists likewise holds a property one of the pair sets to `false` beside the other's declaration of it.
+
+#### Change
+
+A field whose schema allows no value renders nothing, however that is spelled, as a property a branch sets to `false` did in v6. To keep the control while the condition holds, declare the property only in the branch that allows a value, or remove the keyword that rejects every value:
+
+```diff
+ {
+   "type": "object",
+-  "properties": { "m": { "type": "string" }, "x": { "type": "string" } },
++  "properties": { "m": { "type": "string" } },
+   "if": { "properties": { "m": { "const": "on" } }, "required": ["m"] },
+-  "else": { "properties": { "x": { "not": {} } } }
++  "then": { "properties": { "x": { "type": "string" } } }
+ }
+```
+
+#### Verify
+
+- While the condition holds, the field renders nothing, its value is dropped on submit under `omitExtraData`, and a `ui:required` on it doesn't block the submit.
+- Without `omitExtraData`, the form still submits while the condition holds: the field starts with none of its `default` or `const`, and a value typed into it before the condition turned on is dropped.
+- A field whose own value is what its schema rejects, such as a value that makes its own `then` `false`, or that an `if` of its object reads to set it to `false`, keeps its control and its error, and the form blocks the submit until the user corrects the value.
+- An object field whose data decides its schema, such as one with `"if": { "required": ["a"] }, "else": false`, keeps its control while it holds no value, so the user can fill it in.
+- An array item keeps its control and its value whatever its schema allows, since the user can remove its row. See [Every array item keeps its row and its value](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/every-array-item-keeps-its-row-and-value.md).
 
 ### A oneOf or anyOf of constants renders a select, with or without a type
 
