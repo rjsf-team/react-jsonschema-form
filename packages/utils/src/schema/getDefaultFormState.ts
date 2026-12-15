@@ -1739,11 +1739,14 @@ const dataDefaults = new WeakMap<object, Map<string, MemoEntry>>();
  */
 let stateAsks = 0;
 
-/** How many times a data match has asked whether the data of a field picked an option merged into it, see
- * `MergedOption.picked`, which tells `foldChild()` and `matchProperties()` whether a match below asked: such a match read
- * the data of a field above, which none of their inputs stands for, so they keep no result of it past the call
+/** How many times a match has asked the data of the fields above a child whether it picked an option merged into
+ * them, the options `merged` lists, which tells `foldChild()` and `matchProperties()` whether the child's match read the
+ * data of a field above, which none of their inputs stands for, so they keep no result of it past the call. A field
+ * inside the child lists its own options first, and asking it reads its own data, which the child's data holds
  */
-let pickAsks = 0;
+function picksAbove(merged: MergedOptions | undefined): number {
+  return merged?.options.reduce((asks, option) => asks + option.asks, 0) ?? 0;
+}
 
 /** Whether `held` was computed from `inputs` */
 function isHeldFor(held: MemoEntry | undefined, inputs: readonly unknown[]): held is MemoEntry {
@@ -1782,7 +1785,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.leavesOutObjectConst,
     // Every read is `=== true`, so an unset flag and a `false` one fold alike and share a memo entry
     props.constOverOption === true,
-    // Listed afresh by every fold, so compared by the options it holds, see `pickAsks`
+    // Listed afresh by every fold, so compared by the options it holds, see `picksAbove()`
     props.mergedOptions?.key,
     props.inheritsDeclared,
     props.ancestorConst,
@@ -1818,7 +1821,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (entry === undefined) {
     const computed: MemoEntry = { inputs, fills: freshFills(props.nullFills) };
     const asksBefore = stateAsks;
-    const picksBefore = pickAsks;
+    const picksBefore = picksAbove(props.mergedOptions);
     computed.value = foldField<T, S, F>(context, child, {
       ...props,
       nullFills: computed.fills,
@@ -1834,7 +1837,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
       },
     });
     memo?.set(memoKey, computed);
-    const readsOnlyOwnData = pickAsks === picksBefore;
+    const readsOnlyOwnData = picksAbove(props.mergedOptions) === picksBefore;
     if (leaf !== undefined && readsOnlyOwnData && (typeof computed.value !== 'object' || computed.value === null)) {
       leafDefaults.set(leaf, computed);
     }
@@ -5089,13 +5092,15 @@ interface MergedOption {
    * switched to it. Asked only where a `const` the option declares would yield, so it is validated there alone
    */
   readonly picked: () => boolean;
+  /** How many times `picked` was asked, see `picksAbove()` */
+  asks: number;
 }
 
 /** The options merged into a field and into the fields it lies in, see `optionsMergedBy()` */
 interface MergedOptions {
   readonly options: readonly MergedOption[];
   /** The nodes of the options, which a memo of a field's child compares: the data each was merged for, a field's own or
-   * one it lies in, is the same on every pass of the field, see `pickAsks`
+   * one it lies in, is the same on every pass of the field, see `picksAbove()`
    */
   readonly key: string;
 }
@@ -5118,13 +5123,17 @@ function optionsMergedBy<S extends StrictRJSFSchema, F extends FormContextType>(
   if (data === undefined) {
     return inherited;
   }
-  const mergedOption = (node: NodeId, discriminator?: string): MergedOption => ({
-    node,
-    picked: () => {
-      pickAsks += 1;
-      return optionMatches<S, F>(context, data, { graph, node }, discriminator);
-    },
-  });
+  const mergedOption = (node: NodeId, discriminator?: string): MergedOption => {
+    const option: MergedOption = {
+      node,
+      asks: 0,
+      picked: () => {
+        option.asks += 1;
+        return optionMatches<S, F>(context, data, { graph, node }, discriminator);
+      },
+    };
+    return option;
+  };
   const own = [
     ...choices.flatMap(({ options: listed, selected, discriminator }) =>
       selected === undefined ? [] : [mergedOption(listed[selected], discriminator)],
@@ -5689,9 +5698,13 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
         if (keptObjects.peek(keptKeys)) {
           matchedProperty = propertyData;
         } else {
-          const picksBefore = pickAsks;
+          const picksBefore = picksAbove(matchedSchema.mergedOptions);
           matchedProperty = matchProperty();
-          if (matchedProperty === propertyData && !readsDefaults && pickAsks === picksBefore) {
+          if (
+            matchedProperty === propertyData &&
+            !readsDefaults &&
+            picksAbove(matchedSchema.mergedOptions) === picksBefore
+          ) {
             keptObjects.set(keptKeys, true);
           }
         }
