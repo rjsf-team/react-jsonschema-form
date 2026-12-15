@@ -85,6 +85,7 @@ import { useShownOptionBeside } from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { templateWarnEntry } from './TemplateWarnEntryContext.ts';
 import { describeRenderedOption, readListedOptions } from './useListedOptions.ts';
 import type { OptionReader } from './useListedOptions.ts';
+import { RenderedOptionContext } from './WrittenSchemaContext.ts';
 
 /** Creates what keeps an object's `createIsSchemaFieldHidden()` and `createSchemaFieldRenderedAs()` functions, one of
  * each per property name, as each property's `SchemaField` keeps its own plan, so a property whose own schema, uiSchema
@@ -475,6 +476,14 @@ export default function ObjectField<
   } = props;
   const uiSchema: UiSchema<T, S, F> = rawUiSchema ?? EMPTY_UI_SCHEMA;
   const { fields, schemaUtils, translateString, globalUiOptions, rootSchema, uiSchemaDefinitions } = registry;
+  // The option this object renders is a copy merged for its data, so a property's own value is read against the option
+  // merged afresh without it
+  const shownOptionHere = use(RenderedOptionContext);
+  const optionFor =
+    shownOptionHere?.fieldPath === fieldPath
+      ? // The context is shared by fields of every schema type, so it holds the option as an `object`
+        (value: T | undefined) => shownOptionHere.forValue(value) as S
+      : undefined;
   const { OptionalDataControlsField } = fields;
   // The data a handler reads outside a `Form`, where there is no current data to read instead: what the last commit
   // rendered, or what a handler has sent since, so that what it does after sending reads the data it sent. Installed
@@ -1125,7 +1134,7 @@ export default function ObjectField<
           keyNotAllowed={addedByAdditionalProperties && getAdditionalPropertySchema<S>(schema, propertyName) === false}
           ownValueRejected={
             !addedByAdditionalProperties &&
-            ownValueRejectedAt<T, S, F>(registry.schemaUtils, schema, formData, propertyName)
+            ownValueRejectedAt<T, S, F>(registry.schemaUtils, schema, formData, propertyName, optionFor)
           }
           fieldPath={propertyFieldPath}
           formData={propertyFormData}

@@ -1162,7 +1162,7 @@ describe('ObjectField', () => {
         ['with a ui:field', {}, { x: { 'ui:field': TextField } }],
         ['with its own widget', {}, {}],
         ['holding a value', { x: 'a' }, {}],
-      ])("keeps the control of a typed property a sibling's else makes false, %s (#6167)", (_, formData, uiSchema) => {
+      ])("renders nothing for a typed property a sibling's else makes false, %s (#6167)", (_, formData, uiSchema) => {
         const { node } = createFormComponent({
           schema: {
             type: 'object',
@@ -1173,16 +1173,17 @@ describe('ObjectField', () => {
           uiSchema,
           formData,
         });
-        expect(node.querySelector('input#root_x')).toHaveValue(formData.x ?? '');
+        expect(node.querySelector('#root_x')).toBeNull();
         expect(node.querySelector('#root_m')).not.toBeNull();
       });
 
-      it('keeps the input of a typed property that allows no value', () => {
+      it('renders nothing for a typed property that allows no value whatever it holds (#6167)', () => {
         const { node } = createFormComponent({
           schema: ofProperty({ type: 'string', not: {} }),
           formData: { gone: 'a' },
         });
-        expect(node.querySelector('input#root_gone')).toHaveValue('a');
+        expect(node.querySelector('#root_gone')).toBeNull();
+        expect(node.querySelector('#root_k')).not.toBeNull();
       });
 
       it("keeps the ui:field of a property the parent's own if makes false for the property's own value", () => {
@@ -1299,7 +1300,7 @@ describe('ObjectField', () => {
           ['not: {}', { not: {} }],
           ['a $ref to false', { $ref: '#/$defs/Never' }],
           ['false', false],
-        ])("keeps its option selector where a sibling's then gives it %s", (_, branch) => {
+        ])("renders nothing where a sibling's then gives it %s (#6167)", (_, branch) => {
           const { node } = createFormComponent({
             schema: {
               $defs: { Never: false },
@@ -1310,10 +1311,11 @@ describe('ObjectField', () => {
             },
             formData: { m: 'on' },
           });
-          expect(node.querySelector('select#root_x__oneof_select')).not.toBeNull();
+          expect(node.querySelector('select#root_x__oneof_select')).toBeNull();
+          expect(node.querySelector('#root_m')).not.toBeNull();
         });
 
-        it('reports a missing ui:required select of untyped constants on submit', async () => {
+        it('submits without a ui:required select of untyped constants a sibling hides (#6167)', async () => {
           const { node, onError, onSubmit } = createFormComponent({
             schema: {
               type: 'object',
@@ -1333,14 +1335,12 @@ describe('ObjectField', () => {
             formData: {},
             noHtml5Validate: true,
           });
-          expect(node.querySelector('select#root_x')).not.toBeNull();
+          expect(node.querySelector('select#root_x')).toBeNull();
 
           await submitForm(node, user);
 
-          expect(onSubmit).not.toHaveBeenCalled();
-          expect(onError).toHaveBeenCalledWith([
-            expect.objectContaining({ property: '.x', message: "must have required property 'x'" }),
-          ]);
+          expect(onError).not.toHaveBeenCalled();
+          expect(onSubmit).toHaveBeenCalled();
         });
       });
     });

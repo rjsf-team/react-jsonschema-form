@@ -234,6 +234,12 @@ describe('a cell of a layout grid', () => {
       'l.1',
       { l: ['a', 'b'] },
     ],
+    [
+      'a select of untyped constants that is not: {}',
+      { type: 'object', properties: { x: { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} } } },
+      'x',
+      {},
+    ],
   ])('falls back to its render where its field would render nothing: %s (#6085)', (_, schema, name, formData) => {
     createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
 
@@ -312,12 +318,6 @@ describe('a cell of a layout grid', () => {
       },
       { x: {} },
       'select#root_x__oneof_select',
-    ],
-    [
-      'an untyped select of constants that is not: {}',
-      { type: 'object', properties: { x: { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} } } },
-      {},
-      'select#root_x',
     ],
   ])('renders the field of a cell whose value is valid: %s (#6085)', (_, schema, formData, selector) => {
     const { node } = createFormComponent({ schema, uiSchema: grid({ name: 'x', render: Placeholder }), formData });

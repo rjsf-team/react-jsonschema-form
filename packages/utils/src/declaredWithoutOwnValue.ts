@@ -26,8 +26,8 @@ function withoutKey<T>(data: T | undefined, key: string): T | undefined {
  * value, an extra key's stub included, is extra data whatever it holds. A property that is `false` once the value
  * applies a branch has no type, so the form renders nothing for it by default and the user can't correct the value.
  * `omitExtraData()` keeps the value, pruned by the schema returned, for the validator to report. `@rjsf/core`'s
- * `ownValueRejectedAt()` asks the first half of this question to keep a `ui:field` or the fallback UI rendering; the
- * root exporting this one would make it public API. Only a property `false` or a keyword that can make it allow none
+ * `ownValueRejectedAt()` asks the first half of this question to keep the property rendering; the root exporting this
+ * one would make it public API. Only a property `false` or a keyword that can make it allow none
  * (`$ref`, `allOf`, `not`, `if`) is retrieved, so most properties cost nothing
  *
  * @param schemaUtils - The `SchemaUtilsType` that retrieves the schemas

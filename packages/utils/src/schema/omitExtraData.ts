@@ -483,9 +483,11 @@ export default function omitExtraData<
     if (guessed && hasSchemaMarker(retrieved, GUESSED_TYPE_FLAG)) {
       return data;
     }
-    // A value the field's own `if`, `dependencies` or options make it reject is kept for the validator to report where
-    // the user can correct it: where the field has a type for the form to render a control by, or is an array item,
-    // whose row the user can remove
+    // A field that allows no value is dropped, as the form hides it, unless its own value is the cause: it allows some
+    // with none of its own `if` branches, `dependencies` entries or options applied. `SchemaField` asks this of a typed
+    // field, which then keeps its control for the user to correct the value, so the value is kept for the validator to
+    // report. One with no type of its own has no control to correct it with, so its value is dropped, unless it is an
+    // array item, whose row the user can remove
     const rendersNoControl = typeof place?.key !== 'number' && allowsNoValueUntyped<S>(retrieved);
     if (allowsNoValue<S>(retrieved) && (rendersNoControl || allowsNoValueOfAny(above?.writtenOption ?? field))) {
       return undefined;

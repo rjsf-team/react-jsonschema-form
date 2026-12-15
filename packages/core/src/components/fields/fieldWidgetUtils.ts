@@ -22,6 +22,7 @@ import {
   isConstantOptionList,
   isConstantSelect,
   isCustomWidget,
+  isDecidedByData,
   isObject,
   isSchemaObject,
   isTupleSchema,
@@ -137,8 +138,29 @@ export function allowsValueWithoutOwn<T, S extends StrictRJSFSchema, F extends F
   return !allowsNoValue<S>(schemaUtils.retrieveSchema(written));
 }
 
+/** Whether the own value of a typed field that allows no value, `formData`, is what leaves it allowing none, so the
+ * field keeps its control for the user to correct the value: where `omitExtraData()` keeps the value, which it does
+ * only where the field allows some value with none of its own `if` branches, `dependencies` entries or options applied.
+ * The form hides any other such field, as `omitExtraData()` drops its value, so the two read one decision. A field with
+ * no value keeps its control where its data decided its schema, as `getUiRequiredErrorSchema()` asks of it
+ *
+ * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param written - The schema the field is handed, as written
+ * @param formData - The field's own value
+ * @returns - True when the field keeps its control
+ */
+export function keepsOwnRejectedValue<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  schemaUtils: SchemaUtilsType<T, S, F>,
+  written: S,
+  formData: T | undefined,
+): boolean {
+  return formData === undefined
+    ? isDecidedByData<S>(schemaUtils.retrieveSchema(written))
+    : schemaUtils.omitExtraData(written, formData) !== undefined;
+}
+
 /** Whether the value `data` holds at the property `key` of `parent` is what leaves the property's schema allowing no
- * value, so the property's `ui:field`, the fallback UI or a form's own `FallbackField` keeps rendering: it allows none
+ * value, so the property keeps rendering for the user to correct the value, as `omitExtraData()` keeps it: it allows none
  * for that value, and `parent` retrieved with the value removed declares a schema for it in its `properties` that
  * allows some. That counts a condition of `parent` reading the value, which the property's own field can't see, and not
  * one reading a sibling. A key the parent declares nothing for without its value is extra data whatever it holds, so it
@@ -149,6 +171,8 @@ export function allowsValueWithoutOwn<T, S extends StrictRJSFSchema, F extends F
  * @param parent - The parent's retrieved schema
  * @param data - The parent's data
  * @param key - The property's name
+ * @param [parentFor] - Returns the parent's schema for other data, where `parent` is a copy rendered for the data, as an
+ *        option an object shows is, which is retrieved again for the data without the value
  * @returns - True when the property's own value is what its schema rejects
  */
 export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -156,6 +180,7 @@ export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends Form
   parent: S,
   data: T | undefined,
   key: string,
+  parentFor?: (data: T | undefined) => S,
 ): boolean {
   const declared: unknown = getByPath(parent.properties, key);
   const mayAllowNone =
@@ -167,8 +192,9 @@ export function ownValueRejectedAt<T, S extends StrictRJSFSchema, F extends Form
   ) {
     return false;
   }
+  const without = withoutKey<T>(data, key);
   const declaredWithout: unknown = getByPath(
-    schemaUtils.retrieveSchema(parent, withoutKey<T>(data, key)).properties,
+    schemaUtils.retrieveSchema(parentFor ? parentFor(without) : parent, without).properties,
     key,
   );
   return declaredWithout !== undefined && allowsValueWithoutOwn<T, S, F>(schemaUtils, subschemaOf<S>(declaredWithout));

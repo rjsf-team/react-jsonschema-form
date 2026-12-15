@@ -855,10 +855,74 @@ describe('omitExtraData on submit', () => {
     });
   });
 
-  describe.each<[string, RJSFSchema | false]>([
+  const neverSpellings: [string, RJSFSchema | false][] = [
     ['false', false],
     ['a $ref to false', { $ref: '#/$defs/Never' }],
-  ])('a loaded value a condition of its parent reading it makes %s (#6167)', (_, never) => {
+    ['not: {}', { not: {} }],
+    ['not: true', { not: true }],
+    ['an allOf entry that is false', { allOf: [false] }],
+  ];
+
+  describe.each(neverSpellings)('a typed property a sibling makes %s (#6167)', (_, never) => {
+    const disabledBySibling: RJSFSchema = {
+      $defs: { Never: false },
+      type: 'object',
+      properties: { s: { type: 'string' }, t: { type: 'string' } },
+      if: { properties: { t: { const: 'y' } }, required: ['t'] },
+      then: { properties: { s: never } },
+    };
+
+    it('renders nothing for it and submits without its value', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: disabledBySibling,
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('submits without a value its ui:required asks for', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: disabledBySibling,
+        uiSchema: { s: { 'ui:required': true } },
+        initialFormData: { t: 'y' },
+        noHtml5Validate: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it("hides it while a sibling's else applies, and shows it once the sibling turns the if on", async () => {
+      const { node } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { m: { type: 'string' }, x: { type: 'string' } },
+          if: { properties: { m: { const: 'on' } }, required: ['m'] },
+          else: { properties: { x: never } },
+        },
+      });
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await user.type(elementOf(node, '#root_m', HTMLInputElement), 'on');
+
+      expect(node.querySelector('input#root_x')).not.toBeNull();
+    });
+  });
+
+  describe.each(neverSpellings)('a loaded value a condition of its parent reading it makes %s (#6167)', (_, never) => {
     it('keeps the control and its error until the user corrects the value, then submits', async () => {
       const { node, onSubmit, onError } = createFormComponent({
         schema: {

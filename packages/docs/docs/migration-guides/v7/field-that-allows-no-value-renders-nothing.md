@@ -9,7 +9,7 @@ affects: [appearance, experience]
 
 ## Detect
 
-A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type keeps its control. Where only its options give it one, that control is the option selector: an option with no type of its own that allows no value renders nothing under it, and a `ui:required` on the field still asks for a value.
+A field's type is the `type` it names, the one its keywords imply, such as `object` for a schema with `properties`, or `string` for one with an `enum`, or its `anyOf`/`oneOf` options. A field with a type is covered by [A typed field that allows no value renders nothing](./typed-field-that-allows-no-value-renders-nothing.md). Where only its options give a field its type, an option with no type of its own that allows no value renders nothing under the option selector, and a `ui:required` on the field still asks for a value.
 
 - In your schema, a field with no type of its own that is `{ not: {} }` or `{ not: true }`, or that has an `if` with an `else` that is `false` or a `$ref` to `false`.
 - In your schema, a root that is a `$ref` to `false` beside its `$defs` or `definitions`.
