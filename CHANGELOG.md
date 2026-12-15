@@ -5,7 +5,37 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 -->
 
-# 7.0.0-beta.4
+# 7.0.0-beta.5
+
+## @rjsf/core
+
+- **BREAKING CHANGE:** Fix `Form` rendering the field behind a `$recursiveRef` or `$dynamicRef` as an unsupported field: it renders, fills and validates the schema the reference resolves to on the way to the field, and `registry.rootSchema` holds such a schema with `$ref`s alone. One that names nothing throws `Could not find a definition`, as a `$ref` naming nothing does. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs) ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224), [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988))
+- Fix `Form` throwing `Could not find a definition` for a `$ref` that names a `$dynamicAnchor`, under draft 2020-12 or no `$schema`: it names the subschema as an `$anchor` does ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224))
+
+## @rjsf/utils
+
+- **BREAKING CHANGE:** Change `createSchemaUtils()` to resolve `$recursiveRef` and `$dynamicRef`: its methods read a root holding one as a schema meaning the same with `$ref`s alone, which `getRootSchema()` returns and `getValidationSchemas()` lists. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs) ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224), [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988))
+- Fix `retrieveSchema()` and the other schema utilities throwing `Could not find a definition` for a `$ref` that names a `$dynamicAnchor`, under draft 2020-12 or no `$schema`: it names the subschema as an `$anchor` does ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224))
+
+## @rjsf/validator-ata
+
+- Fix a precompiled validator throwing `was not compiled to a standalone validator` for a root whose `$ref` names a `$dynamicAnchor`, under draft 2020-12 or no `$schema`: it names the subschema as an `$anchor` does ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224))
+
+## @rjsf/validator-cfworker
+
+- Fix `Form` leaving the data behind a `$dynamicRef`, which the engine does not read, unvalidated: the form hands the validator the schema with `$ref`s alone ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224), [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988))
+
+# 7.0.0-beta.4 (2026-12-15)
+
+- **Upgrade codemod:** `npx @rjsf/codemod@next v7 src/` rewrites v6 code for v7 and reports what it can't rewrite, with an agent skill for the rest of the upgrade; `Form` warns in development about v6 code it reads as off or not at all
+- **Collapsible array items:** `showCollapseButton` lets users collapse array items, and `autoCollapse` starts them closed; a custom theme that supplies a complete template set has to add `ArrayFieldItemCollapseTemplate`
+- **Conditions and merged options:** a keyword a `then`, `else`, `dependencies` schema or merged `anyOf`/`oneOf` option declares is met with the field's own instead of replacing it, so a bound keeps the stricter value and tuples meet by position, and a key one of them declares is read by the object's `additionalProperties` too
+- **`omitExtraData`:** it keeps or drops what the fields the form renders show, such as an optional object of empty values a branch's `required` names, the whole value of an option holding an object `const`, and the keys of an untyped property no field renders
+- **Selects:** a select, radio buttons or multi-select offers only the values its schema accepts and the options of every branch of its `if`, a select of object constants under a `discriminator` stores the constant, and two `anyOf`/`oneOf` lists naming different definitions by `$ref` merge option by option
+- **Object `const`:** the form starts and keeps an object with an object `const` at data the `const` accepts, rather than filling in defaults it rejects
+- **Fields that allow no value:** a field whose schema is `false`, `not: {}` or a `$ref` to either renders nothing, however the schema says so
+- **Validation:** errors are named by the form's own field titles, so an implementation of `SchemaUtilsType` needs `getFieldTitleLookup()`; `@rjsf/validator-ata` no longer fills in a `default` before validating
+- **MUI:** `DateWidget` and `DateTimeWidget` built on MUI X date pickers at `@rjsf/mui/date-pickers`, with `@mui/x-date-pickers` `^9.15.0` as an optional peer dependency; the `alt-date` and `alt-datetime` widgets of MUI and Fluent UI render a row of the theme's own controls
 
 ## @rjsf/bootstrap3
 
@@ -85,8 +115,6 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Change the label of an `anyOf`/`oneOf` option merged from the field's and that of its `allOf` entry, `then`, `else` or `dependencies` to name the latter by the `ui:title` of the `ui:definitions` entry its `$ref` names, instead of always by its `title` ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Fix a `ui:widget` of `select` or `radio` offering no Yes and No on a field whose `type` list names `boolean` after another type, where it rendered no option or only the values a branch of its `if` lists; it starts as a boolean does, a required one on `false`, and so does the value Add gives a new key. A widget the form registers under the `select` or `radio` name renders for the type the list names first, as before ([#6222](https://github.com/rjsf-team/react-jsonschema-form/pull/6222), [#6201](https://github.com/rjsf-team/react-jsonschema-form/issues/6201))
 - **BREAKING CHANGE:** Fix a select and radio buttons offering a value that another list of constants, the `const` or a `not` of the field rejects where the field has no `if`, and a boolean's offering one its `enum`, `const` or `not` rejects, with an `if` or without; a rejected value the field holds stays offered while the form is shown. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/select-offers-only-values-its-schema-accepts) ([#6222](https://github.com/rjsf-team/react-jsonschema-form/pull/6222), [#6192](https://github.com/rjsf-team/react-jsonschema-form/issues/6192))
-- **BREAKING CHANGE:** Fix `Form` rendering the field behind a `$recursiveRef` or `$dynamicRef` as an unsupported field: it renders, fills and validates the schema the reference resolves to on the way to the field, and `registry.rootSchema` holds such a schema with `$ref`s alone. One that names nothing throws `Could not find a definition`, as a `$ref` naming nothing does. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs) ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224), [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988))
-- Fix `Form` throwing `Could not find a definition` for a `$ref` that names a `$dynamicAnchor`, under draft 2020-12 or no `$schema`: it names the subschema as an `$anchor` does ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224))
 
 ## @rjsf/daisyui
 
@@ -171,8 +199,6 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `resolveUiSchema()` and `renderedOptionsUiSchema()` giving the options of a list two merged `anyOf`/`oneOf` options each declare the entries of others ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Change `renderedOptionTitles()` to name each option a merged one was built from by the `ui:title` of the `ui:definitions` entry its `$ref` names, instead of the field's own option alone ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Change `getFieldTypeForWidget()` and `getFieldTypeForUiSchema()` to answer `boolean` for a `select` or `radio` on a `type` list naming `boolean`, whatever type the list names first, as `SchemaField` renders it through `BooleanField`; a widget the form registers under either name keeps the type the list names first ([#6222](https://github.com/rjsf-team/react-jsonschema-form/pull/6222), [#6201](https://github.com/rjsf-team/react-jsonschema-form/issues/6201))
-- **BREAKING CHANGE:** Change `createSchemaUtils()` to resolve `$recursiveRef` and `$dynamicRef`: its methods read a root holding one as a schema meaning the same with `$ref`s alone, which `getRootSchema()` returns and `getValidationSchemas()` lists. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs) ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224), [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988))
-- Fix `retrieveSchema()` and the other schema utilities throwing `Could not find a definition` for a `$ref` that names a `$dynamicAnchor`, under draft 2020-12 or no `$schema`: it names the subschema as an `$anchor` does ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224))
 
 ## @rjsf/validator-ajv8
 
@@ -188,12 +214,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - **BREAKING CHANGE:** Change the default `validator` and `customizeValidator()` to no longer fill in a `default` before validating, so a required field that has one is reported once the user clears it, where the form submitted without it. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-does-not-fill-in-defaults) ([#6174](https://github.com/rjsf-team/react-jsonschema-form/pull/6174))
 - **BREAKING CHANGE:** Change `compileSchemaValidators()` and `compileSchemaValidatorsCode()` to ignore `ataOptionsOverrides.useDefaults` with a warning, where the generated code wrote `default` values into the form's data as it validated. See [the upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/validator-ata-does-not-fill-in-defaults) ([#6174](https://github.com/rjsf-team/react-jsonschema-form/pull/6174))
 - Fix `validateFormData()` and `isValid()` counting a key that holds `undefined` as present for `dependentRequired` and `dependentSchemas`, with `ata-validator` `^1.66.2` ([#6174](https://github.com/rjsf-team/react-jsonschema-form/pull/6174))
-- Fix a precompiled validator throwing `was not compiled to a standalone validator` for a root whose `$ref` names a `$dynamicAnchor`, under draft 2020-12 or no `$schema`: it names the subschema as an `$anchor` does ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224))
 
 ## @rjsf/validator-cfworker
 
 - Add an optional `getFieldTitle` last parameter to `validateFormData()`, which names each error's field by the title it returns, as `Form` now passes it; left out, the titles are read as before ([#6127](https://github.com/rjsf-team/react-jsonschema-form/pull/6127), [#5989](https://github.com/rjsf-team/react-jsonschema-form/issues/5989))
-- Fix `Form` leaving the data behind a `$dynamicRef`, which the engine does not read, unvalidated: the form hands the validator the schema with `$ref`s alone ([#6224](https://github.com/rjsf-team/react-jsonschema-form/pull/6224), [#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988))
 
 # 7.0.0-beta.3 (2026-12-06)
 
