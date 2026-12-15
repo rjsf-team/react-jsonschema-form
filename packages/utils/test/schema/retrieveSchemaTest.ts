@@ -2207,33 +2207,153 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const p = retrieveSchema(context, option, root).properties!.p as RJSFSchema;
       expect(retrieveSchema(context, p, root)).toMatchObject({ title, maxLength: 3 });
     });
-    it("keeps an allOf entry's pair whose definitions conflict over a property data can leave out, as the field's", () => {
-      const typed = (type: 'string' | 'number'): RJSFSchema => ({
-        properties: { b: { type: 'object', properties: { k: { type } } } },
+    it("keeps an allOf entry's pair whose definitions conflict over a property data can leave out, with the field's", () => {
+      const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+        properties: { b: { type: 'object', properties: { k: { type }, [name]: string } }, [name]: string },
       });
       const root: RJSFSchema = {
-        definitions: { A: typed('string'), X: typed('number') },
+        definitions: { A: typed('string', 'a'), X: typed('number', 'x') },
         properties: { p: { type: 'object', ...under.allOf(named('A'), named('X')) } },
       };
+      const context = { validator: testValidator };
       const { oneOf } = retrieveSchema({ validator: testValidator }, root.properties!.p as RJSFSchema, root);
-      expect(JSON.parse(JSON.stringify(oneOf))).toEqual(named('A'));
-      expect(definitionRefs(oneOf![0])).toEqual(['#/definitions/A']);
+      expect(definitionRefs(oneOf![0])).toEqual(['#/definitions/A', '#/definitions/X']);
+      const { properties } = retrieveSchema(context, oneOf![0] as RJSFSchema, root);
+      expect(Object.keys(properties!).sort()).toEqual(['a', 'b', 'x']);
+      expect(retrieveSchema(context, properties!.b as RJSFSchema, root).properties).toEqual({
+        k: string,
+        a: string,
+        x: string,
+      });
     });
-    it("renders the field's definition where the keywords beside an allOf entry's $ref conflict with it", () => {
+    it.each([
+      ['inline', 'a $ref'],
+      ['a $ref', 'inline'],
+      ['inline', 'inline'],
+    ])(
+      "renders the fields of both options of a conflicting pair, the field's %s and an allOf entry's %s",
+      (own, other) => {
+        const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+          properties: { k: { type }, [name]: string },
+        });
+        const defs = { A: typed('string', 'a'), X: typed('number', 'x') };
+        const spelled = (name: 'A' | 'X', spelling: string) => (spelling === 'inline' ? [defs[name]] : named(name));
+        const field: RJSFSchema = { type: 'object', ...under.allOf(spelled('A', own), spelled('X', other)) };
+        const root: RJSFSchema = { definitions: defs, properties: { p: field } };
+        const context = { validator: testValidator };
+        const [option] = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
+        expect(retrieveSchema(context, option, root).properties).toEqual({ k: string, a: string, x: string });
+      },
+    );
+    it.each<[string, RJSFSchema, RJSFSchema, boolean]>([
+      ['items an array can be empty of', { items: string }, { items: { type: 'number' } }, true],
+      ['items an array has to hold', { items: string, minItems: 1 }, { items: { type: 'number' } }, false],
+      ['a position past minItems', { items: [{}, string], minItems: 1 }, { items: [{}, { type: 'number' }] }, true],
+      ['a position within minItems', { items: [string], minItems: 1 }, { items: [{ type: 'number' }] }, false],
+      [
+        'items past a tuple minItems ends in',
+        { items: [{}], additionalItems: string, minItems: 1 },
+        { items: [{}], additionalItems: { type: 'number' } },
+        true,
+      ],
+      ['extra keys', { additionalProperties: string }, { additionalProperties: { type: 'number' } }, true],
+      [
+        'extra keys an object has to hold',
+        { additionalProperties: string, required: ['z'] },
+        { additionalProperties: { type: 'number' } },
+        false,
+      ],
+      [
+        'a pattern a key an object has to hold matches',
+        { patternProperties: { '^p': string }, required: ['pa'] },
+        { patternProperties: { '^p': { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property an object has to hold',
+        { properties: { p: { type: 'array', items: string, minItems: 1 } }, required: ['p'] },
+        { properties: { p: { type: 'array', items: { type: 'number' } } } },
+        false,
+      ],
+      ['lists sharing no type', { anyOf: [string] }, { anyOf: [{ type: 'number' }] }, false],
+    ])("keeps an allOf entry's pair conflicting over %s only where data can go without", (_, own, other, isKept) => {
+      const any: RJSFSchema = { title: 'any' };
+      expect(optionsOf(under.allOf([own], [other, any]))).toHaveLength(isKept ? 2 : 1);
+      const root: RJSFSchema = { definitions: { A: own, X: other, any }, properties: {} };
+      const field = under.allOf(named('A'), named('X', 'any'));
+      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(isKept ? 2 : 1);
+    });
+    it.each([
+      ['items', (item: RJSFSchema): RJSFSchema => ({ items: item }), ({ items }: RJSFSchema) => items],
+      [
+        'a tuple',
+        (item: RJSFSchema): RJSFSchema => ({ items: [item] }),
+        ({ items }: RJSFSchema) => (items as unknown[])[0],
+      ],
+      [
+        'additionalItems',
+        (item: RJSFSchema): RJSFSchema => ({ items: [{}], additionalItems: item }),
+        ({ additionalItems }: RJSFSchema) => additionalItems,
+      ],
+      [
+        'additionalProperties',
+        (item: RJSFSchema): RJSFSchema => ({ additionalProperties: item }),
+        ({ additionalProperties }: RJSFSchema) => additionalProperties,
+      ],
+      [
+        'patternProperties',
+        (item: RJSFSchema): RJSFSchema => ({ patternProperties: { '^p': item } }),
+        ({ patternProperties }: RJSFSchema) => patternProperties!['^p'],
+      ],
+    ] as const)('keeps both definitions two options name different ones of for %s (#6212)', (_, holding, held) => {
+      const context = { validator: testValidator };
+      for (const key of ['then', 'allOf'] as const) {
+        const field = under[key]([holding(named('X')[0])], [holding(named('Y')[0])]);
+        const root: RJSFSchema = { definitions, properties: { p: field } };
+        const [option] = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
+        const pair = retrieveSchema(context, held(option) as RJSFSchema, root);
+        expect(pair).toMatchObject({ title: key === 'then' ? 'Y' : 'X', properties: { x: string, y: string } });
+      }
+    });
+    it("keeps the field's definition of a property where an allOf entry's conflicts with all of it", () => {
+      const own: RJSFSchema = { properties: { p: named('Text')[0], q: string } };
+      const other: RJSFSchema = { properties: { p: named('Size')[0], r: string } };
+      const [option] = optionsOf(under.allOf([own], [other])) as RJSFSchema[];
+      expect(option.properties).toEqual({ p: named('Text')[0], q: string, r: string });
+      expect(optionsOf(under.then([own], [other]))).toEqual([other]);
+      const listing = (name: string, type: 'string' | 'number'): RJSFSchema => ({
+        properties: { [name]: { anyOf: [{ type }] } },
+      });
+      const root: RJSFSchema = {
+        definitions: { ...definitions, S: listing('s', 'string'), N: listing('s', 'number') },
+        properties: {},
+      };
+      const listed = (name: string): RJSFSchema[] => [{ properties: { p: named(name)[0] } }];
+      // A then's pair is rejected, so its list replaces the field's
+      for (const [key, kept] of [
+        ['then', 'N'],
+        ['allOf', 'S'],
+      ] as const) {
+        const { oneOf } = retrieveSchema({ validator: testValidator }, under[key](listed('S'), listed('N')), root);
+        expect(oneOf).toHaveLength(1);
+        expect((oneOf![0] as RJSFSchema).properties!.p).toMatchObject(named(kept)[0]);
+      }
+    });
+    it("keeps the field's property where one beside an allOf entry's $ref conflicts with it", () => {
       const beside: RJSFSchema = { ...named('X')[0], properties: { a: { type: 'number' } } };
       const field = under.allOf(named('A', 'B'), [beside]);
       const root: RJSFSchema = { definitions, properties: { p: field } };
       const context = { validator: testValidator };
       const [option] = retrieveSchema(context, field, root).oneOf as RJSFSchema[];
-      expect(retrieveSchema(context, option, root)).toMatchObject(definitions.A as RJSFSchema);
+      expect(retrieveSchema(context, option, root).properties).toEqual({ kind: { const: 'a' }, a: string, x: string });
     });
-    it("keeps the $refs of a pair the field's definition renders alone where a third list adds to it", () => {
+    it('keeps the $refs of a pair whose definitions conflict where a third list adds to it', () => {
       const X: RJSFSchema = { properties: { a: { type: 'number' } } };
       const beside: RJSFSchema = { ...named('X')[0], description: 'Beside' };
       const field: RJSFSchema = { oneOf: named('A'), allOf: [{ oneOf: [beside] }, { oneOf: named('Y') }] };
       const root: RJSFSchema = { definitions: { ...definitions, X }, properties: { p: field } };
       const [option] = retrieveSchema({ validator: testValidator }, field, root).oneOf as RJSFSchema[];
-      expect(definitionRefs(option)).toEqual(['#/definitions/A', '#/definitions/Y']);
+      expect(definitionRefs(option)).toEqual(['#/definitions/A', '#/definitions/X', '#/definitions/Y']);
     });
     it.each(['then', 'allOf'] as const)(
       'leaves out a pair whose definitions no data meets both of, under %s',
@@ -2332,7 +2452,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const { q } = retrieveSchema(context, option, root).properties!;
       expect(retrieveSchema(context, q as RJSFSchema, root)).toMatchObject({ type: 'string', maxLength: 3 });
     });
-    it("renders the field's definition where that of an allOf entry with an $id of its own conflicts with it", () => {
+    it("keeps the field's property where that of an allOf entry with an $id of its own conflicts with it", () => {
       const Entry: RJSFSchema = {
         $id: 'https://example.com/entry',
         oneOf: named('Inner'),
@@ -2368,6 +2488,10 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
     it("keeps the false an allOf entry's pair merges to, as for an option that is false", () => {
       expect(optionsOf(under.allOf(named('A'), named('Never')))).toEqual([false]);
       expect(optionsOf(under.allOf(named('Never'), named('X')))).toEqual([false]);
+      // An inline option keeps the `$ref`, which rejects every value where it is read
+      expect(optionsOf(under.allOf([definitions.A as RJSFSchema], named('Never')))).toEqual([
+        { ...(definitions.A as RJSFSchema), ...named('Never')[0] },
+      ]);
     });
     it('reads a chain of $refs, the keywords beside each before its definition, and a definition that is true', () => {
       const beside = { ...named('Alias')[0], title: 'Own', properties: { z: string }, required: ['z'] };

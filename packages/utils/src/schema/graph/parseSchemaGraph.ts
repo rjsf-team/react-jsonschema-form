@@ -18,6 +18,7 @@ import {
 import isObject, { isSchemaObject } from '../../isObject.ts';
 import {
   DECLARED_ABOVE_KEY,
+  DISPUTED_KEY,
   JOINED_SCHEMAS_KEY,
   MERGED_REFS_KEY,
   OPTION_SOURCES_KEY,
@@ -860,6 +861,7 @@ const MARKERS: readonly symbol[] = [
   MERGED_REFS_KEY,
   WRITTEN_REF_KEY,
   OPTION_VALUES_FLAG,
+  DISPUTED_KEY,
 ];
 
 /** The key of a primitive in a `contentKey()`, apart from a string, which is quoted there to set it apart from these;

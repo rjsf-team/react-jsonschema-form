@@ -645,6 +645,30 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
     };
   };
 
+  it("leaves the paths two definitions dispute out of the allOf entry's entry", () => {
+    const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+      properties: { b: { properties: { k: { type }, [name]: string } }, [name]: string, both: { type } },
+    });
+    const rootSchema: RJSFSchema = {
+      $defs: { A: typed('string', 'a'), X: typed('number', 'x') },
+      oneOf: [{ $ref: '#/$defs/A' }],
+      allOf: [list],
+    };
+    const context = { validator: getTestValidator({}) };
+    const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+    const retrieved = retrieveSchema(context, option, rootSchema);
+    const entries: UiSchemaDefinitions = {
+      '#/$defs/A': { a: { 'ui:title': 'uA' } },
+      '#/$defs/X': { x: { 'ui:title': 'uX' }, b: { k: { 'ui:widget': 'updown' }, x: { 'ui:title': 'bX' } } },
+    };
+    const local = { a: { 'ui:help': 'mine' } };
+    expect(resolveUiSchema(retrieved, local, makeRegistry(rootSchema, entries))).toEqual({
+      a: { 'ui:title': 'uA', 'ui:help': 'mine' },
+      x: { 'ui:title': 'uX' },
+      b: { x: { 'ui:title': 'bX' } },
+    });
+  });
+
   it.each<[string, RJSFSchema, string]>([
     ["a then's option", { if: true, then: list }, 'bothX'],
     ["the field's option over an allOf entry's", { allOf: [list] }, 'bothA'],
