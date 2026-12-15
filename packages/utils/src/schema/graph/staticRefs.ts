@@ -40,9 +40,6 @@ export function writtenRef(raw: unknown): string | undefined {
 /** A schema resource: the root, or a subschema whose `$id` gives it a URI of its own */
 interface Resource {
   readonly uri: string;
-  /** What a reference holding only a fragment resolves against, and its key in `StaticRefs.resources` */
-  readonly here: string;
-  readonly key: string;
   /** Where the resource starts, as a JSON pointer from the root */
   readonly pointer: string;
   readonly outer?: Resource;
@@ -87,17 +84,13 @@ interface Copy {
   readonly state: Bindings;
 }
 
-/** Where a subschema stands in the walk `StaticRefs.readsAll()` makes of what reaches what */
-interface Visit {
+/** A subschema in the walk `StaticRefs.readsAll()` makes of what reaches what */
+interface Reach {
   readonly at: string;
-  readonly order: number;
-  low: number;
-  open: boolean;
-  step: number;
-  /** The names the references of the subschema itself are resolved by the bindings of */
-  readonly own: readonly string[];
-  /** Where the subschemas it holds and the ones its references can resolve to are */
-  readonly next: readonly string[];
+  readonly place: Place;
+  readonly names: Set<string>;
+  /** The subschemas that hold it or hold a reference that can resolve to it */
+  readonly from: Reach[];
 }
 
 const UNBOUND: Bindings = new Map();
@@ -286,17 +279,8 @@ class StaticRefs {
 
   private startResource(id: string, pointer: string, outer?: Resource): Resource {
     const uri = resolveUri(outer?.uri ?? '', id).split('#')[0];
-    const here = resolveUri(uri, '#').slice(0, -1);
+    const resource: Resource = { uri, pointer, outer, anchors: new Map(), dynamic: new Map() };
     const key = normalizeUri(uri);
-    const resource: Resource = {
-      uri,
-      here,
-      key: normalizeUri(here),
-      pointer,
-      outer,
-      anchors: new Map(),
-      dynamic: new Map(),
-    };
     // The first subschema declaring an `$id` keeps the resource, as the schema graph keeps it
     if (!this.resources.has(key)) {
       this.resources.set(key, resource);
@@ -319,12 +303,9 @@ class StaticRefs {
    * resolve it against names nothing
    */
   private resolve(ref: string, from: Resource): Target | undefined {
-    // A fragment is read as the URL parser reads it, which percent-encodes only what `decodeFragment()` decodes back,
-    // unless a space or control character the parser strips is in it
-    const local = /^#[!-\u{10FFFF}]*$/u.test(ref);
-    const absolute = local ? `${from.here}${ref}` : resolveUri(from.uri, ref);
+    const absolute = resolveUri(from.uri, ref);
     const [uri, ...fragment] = absolute.split('#');
-    const key = local ? from.key : normalizeUri(uri);
+    const key = normalizeUri(uri);
     const named = this.resources.get(key) ?? (key.endsWith('/') ? this.resources.get(key.slice(0, -1)) : undefined);
     const name = decodeFragment(fragment.join('#'));
     if (absolute === '' || named === undefined || name === undefined) {
@@ -380,75 +361,37 @@ class StaticRefs {
     return this.reads.get(pointer) ?? this.readsAll(pointer);
   }
 
-  /** Records `readsOf()` for every subschema in one walk, and returns it for the one at `pointer`. The subschemas that reach each other read the same names, so
-   * each such group (a strongly connected component, found by Tarjan's algorithm) is joined once, after the groups it
-   * reaches, and every subschema is walked once rather than once for each reference reaching it.
+  /** Records `readsOf()` for every subschema, and returns it for the one at `pointer`. Each name a reference is resolved
+   * by is passed back to everything reaching that reference, once for each subschema it reaches, so the work grows
+   * with the size of the root times the number of names rather than with the size of the root once for each target.
    */
   private readsAll(pointer: string): ReadonlySet<string> {
-    let found = UNREAD;
-    const visits = new Map<string, Visit>();
-    const open: Visit[] = [];
-    const walk: Visit[] = [];
-    const visit = (at: string, place: Place): void => {
-      const own: string[] = [];
-      const next = [...place.children];
-      for (const { target, bound } of this.refsOf(place)) {
+    const nodes = [...this.places].map(([at, place]): Reach => ({ at, place, names: new Set(), from: [] }));
+    const reaches = new Map(nodes.map((node) => [node.at, node]));
+    const passed: [Reach, string][] = [];
+    for (const node of nodes) {
+      const next = [...node.place.children];
+      for (const { target, bound } of this.refsOf(node.place)) {
         if (bound !== undefined) {
-          own.push(bound);
-          for (const resource of this.resources.values()) {
-            next.push(resource.dynamic.get(bound) ?? at);
-          }
+          passed.push([node, bound]);
+          next.push(...[...this.resources.values()].flatMap(({ dynamic }) => dynamic.get(bound) ?? []));
         } else if (target !== undefined) {
           next.push(target.pointer);
         }
       }
-      const entry: Visit = { at, order: visits.size, low: visits.size, open: true, step: 0, own, next };
-      visits.set(at, entry);
-      open.push(entry);
-      walk.push(entry);
-    };
-    /** Leaves the subschema `done` has walked everything from, and once it is the first of its group to be entered,
-     * records what the group reads
-     */
-    const close = (done: Visit): void => {
-      const parent = walk.at(-1);
-      if (parent !== undefined) {
-        parent.low = Math.min(parent.low, done.low);
+      next.forEach((reached) => reaches.get(reached)?.from.push(node));
+    }
+    // Each name a subschema reads is passed on once, as the list grows
+    for (const [reach, name] of passed) {
+      if (!reach.names.has(name)) {
+        reach.names.add(name);
+        reach.from.forEach((before) => passed.push([before, name]));
       }
-      if (done.low === done.order) {
-        const group = open.splice(open.lastIndexOf(done));
-        const names = new Set<string>();
-        for (const entry of group) {
-          entry.open = false;
-          entry.own.forEach((name) => names.add(name));
-          entry.next.forEach((reached) => this.reads.get(reached)?.forEach((name) => names.add(name)));
-        }
-        for (const { at: member } of group) {
-          this.reads.set(member, names);
-          found = member === pointer ? names : found;
-        }
-      }
-    };
-    for (const [start, place] of this.places) {
-      if (!visits.has(start)) {
-        visit(start, place);
-      }
-      for (let top = walk.at(-1); top !== undefined; top = walk.at(-1)) {
-        const at = top.next.at(top.step);
-        top.step += 1;
-        if (at === undefined) {
-          walk.pop();
-          close(top);
-        } else {
-          const seen = visits.get(at);
-          const reached = this.places.get(at);
-          if (seen === undefined && reached !== undefined) {
-            visit(at, reached);
-          } else if (seen?.open === true) {
-            top.low = Math.min(top.low, seen.order);
-          }
-        }
-      }
+    }
+    let found = UNREAD;
+    for (const { at, names } of nodes) {
+      this.reads.set(at, names);
+      found = at === pointer ? names : found;
     }
     return found;
   }
@@ -493,7 +436,7 @@ class StaticRefs {
       .filter((name) => name !== RECURSIVE)
       .map((name) => `"${name}"`)
       .join(', ');
-    return `Reading the schema's $dynamicRef and $recursiveRef as $refs takes more than ${MAX_STATIC_COPIES} copies of its subschemas: the copies double with each of the anchors ${named} that two schemas on one path bind`;
+    return `Reading $dynamicRef and $recursiveRef as $ref takes over ${MAX_STATIC_COPIES} copies of subschemas, doubling with each anchor two schemas on one path bind: ${named}`;
   }
 
   private copy(pointer: string, state: Bindings, hoisted: boolean, value?: unknown): unknown {

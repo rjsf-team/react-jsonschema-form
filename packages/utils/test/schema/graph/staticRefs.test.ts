@@ -801,9 +801,11 @@ describe('a root whose copies double with each anchor name two schemas on a path
 
   it('throws once the rewrite would take more copies than the cap, naming it and the anchors', () => {
     expect(() => readRootSchema(doubling(14))).toThrow(
-      `Reading the schema's $dynamicRef and $recursiveRef as $refs takes more than ${MAX_STATIC_COPIES} copies of its subschemas`,
+      `Reading $dynamicRef and $recursiveRef as $ref takes over ${MAX_STATIC_COPIES} copies of subschemas`,
     );
-    expect(() => readRootSchema(doubling(14))).toThrow(/the anchors "t0", .*"t13" that two schemas on one path bind/);
+    expect(() => readRootSchema(doubling(14))).toThrow(
+      /doubling with each anchor two schemas on one path bind: "t0", .*"t13"$/,
+    );
   });
 });
 
