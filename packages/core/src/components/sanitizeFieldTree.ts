@@ -374,12 +374,14 @@ function rendersOwnPropertyField<T, S extends StrictRJSFSchema, F extends FormCo
     container = optionUiSchema ?? uiSchema;
   }
   const entry: unknown = container?.[key];
-  const resolved = isObject(entry)
-    ? resolveUiSchema<T, S, F>(declared, entry as UiSchema<T, S, F>, {
-        rootSchema: schemaUtils.getRootSchema(),
-        uiSchemaDefinitions: newTree.uiSchema?.[UI_DEFINITIONS_KEY],
-      })
-    : undefined;
+  // The walk holds uiSchemas as plain objects, so an entry is a uiSchema by where it sits, as in `soleUiSchemaOf()`
+  const reached = isObject(entry) ? (entry as UiSchema<T, S, F>) : undefined;
+  const resolved =
+    reached &&
+    resolveUiSchema<T, S, F>(declared, reached, {
+      rootSchema: schemaUtils.getRootSchema(),
+      uiSchemaDefinitions: newTree.uiSchema?.[UI_DEFINITIONS_KEY],
+    });
   return namesOwnField<T, S, F>(newTree, resolved, [declared]);
 }
 
