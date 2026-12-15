@@ -701,6 +701,42 @@ describe('getFilledDefault() reads what the fill writes', () => {
       },
       path: ['p', 'k'],
     },
+    ...(
+      [
+        ['its own', { required: ['p'], properties: { p: { ...withOptions, const: { k: 'a' } } } }, ['p', 'k']],
+        ["an ancestor's", { const: { p: { k: 'a' } }, properties: { p: withOptions } }, ['p', 'k']],
+        [
+          'its own, beside an option list in a dependencies entry whose key the const names,',
+          {
+            required: ['p'],
+            properties: {
+              p: {
+                ...decidingKey,
+                const: { k: 'a', zz: 'z' },
+                properties: { ...decidingKey.properties, zz: { type: 'string' } },
+                dependencies: { zz: { anyOf: [{ properties: { q: { default: 'Q' } } }] } },
+              },
+            },
+          },
+          ['p', 'k'],
+        ],
+        [
+          "an ancestor's, for a select the data picks no option of,",
+          {
+            const: { f: 'a' },
+            properties: {
+              f: { type: 'string', oneOf: [{ const: 'b' }, { const: 'c' }], if: { minLength: 1 }, then: {} },
+            },
+          },
+          ['f'],
+        ],
+      ] satisfies [string, RJSFSchema, string[]][]
+    ).map(([whose, root, path]) => ({
+      name: `a const that ${whose} object const wins over under constAsDefaults: 'always', where no data picks an option, read by itself (#6158)`,
+      context: { ...descendantWins, defaultFormStateBehavior: { constAsDefaults: 'always' as const } },
+      root: { type: 'object', ...root } satisfies RJSFSchema,
+      path,
+    })),
   ])('reads $name as the fill writes it', ({ context = descendantWins, root, path }) => {
     const filled = filledAt(context, root, path);
     expect(filled).not.toBeUndefined();
@@ -796,6 +832,36 @@ describe('getFilledDefault() reads what the fill writes', () => {
     const k = retrieveSchema(descendantWins, shown.properties!.k as RJSFSchema, root);
     expect(filledAt(descendantWins, root, ['p', 'k'])).toBe('a');
     expect(getFilledDefault(descendantWins, k, root, fill)).toBe('a');
+  });
+
+  it("reads the const's value for the own const of the option an object's data picked, which only the data that picked it keeps (#6158)", () => {
+    const always: SchemaContext = { ...descendantWins, defaultFormStateBehavior: { constAsDefaults: 'always' } };
+    const root: RJSFSchema = {
+      type: 'object',
+      const: { p: { k: 'a' } },
+      properties: {
+        p: {
+          type: 'object',
+          properties: { k: { type: 'string' } },
+          oneOf: [
+            { title: 'B', properties: { k: { const: 'b' } } },
+            { title: 'C', properties: { k: { const: 'c' } } },
+          ],
+        },
+      },
+    };
+    const formData = { p: { k: 'c' } };
+    const p = retrieveSchema(always, root.properties!.p as RJSFSchema, root, formData.p);
+    const option = getRenderedOptionSchema(p, (p.oneOf as RJSFSchema[])[1]);
+    // As a form merges the option it shows into its field, see `sanitizeFieldTree()`
+    const shown: RJSFSchema = {
+      ...option,
+      properties: mergeSchemas(p.properties!, option.properties!) as RJSFSchema['properties'],
+    };
+    const fill = childFillOf(always, shown, root, childFillOf(always, root, root, {}, 'p'), 'k');
+    const k = retrieveSchema(always, shown.properties!.k as RJSFSchema, root, formData.p.k);
+    expect(getDefaultFormState(always, { schema: root, rootSchema: root, formData })).toEqual(formData);
+    expect(getFilledDefault(always, k, root, fill)).toBe('a');
   });
 
   it('reads nothing for a value the fill only computes for a field no default reaches', () => {

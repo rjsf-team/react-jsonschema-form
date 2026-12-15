@@ -1,6 +1,6 @@
 {
   "name": "rjsf",
-  "description": "Claude Code plugins for react-jsonschema-form",
+  "description": "Claude Code and Codex plugins for react-jsonschema-form",
   "owner": {
     "name": "rjsf-team",
     "url": "https://github.com/rjsf-team"
