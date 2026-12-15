@@ -586,7 +586,17 @@ export default function omitExtraData<
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = closes(field, retrieved, above);
     const allows = branchesAllow(field, retrieved, above);
-    let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed, allows, above?.rendersBeside);
+    let ownKept: unknown = omitProperties(
+      own,
+      option,
+      data,
+      place,
+      isDeclared,
+      closed,
+      allows,
+      above?.rendersBeside,
+      above?.writtenOption,
+    );
     // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own. A key only an
     // entry declares is no key of the object's `properties`, which an `additionalProperties: false` beside the entries
     // rejects, and the form renders no field for it
@@ -902,7 +912,8 @@ export default function omitExtraData<
    * its field keeps it. Those keywords are the object's joined with those of the `option` shown beside it, as
    * `retrieveSchema()` stubs the extra keys. Where they hold `additionalProperties: false`, a key is kept only where
    * `isDeclared` says the object declares it or a pattern takes it. A key that `rendersBeside` says the field of the
-   * object beside an option renders is left to that field where the option's own renders no field for its value
+   * object beside an option renders is left to that field where the option's own renders no field for its value.
+   * `writtenOption` is the option as written where `own` is the schema of an option the object shows
    */
   function omitProperties(
     own: S,
@@ -913,6 +924,7 @@ export default function omitExtraData<
     closed: boolean,
     allows: (key: string) => boolean,
     rendersBeside?: (key: string) => boolean,
+    writtenOption?: S,
   ): GenericObjectType {
     // An option holding no extra-key keyword joins nothing to the object's
     const keywords =
@@ -936,7 +948,7 @@ export default function omitExtraData<
         : (!closed && !optionCloses) || isDeclared(key) || byPattern(key));
     // A key the object only names in `required` is one no extra-key keyword rejects, or none of the form's fields
     // would validate
-    return keptProperties(own, data, place, takes, (key) => takes(key, undefined) && extra !== false);
+    return keptProperties(own, data, place, takes, (key) => takes(key, undefined) && extra !== false, writtenOption);
   }
 
   /** Whether `container`, which holds no keyword that merges or takes extra keys, is a container field whose contents
@@ -972,7 +984,8 @@ export default function omitExtraData<
   /** Keeps the keys of `data` that the `properties` of `own` name and `takes` takes, each as its property's field keeps
    * it, and whole those its `required` alone names, or a merged keyed option alone declares (`keyedOptionTriggers()`),
    * that `takesRequired` takes: the object declares them all the same, and dropping one would leave the data failing
-   * the `required`, or no longer meeting the option. A key holding `undefined` is absent to both, as to the validator
+   * the `required`, or no longer meeting the option. A key holding `undefined` is absent to both, as to the validator.
+   * `writtenOption` is the option as written where `own` is the schema of an option the object shows
    */
   function keptProperties(
     own: S,
@@ -980,6 +993,7 @@ export default function omitExtraData<
     place: Place,
     takes: (key: string, property: unknown) => boolean,
     takesRequired: (key: string) => boolean,
+    writtenOption?: S,
   ): GenericObjectType {
     const required = own.required ?? [];
     const kept: GenericObjectType = {};
@@ -993,7 +1007,7 @@ export default function omitExtraData<
         // dropping it would submit the form without it. An optional object holding only empty values holds nothing
         // to report, so it is dropped as `omit()` drops it elsewhere
         if (value === undefined && data[key] !== undefined && !isEmptyOptional(data[key], isRequired)) {
-          const declared = declaredWithoutOwnValue(retriever, own, data, key);
+          const declared = declaredWithoutOwnValue(retriever, own, data, key, writtenOption);
           value = declared && omit(declared, data[key], propertyPlace, isRequired);
         }
         if (value !== undefined) {

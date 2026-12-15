@@ -1855,6 +1855,22 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
         );
 
         it.each(['anyOf', 'oneOf'] as const)(
+          'keeps a property whose own value makes the then of the shown option of an %s reject it, beside its type',
+          (key) => {
+            const option: RJSFSchema = {
+              properties: { k: { const: 'one' }, s: { type: 'string' } },
+              required: ['k'],
+              if: { properties: { s: { const: 'b' } }, required: ['s'] },
+              then: { properties: { s: { allOf: [never] } } },
+            };
+            const other: RJSFSchema = { properties: { k: { const: 'two' }, z: { type: 'string' } }, required: ['k', 'z'] };
+            const schema = within({ t: { type: 'string' } }, { [key]: [option, other] });
+            expect(omit(schema, { k: 'one', s: 'b', t: 'y' })).toEqual({ k: 'one', s: 'b', t: 'y' });
+            expect(omit(schema, { k: 'one', s: 'c', t: 'y' })).toEqual({ k: 'one', s: 'c', t: 'y' });
+          },
+        );
+
+        it.each(['anyOf', 'oneOf'] as const)(
           'reads a shown option of an %s written as true as the option {}, beside a then that rejects the object',
           (key) => {
             const other: RJSFSchema = { properties: { z: { type: 'string' } }, required: ['z'] };

@@ -34,6 +34,7 @@ function withoutKey<T>(data: T | undefined, key: string): T | undefined {
  * @param parent - The parent's retrieved schema
  * @param data - The parent's data
  * @param key - The property's name
+ * @param [writtenOption] - The option as written, where `parent` is the schema of an option the object shows
  * @returns - The schema the parent declares for the property without its value, or `undefined` where the value isn't
  *        what the property's schema rejects or the property renders no control
  */
@@ -46,6 +47,7 @@ export default function declaredWithoutOwnValue<
   parent: S,
   data: T | undefined,
   key: string,
+  writtenOption?: S,
 ): S | undefined {
   const subschemaOf = (subschema: unknown): S =>
     isSchemaObject<S>(subschema) ? subschema : schemaOfBoolean<S>(subschema !== false, parent);
@@ -59,13 +61,14 @@ export default function declaredWithoutOwnValue<
   if (!allowsNoValue<S>(withValue) || allowsNoValueUntyped<S>(withValue)) {
     return undefined;
   }
-  const declaredWithout: unknown = getByPath(
-    schemaUtils.retrieveSchema(parent, withoutKey<T>(data, key)).properties,
-    key,
-  );
+  const without = withoutKey<T>(data, key);
+  const declaredBy = (schema: S): unknown => getByPath(schemaUtils.retrieveSchema(schema, without).properties, key);
+  // An option the object shows is handed to its field retrieved for the value, with its own conditions applied, so a
+  // property the option declares is read from the option as written
+  const declaredWithout = (writtenOption && declaredBy(writtenOption)) ?? declaredBy(parent);
   if (declaredWithout === undefined) {
     return undefined;
   }
-  const without = subschemaOf(declaredWithout);
-  return allowsNoValue<S>(schemaUtils.retrieveSchema(without)) ? undefined : without;
+  const declaration = subschemaOf(declaredWithout);
+  return allowsNoValue<S>(schemaUtils.retrieveSchema(declaration)) ? undefined : declaration;
 }
