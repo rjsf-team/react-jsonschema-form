@@ -18,6 +18,17 @@ export const DECLARED_ABOVE_KEY = Symbol('__rjsf_declared_above');
  */
 export const MERGED_REFS_KEY = Symbol('__rjsf_merged_refs');
 
+/** Where the definitions two merged options name conflict and the field's is kept, see `Dispute` */
+export const DISPUTED_KEY = Symbol('__rjsf_disputed');
+
+/** The paths in the `ui:definitions` entries of `refs` that describe a subschema a merged option left out for the one it
+ * conflicts with, which those entries don't describe
+ */
+export interface Dispute {
+  readonly refs: readonly string[];
+  readonly paths: readonly (readonly string[])[];
+}
+
 /** Marks the `allOf` of a branch's subschema and the field's, both naming another `$ref`, that `mergeBranchPair()`
  * builds, see `isRefPair()`
  */

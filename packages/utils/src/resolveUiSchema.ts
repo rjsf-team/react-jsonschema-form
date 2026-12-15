@@ -25,7 +25,8 @@ import {
   writtenOptionIndices,
   writtenTrace,
 } from './schema/writtenTrace.ts';
-import { MERGED_REFS_KEY } from './schemaMarkers.ts';
+import { DISPUTED_KEY, MERGED_REFS_KEY } from './schemaMarkers.ts';
+import type { Dispute } from './schemaMarkers.ts';
 import type { FormContextType, GenericObjectType, Registry, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
 
 /** Merges a `ui:definitions` entry under the local uiSchema of a field whose schema `$ref`s it. A definition is typed
@@ -66,6 +67,24 @@ export function definitionRefs(schema: unknown): readonly string[] {
   }
   const merged = Reflect.get(schema as object, MERGED_REFS_KEY) as readonly string[] | undefined;
   return merged?.includes(ref) ? merged : [ref];
+}
+
+/** Returns the uiSchema entry `entry` as it was before `resolveUiSchema()` merged `ui:definitions` entries under it, which
+ * for a merged option are those of every option it was built from
+ */
+export function entryAsWritten(entry: unknown): unknown {
+  return isObject(entry) && UI_DEFINITION_ORIGIN_KEY in entry
+    ? entryAsWritten((entry[UI_DEFINITION_ORIGIN_KEY] as { local: unknown }).local)
+    : entry;
+}
+
+/** Returns the uiSchema entry `entry` without what it holds at `path` */
+function withoutPath(entry: unknown, [key, ...rest]: readonly string[]): unknown {
+  if (!isObject(entry) || !Object.hasOwn(entry, key)) {
+    return entry;
+  }
+  const { [key]: held, ...others } = entry;
+  return rest.length === 0 ? others : { ...others, [key]: withoutPath(held, rest) };
 }
 
 /** Returns a schema naming only the definition `ref`, which is all `resolveUiSchema()` reads to merge its entry */
@@ -212,21 +231,35 @@ export default function resolveUiSchema<
 ): UiSchema<T, S, F> {
   const { rootSchema, uiSchemaDefinitions } = registry;
   const read = { rootSchema, uiSchemaDefinitions };
+  let givenUiSchema = rawLocalUiSchema;
+  // A definition's entry doesn't describe what the option took from the other definition in place of its own, so the
+  // entries are merged again without that
+  const disputes = isObject(schema) && (Reflect.get(schema, DISPUTED_KEY) as readonly Dispute[] | undefined);
+  if (disputes && uiSchemaDefinitions) {
+    const described: GenericObjectType = { ...uiSchemaDefinitions };
+    for (const { refs: disputed, paths } of disputes) {
+      for (const ref of disputed.filter((each) => Object.hasOwn(described, each))) {
+        described[ref] = paths.reduce<unknown>(withoutPath, described[ref]);
+      }
+    }
+    read.uiSchemaDefinitions = described as typeof uiSchemaDefinitions;
+    givenUiSchema = entryAsWritten(rawLocalUiSchema) as UiSchema<T, S, F> | undefined;
+  }
   // Each entry is merged under what the ones before it left, the schema's own with the options it offers
   const own = definitionRef(schema);
   const refs = definitionRefs(schema);
   const at = Math.max(refs.indexOf(own ?? ''), 0);
   const named = (names: readonly string[], local: UiSchema<T, S, F> | undefined) =>
     names.reduce((entry, ref) => resolveNamed<T, S, F>(namedSchema<S>(ref), entry, read), local);
-  const lists = entriesOrdered ? {} : orderedLists<T, S, F>(schema, rawLocalUiSchema, refs, read);
+  const lists = entriesOrdered ? {} : orderedLists<T, S, F>(schema, givenUiSchema, refs, read);
   const ordered = Object.entries(lists);
   const isOrdered = ordered.length > 0;
   const local = isOrdered
     ? ({
-        ...rawLocalUiSchema,
+        ...givenUiSchema,
         ...Object.fromEntries(ordered.map(([keyword, { entries }]) => [keyword, entries])),
       } as UiSchema<T, S, F>)
-    : rawLocalUiSchema;
+    : givenUiSchema;
   const resolved = named(
     refs.slice(at + 1),
     resolveNamed<T, S, F>(schema, named(refs.slice(0, at), local), read, entriesOrdered || isOrdered),

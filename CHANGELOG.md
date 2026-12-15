@@ -83,6 +83,8 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `Form` showing the titles and widgets of another option where two merged `anyOf`/`oneOf` options each hold an `anyOf`/`oneOf` of their own: each `uiSchema` and `ui:definitions` entry describes the option of the list it was written for ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Fix a select of constants listed by two `allOf` entries, or by the field and one, offering constants only one of them lists ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Change the label of an `anyOf`/`oneOf` option merged from the field's and that of its `allOf` entry, `then`, `else` or `dependencies` to name the latter by the `ui:title` of the `ui:definitions` entry its `$ref` names, instead of always by its `title` ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
+- Fix `Form` leaving out an `anyOf`/`oneOf` option merged from the field's and an `allOf` entry's where the two disagree on something the data can go without, such as an optional property's `type`: it offers the option with the fields of both, and the field's version of what they disagree on ([#6210](https://github.com/rjsf-team/react-jsonschema-form/issues/6210))
+- Fix `Form` rendering the fields of one definition alone where two merged `anyOf`/`oneOf` options name different ones by `$ref` for an array's items, a tuple position or the extra keys ([#6212](https://github.com/rjsf-team/react-jsonschema-form/issues/6212))
 
 ## @rjsf/daisyui
 
@@ -166,6 +168,8 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Add `definitionRefs()`, which returns the `$ref`s whose `ui:definitions` entries describe a schema, two or more for an option merged from options that each name one, and let `mergeOptionDefinitions()` take several `$ref`s for an option ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Fix `resolveUiSchema()` and `renderedOptionsUiSchema()` giving the options of a list two merged `anyOf`/`oneOf` options each declare the entries of others ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
 - Change `renderedOptionTitles()` to name each option a merged one was built from by the `ui:title` of the `ui:definitions` entry its `$ref` names, instead of the field's own option alone ([#6211](https://github.com/rjsf-team/react-jsonschema-form/pull/6211), [#6033](https://github.com/rjsf-team/react-jsonschema-form/issues/6033))
+- Fix `retrieveSchema()` leaving out an option merged from two lists an `allOf` merges that disagree only on something the data can go without ([#6210](https://github.com/rjsf-team/react-jsonschema-form/issues/6210))
+- Fix `retrieveSchema()` keeping one `$ref` where two options it merges name different ones for `items`, a tuple position, `additionalItems`, `additionalProperties` or a pattern ([#6212](https://github.com/rjsf-team/react-jsonschema-form/issues/6212))
 
 ## @rjsf/validator-ajv8
 

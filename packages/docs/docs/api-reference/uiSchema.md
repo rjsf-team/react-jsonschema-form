@@ -172,7 +172,7 @@ You can override specific properties from `ui:definitions` by providing values a
 
 #### Options Merged From Two Lists
 
-An option a field offers by merging one of its own with one of an `allOf` entry, `then`, `else` or `dependencies` schema (see [`oneOf`, `anyOf`, and `allOf`](../json-schema/oneof.md#allof)) takes the `ui:definitions` entry of each `$ref` the two name. Where both entries set a value, that of the `then`, `else` or `dependencies` option wins, and the field's option's wins over an `allOf` entry's.
+An option a field offers by merging one of its own with one of an `allOf` entry, `then`, `else` or `dependencies` schema (see [`oneOf`, `anyOf`, and `allOf`](../json-schema/oneof.md#allof)) takes the `ui:definitions` entry of each `$ref` the two name. Where both entries set a value, that of the `then`, `else` or `dependencies` option wins, and the field's option's wins over an `allOf` entry's. Where an `allOf` entry's option disagrees with the field's on a property, the entry for that option's `$ref` applies except to that property, whose schema is the field's option's. If the field's option is written inline there, it doesn't apply at all.
 A `then`, `else` or `dependencies` option that differs from the field's only in annotations such as `title` or `description` is the exception: the option is headed and named by its `title`, but its `ui:definitions` entry doesn't apply, so a `ui:title` there names neither.
 Where both options hold a `oneOf` or `anyOf` of their own, those lists are merged too, and each definition's `oneOf` or `anyOf` entries describe the options of its own list, whatever their place in the merged one. Entries in `uiSchema` describe the list of the field's option.
 

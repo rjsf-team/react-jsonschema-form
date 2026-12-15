@@ -4875,23 +4875,41 @@ describe('option selection as form state', () => {
       ]);
     });
 
-    it("renders an allOf pair whose definitions conflict without the ui:definitions entry of the entry's option", () => {
-      const typed = (title: string, type: 'string' | 'number'): RJSFSchema => ({
-        title,
-        type: 'object',
-        properties: { k: { type } },
-      });
-      const { node } = createFormComponent({
-        schema: {
-          definitions: { A: typed('A', 'string'), X: typed('X', 'number') },
+    it.each([
+      ['two', []],
+      ['three', [{ oneOf: [{ title: 'Z', properties: { z: string } }] }]],
+    ])(
+      "leaves out what an allOf entry's ui:definitions entry says of a property %s lists dispute (#6210)",
+      (_, more) => {
+        const typed = (title: string, type: 'string' | 'number', name: string): RJSFSchema => ({
+          title,
           type: 'object',
-          properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] } },
-        },
-        uiSchema: { 'ui:definitions': { [X.$ref!]: { 'ui:title': 'uiX', k: { 'ui:widget': 'updown' } } } },
-      });
-      expect(node.querySelector('#root_p_k')).toHaveAttribute('type', 'text');
-      expect(node.querySelector('select option')).toHaveTextContent(/^A, X$/);
-    });
+          properties: { b: { type: 'object', properties: { k: { type }, [name]: string } }, [`own${name}`]: string },
+        });
+        const { node } = createFormComponent({
+          schema: {
+            definitions: { A: typed('A', 'string', 'a'), X: typed('X', 'number', 'x') },
+            type: 'object',
+            properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }, ...more] } },
+          },
+          uiSchema: {
+            'ui:definitions': {
+              [A.$ref!]: { b: { a: { 'ui:title': 'A a' } } },
+              [X.$ref!]: {
+                'ui:title': 'uiX',
+                b: { k: { 'ui:widget': 'updown' }, x: { 'ui:title': 'X x' } },
+                ownx: { 'ui:widget': 'textarea' },
+              },
+            },
+          },
+        });
+        expect(node.querySelector('#root_p_b_k')).toHaveAttribute('type', 'text');
+        expect(node.querySelector('label[for="root_p_b_a"]')).toHaveTextContent('A a');
+        expect(node.querySelector('label[for="root_p_b_x"]')).toHaveTextContent('X x');
+        expect(node.querySelector('textarea#root_p_ownx')).toBeInTheDocument();
+        expect(node.querySelector('select option')).toHaveTextContent(/^A, uiX/);
+      },
+    );
 
     it("labels an option a then only relabels as it is headed, without the then's ui:definitions entry", () => {
       const option: RJSFSchema = { type: 'object', properties: { a: string } };
