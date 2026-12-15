@@ -1145,6 +1145,35 @@ export function pinsOf(schema: object): Record<string, unknown> {
   );
 }
 
+/** Returns the values `pins`, as `pinsOf()` returns them, allow together, or undefined where there are none */
+function pinnedValues(pins: Record<string, unknown>): unknown[] | undefined {
+  const allowed = Object.entries(pins).map(([keyword, pin]): unknown[] => {
+    if (keyword === CONST_KEY) {
+      return [pin];
+    }
+    if (isConstantOptionList(pin)) {
+      return pin.map((option) => toConstant(option));
+    }
+    return Array.isArray(pin) ? pin : [];
+  });
+  return allowed.length === 0
+    ? undefined
+    : allowed.reduce((kept, values) => kept.filter((value) => values.some((other) => deepEquals(value, other))));
+}
+
+/** Whether two options' pins of a property, as `pinsOf()` returns them, allow the same values, whatever titles a list
+ * of constants gives them or the order they're listed in, so the field renders the same select for either option
+ */
+export function samePins(pins: Record<string, unknown>, other: Record<string, unknown>): boolean {
+  const [values, otherValues] = [pinnedValues(pins), pinnedValues(other)];
+  if (!values || !otherValues) {
+    return values === otherValues;
+  }
+  const within = (some: unknown[], all: unknown[]) =>
+    some.every((value) => all.some((held) => deepEquals(value, held)));
+  return within(values, otherValues) && within(otherValues, values);
+}
+
 /** Returns `part` without the pins an option shown beside an object declares for a property, see
  * `OPTION_PROPERTY_STEP`, keeping the type its values imply where no declaration of the field names one (`typed`), so
  * an object declaring the property with no type of its own still renders an input for it

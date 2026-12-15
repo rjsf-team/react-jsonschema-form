@@ -21,6 +21,7 @@ import { DEPENDENT_SCHEMA_KEYWORDS } from './schema/schemaKeywords.ts';
 import {
   builtFrom,
   entriesByOption,
+  optionListEntries,
   orderedEntries,
   pairedEntries,
   writtenListOf,
@@ -390,6 +391,11 @@ function resolveNamed<T, S extends StrictRJSFSchema, F extends FormContextType>(
           // time it is resolved
           if (result === localUiSchema) {
             result = { ...result };
+          }
+          // A copy of entries the option shown beside the object recorded its own beside still pairs with them
+          const fromOption = optionListEntries.get(currentUiSchemaArray as object);
+          if (fromOption) {
+            optionListEntries.set(entries, fromOption);
           }
           (result as GenericObjectType)[keyword] = entries;
         }

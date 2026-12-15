@@ -1065,16 +1065,19 @@ export interface SharedOptionProperty<T, S extends StrictRJSFSchema, F extends F
   readonly required: boolean;
 }
 
-/** The uiSchemas `sharedOptionProperties()` merged, by the option's entry, with the object's entry each was built over */
-const mergedEntries = new WeakMap<object, { own: unknown; merged: object }>();
+/** The uiSchemas `sharedOptionProperties()` merged, by the option's entry, with the object's entry and the option's
+ * declaration each was built for, since one entry object can serve properties declaring different lists
+ */
+const mergedEntries = new WeakMap<object, { own: unknown; declaration: unknown; merged: object }>();
 
 /** Returns what the `anyOf`/`oneOf` `option` shown beside an object's own field says of each property both declare,
  * which the object's field renders, met with the option's declaration of it (see `retrieveSchema()`), while
  * `MultiSchemaField` leaves it out of the option's field: the option's uiSchema entry for it, merged with its
  * `ui:definitions` entry as `MultiSchemaField` merges it and then over the object's entry, as a `then`'s annotations
  * win, and whether the option requires it. `ObjectField` and a `LayoutGridField` cell both read it. The merge is the
- * same object while the two entries are, so a property's field keeps its `memo`; one a `ui:definitions` entry joins is
- * built anew, as the object's own schema changing renders the property again anyway.
+ * same object while the two entries and the option's declaration of the property are, so a property's field keeps its
+ * `memo`; one a `ui:definitions` entry joins is built anew, as the object's own schema changing renders the property
+ * again anyway.
  *
  * @param schema - The object's schema, offering the options
  * @param uiSchema - The object's uiSchema
@@ -1127,7 +1130,7 @@ function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
   declaration: unknown,
 ): UiSchema<T, S, F> {
   const kept = mergedEntries.get(optionEntry);
-  if (kept && kept.own === own) {
+  if (kept && kept.own === own && kept.declaration === declaration) {
     return kept.merged as UiSchema<T, S, F>;
   }
   const merged = mergeObjects(own ?? {}, optionEntry) as UiSchema<T, S, F>;
@@ -1142,6 +1145,6 @@ function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
       );
     }
   }
-  mergedEntries.set(optionEntry, { own, merged });
+  mergedEntries.set(optionEntry, { own, declaration, merged });
   return merged;
 }

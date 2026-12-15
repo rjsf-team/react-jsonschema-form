@@ -3,6 +3,7 @@ import {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  resolveUiSchema,
   withOptionListEntries,
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, FormFieldState, RJSFSchema, UiSchema } from '../../src/index.ts';
@@ -487,6 +488,29 @@ describe('withOptionListEntries()', () => {
     };
     const entries = withOptionListEntries([], optionDeclaration, [uiC, uiD]);
     expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(schema), schema)).toEqual([uiC, uiD]);
+  });
+
+  it('keeps the record on the copy resolveUiSchema() merges the ui:definitions entries of the options into', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      definitions: { A },
+      properties: { p: { type: 'object', oneOf: [{ $ref: '#/definitions/A' }, B] } },
+      oneOf: [{ properties: { p: optionDeclaration } }],
+    };
+    const uiSchemaDefinitions = { '#/definitions/A': { 'ui:title': 'DefA' } };
+    const entries = withOptionListEntries([], optionDeclaration, [uiC, uiD]);
+    const resolved = resolveUiSchema(
+      schema.properties!.p as RJSFSchema,
+      { oneOf: entries },
+      {
+        rootSchema: schema,
+        uiSchemaDefinitions,
+      },
+    );
+    expect(resolved.oneOf).not.toBe(entries);
+    expect(
+      renderedOptionTitles(resolved, viewOfP(schema), schema, englishStringTranslator, uiSchemaDefinitions),
+    ).toEqual(['DefA, C', 'DefA, D', 'Option 2, C', 'Option 2, D']);
   });
 
   it("reads the object's entries as for any field where the declaration isn't one the root holds", () => {

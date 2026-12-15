@@ -7849,6 +7849,52 @@ describe('oneOf with a precompiled validator', () => {
       expect([...select.options].map(({ text }) => text)).toEqual(['A, UC', 'A, UD', 'B, UC', 'B, UD']);
     });
 
+    it("titles the pairs of two lists of $refs by their ui:definitions entries and the option's own entries (#6218)", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          definitions: { A: declares('a'), B: declares('b'), C: declares('c'), D: declares('d') },
+          properties: { p: { type: 'object', oneOf: [{ $ref: '#/definitions/A' }, { $ref: '#/definitions/B' }] } },
+          oneOf: [
+            { title: 'R', properties: { p: { oneOf: [{ $ref: '#/definitions/C' }, { $ref: '#/definitions/D' }] } } },
+          ],
+        },
+        uiSchema: {
+          'ui:definitions': { '#/definitions/A': { 'ui:title': 'DefA' }, '#/definitions/C': { 'ui:title': 'DefC' } },
+          oneOf: [{ p: { oneOf: [{}, { 'ui:title': 'UD' }] } }],
+        },
+      });
+      const select = elementOf(node, 'select#root_p__oneof_select', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(['DefA, DefC', 'DefA, UD', 'B, DefC', 'B, UD']);
+    });
+
+    it("titles each property's pairs by its own list where the option gives two properties one entry object", () => {
+      const shared = { oneOf: [{ 'ui:title': 'U1' }, { 'ui:title': 'U2' }] };
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            p: { type: 'object', oneOf: [declares('a'), declares('b')] },
+            q: { type: 'object', oneOf: [declares('a'), declares('b')] },
+          },
+          oneOf: [
+            {
+              title: 'R',
+              properties: {
+                p: { oneOf: [declares('c'), declares('d')] },
+                q: { oneOf: [declares('e'), declares('f')] },
+              },
+            },
+          ],
+        },
+        uiSchema: { oneOf: [{ p: shared, q: shared }] },
+      });
+      for (const id of ['p', 'q']) {
+        const select = elementOf(node, `select#root_${id}__oneof_select`, HTMLSelectElement);
+        expect([...select.options].map(({ text }) => text)).toEqual(['A, U1', 'A, U2', 'B, U1', 'B, U2']);
+      }
+    });
+
     it("renders it once, with the option's title and bounds, where neither declares a list", async () => {
       const { node, onSubmit } = createFormComponent({
         schema: {

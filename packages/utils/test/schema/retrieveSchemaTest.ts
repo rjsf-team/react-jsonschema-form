@@ -10304,6 +10304,35 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           ],
           ['red', 'green'],
         ],
+        [
+          'takes the pins of an option where the options list the same values in another order',
+          [
+            { properties: { color: { enum: ['red', 'green'] } } },
+            { properties: { color: { enum: ['green', 'red'] } } },
+          ],
+          ['red', 'green'],
+        ],
+        [
+          'takes the pins of an option where another allows the same values with a const beside its enum',
+          [
+            { properties: { color: { enum: ['red'] } } },
+            { properties: { color: { const: 'red', enum: ['red', 'green'] } } },
+          ],
+          ['red'],
+        ],
+        [
+          "leaves an option's pin of it to the option where another's enum isn't a list, as a JS caller can write it",
+          [
+            { properties: { color: { enum: ['red'] } } },
+            { properties: { color: { enum: 'red' as unknown as string[] } } },
+          ],
+          undefined,
+        ],
+        [
+          "leaves an option's pin of it to the option where another allows only some of its values",
+          [{ properties: { color: { enum: ['red', 'green'] } } }, { properties: { color: { enum: ['red'] } } }],
+          undefined,
+        ],
       ])('%s', (_, oneOf, expected) => {
         const schema: RJSFSchema = {
           type: 'object',
@@ -10313,6 +10342,29 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         };
         const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
         expect(retrieveProperty(testValidator, field, 'color', schema, undefined).enum).toEqual(expected);
+      });
+
+      it('takes the list of constants of an option where another lists the same values under other titles', () => {
+        const titled = (red: string, green: string): RJSFSchema => ({
+          properties: {
+            color: {
+              oneOf: [
+                { const: 'red', title: red },
+                { const: 'green', title: green },
+              ],
+            },
+          },
+        });
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { color: { type: 'string' } },
+          oneOf: [titled('Red', 'Green'), titled('R', 'G')],
+        };
+        const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
+        expect(retrieveProperty(testValidator, field, 'color', schema, undefined).oneOf).toEqual([
+          { const: 'red', title: 'Red' },
+          { const: 'green', title: 'Green' },
+        ]);
       });
 
       it.each<[string, RJSFSchema]>([

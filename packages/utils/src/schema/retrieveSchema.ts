@@ -28,7 +28,6 @@ import {
   UNEVALUATED_ITEMS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../constants.ts';
-import deepEquals from '../deepEquals.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
@@ -58,6 +57,7 @@ import buildPlan, {
   extraKeySeeds,
   holdsFor,
   OPTION_PROPERTY_STEP,
+  samePins,
   pinsOf,
   conjunctionOf,
   refDefinition,
@@ -1529,7 +1529,7 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       xxxOf.options.length > 1 ? pinsOf(buildPlan({ context, graph, seeds, data: undefined, policy }).schema) : {};
     const differ =
       Object.keys(pins).length > 0 &&
-      xxxOf.options.some((_, index) => index !== selectedOption && !deepEquals(pinsAt(index, key), pins));
+      xxxOf.options.some((_, index) => index !== selectedOption && !samePins(pinsAt(index, key), pins));
     const step = `${differ ? OPTION_PROPERTY_STEP : 'b'}${node}`;
     return { graph, seeds: seeds.map((seed) => ({ ...seed, scope: [step, ...(seed.scope ?? [])] })) };
   };
