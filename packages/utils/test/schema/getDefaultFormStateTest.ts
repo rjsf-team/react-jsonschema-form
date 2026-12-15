@@ -695,6 +695,50 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               { p: { type: 'y', k: 'c' } },
             ]);
           });
+          const fromAllOf: RJSFSchema = {
+            type: 'object',
+            allOf: [{ properties: { k: { type: 'string', const: 'b' } } }],
+          };
+          it.each<[string, RJSFSchema, DefaultFormStateBehavior]>([
+            [
+              'an allOf entry of an object with an if',
+              {
+                ...fromAllOf,
+                properties: { t: { type: 'string' } },
+                if: { properties: { t: { const: 'q' } } },
+                then: {},
+              },
+              { constAsDefaults: 'always' },
+            ],
+            [
+              'an allOf entry under allOf: populateDefaults',
+              fromAllOf,
+              { constAsDefaults: 'always', allOf: 'populateDefaults' },
+            ],
+          ])(
+            "takes the const's value over a key's const from %s on every pass, for data either const accepts or neither",
+            (_from, p, behavior) => {
+              const context = { validator: testValidator, defaultFormStateBehavior: behavior };
+              for (const k of ['b', 'z']) {
+                expect(
+                  [false, true].map((initialDefaultsGenerated) =>
+                    getDefaultFormState(context, {
+                      schema: placed({ k: 'a' }, p),
+                      formData: { p: { k } },
+                      initialDefaultsGenerated,
+                    }),
+                  ),
+                ).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+              }
+            },
+          );
+          // As for a key with no const of its own (#6221)
+          it("keeps data for a key whose const only an allOf entry it leaves unmerged gives, under constAsDefaults: 'always'", () => {
+            const schema = placed({ k: 'a' }, fromAllOf);
+            expect(alwaysPasses(schema, undefined)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+            expect(alwaysPasses(schema, { p: { k: 'b' } })).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
+            expect(alwaysPasses(schema, { p: { k: 'z' } })).toStrictEqual([{ p: { k: 'z' } }, { p: { k: 'z' } }]);
+          });
           it("asks again whether the data picked an option for a child holding the same data, as Form's next call does, under constAsDefaults: 'always' (#6158)", () => {
             const p: RJSFSchema = {
               type: 'object',
@@ -1074,6 +1118,28 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             ).toStrictEqual([{ f: 'c' }, { f: 'c' }]);
           },
         );
+        it("keeps the value of a key's option the data picks from a list an allOf entry of its object offers over an ancestor's const on every pass under constAsDefaults: 'always'", () => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            const: { p: { k: 'a' } },
+            properties: {
+              p: {
+                type: 'object',
+                properties: { k: { type: 'string' } },
+                allOf: [{ oneOf: [{ properties: { k: { const: 'b' } } }, { properties: { k: { const: 'c' } } }] }],
+              },
+            },
+          };
+          const context = {
+            validator: testValidator,
+            defaultFormStateBehavior: { constAsDefaults: 'always' as const },
+          };
+          expect(
+            [false, true].map((initialDefaultsGenerated) =>
+              getDefaultFormState(context, { schema, formData: { p: { k: 'c' } }, initialDefaultsGenerated }),
+            ),
+          ).toStrictEqual([{ p: { k: 'c' } }, { p: { k: 'c' } }]);
+        });
         it("still takes a property's own const over its object's outside an option, as #4381 has it", () => {
           const schema: RJSFSchema = {
             type: 'object',
