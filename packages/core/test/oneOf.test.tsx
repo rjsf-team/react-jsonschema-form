@@ -8111,15 +8111,38 @@ describe('oneOf with a precompiled validator', () => {
         schema: {
           type: 'object',
           properties: { kind: { title: 'K' } },
-          oneOf: [
-            { properties: { kind: { oneOf: [{ const: 'a' }, { const: 'b' }] } } },
-            { properties: { kind: { const: 'c' } } },
-          ],
+          oneOf: [{ properties: { kind: { oneOf: [{ const: 'a' }] } } }, { properties: { kind: { const: 'c' } } }],
         },
       });
       expect(node).not.toHaveTextContent('Unsupported field schema');
       expect(elementOf(node, 'input#root_kind')).toBeInTheDocument();
     });
+
+    it.each<[string, RJSFSchema, RJSFSchema, string[]]>([
+      ['enums', { enum: ['xs', 's'] }, { enum: ['l', 'xl'] }, ['xs', 's', 'l', 'xl']],
+      ['nested oneOf constants', { oneOf: [{ const: 'a1' }, { const: 'a2' }] }, { const: 'b1' }, ['a1', 'a2', 'b1']],
+    ])(
+      "renders a select of every option's values where the options pin it by different %s, picking one switching options",
+      async (_, a, b, offered) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { size: { type: 'string' } },
+            oneOf: [
+              { title: 'A', properties: { size: a, x: { type: 'string' } } },
+              { title: 'B', properties: { size: b, y: { type: 'string' } } },
+            ],
+          },
+        });
+        const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+        expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(offered);
+
+        await user.selectOptions(select, offered.at(-1)!);
+
+        expect(elementOf(node, 'select#root__oneof_select', HTMLSelectElement)).toHaveValue('1');
+        expect(node.querySelector('#root_y')).toBeInTheDocument();
+      },
+    );
 
     it("renders a select for an enum the shown option pins it to, where the options don't differ in it", () => {
       const { node } = createFormComponent({
@@ -8177,6 +8200,23 @@ describe('oneOf with a precompiled validator', () => {
       });
       expect(elementOf(node, 'textarea#root_kind')).toBeRequired();
       expect(elementOf(node, 'label[for="root_kind"]')).toHaveTextContent('Kind A*');
+    });
+
+    it("renders a grid cell naming a path into it with the shown option's uiSchema entry at that path", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object', properties: { q: { type: 'string' } } }, n: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { properties: { q: { maxLength: 3 } } } }, required: ['p'] }],
+        },
+        uiSchema: {
+          'ui:field': 'LayoutGridField',
+          'ui:layoutGrid': { 'ui:row': { children: ['p.q', 'n'] } },
+          oneOf: [{ p: { q: { 'ui:widget': 'textarea' } } }],
+        },
+      });
+      // The option requires `p`, not `p.q`
+      expect(elementOf(node, 'textarea#root_p_q')).not.toBeRequired();
     });
 
     it("doesn't render its cell in a grid again for an edit to another cell", async () => {

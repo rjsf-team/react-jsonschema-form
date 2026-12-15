@@ -995,20 +995,22 @@ function LayoutGridFieldComponent<
     [registry, name, initialSchema, formData, parentFieldPath, shown],
   );
   // A property the object and the option shown beside the grid both declare renders in its cell, met with the option's
-  // declaration of it, so the option's uiSchema entry and `required` apply there, as `ObjectField` applies them
+  // declaration of it, so the option's uiSchema entry and `required` apply there, as `ObjectField` applies them. A cell
+  // naming a path into it reads the merged entry at that path, as the property's own field would
+  const [sharedName] = toPath(name);
   const fromOption = useMemo(() => {
     const beside = shown?.beside;
-    return beside?.fieldPath === parentFieldPath && !name.includes('.')
+    return beside?.fieldPath === parentFieldPath
       ? sharedOptionProperties<T, S, F>(
           initialSchema,
           uiSchema,
           beside.options[beside.selectedOption],
           beside.selectedOption,
           registry,
-        )?.get(name)
+        )?.get(sharedName)
       : undefined;
-  }, [shown, parentFieldPath, name, initialSchema, uiSchema, registry]);
-  const cellRequired = isRequired || fromOption?.required === true;
+  }, [shown, parentFieldPath, sharedName, initialSchema, uiSchema, registry]);
+  const cellRequired = isRequired || (sharedName === name && fromOption?.required === true);
   const isAdditionalProperty = hasSchemaMarker(flaggedSchema, ADDITIONAL_PROPERTY_FLAG);
   // A cell the layout names by an `additionalProperties` key keeps that key, since renaming or removing it would take
   // the cell out of the layout, so its template draws no key input or remove button
@@ -1021,11 +1023,11 @@ function LayoutGridFieldComponent<
       computeFieldUiSchema<T, S, F>(
         name,
         uiProps,
-        optionUiSchema ? ({ ...uiSchema, [name]: optionUiSchema } as UiSchema<T, S, F>) : uiSchema,
+        optionUiSchema ? ({ ...uiSchema, [sharedName]: optionUiSchema } as UiSchema<T, S, F>) : uiSchema,
         isReadonly,
         readonly,
       ),
-    [name, uiProps, uiSchema, optionUiSchema, isReadonly, readonly],
+    [name, uiProps, uiSchema, sharedName, optionUiSchema, isReadonly, readonly],
   );
   // A discriminated cell renders its option selector alone, the field `SchemaField` renders in place of the options
   // once the cell names it with `ui:fieldReplacesAnyOrOneOf`. It is named over any field the cell names itself, which

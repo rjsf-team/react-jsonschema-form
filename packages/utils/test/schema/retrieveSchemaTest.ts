@@ -10256,39 +10256,44 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(renderedOptionTitles({}, p, schema, englishStringTranslator)).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
       });
 
-      it.each<[string, RJSFSchema]>([
-        ['a const', { const: 'a' }],
-        ['an enum', { enum: ['a', 'b'] }],
-        ['a oneOf of constants', { oneOf: [{ const: 'a' }, { const: 'b' }] }],
-        ['an anyOf of constants', { anyOf: [{ const: 'a' }] }],
-        ['a const its $ref names', { $ref: '#/definitions/A' }],
-      ])("takes the rest of the declaration of an option pinning it by %s, which stays the option's", (_, pin) => {
-        const schema: RJSFSchema = {
-          type: 'object',
-          definitions: { A: { const: 'a' } },
-          properties: { kind: { type: 'string' } },
-          oneOf: [
-            { properties: { kind: { ...pin, title: 'Kind', maxLength: 5 } } },
-            { properties: { kind: { const: 'z' } } },
-          ],
-        };
-        const field = retrieveSchema({ validator: testValidator }, schema, schema, { kind: 'a' }, false, 0);
-        expect(asWritten(retrieveProperty(testValidator, field, 'kind', schema, 'a'))).toEqual({
-          type: 'string',
-          title: 'Kind',
-          maxLength: 5,
-        });
-      });
+      it.each<[string, RJSFSchema, string[] | undefined]>([
+        ['a const', { const: 'a' }, undefined],
+        ['an enum', { enum: ['a', 'b'] }, ['a', 'b', 'z']],
+        ['a oneOf of constants', { oneOf: [{ const: 'a' }, { const: 'b' }] }, ['a', 'b', 'z']],
+        ['an anyOf of constants', { anyOf: [{ const: 'a' }] }, undefined],
+        ['a const its $ref names', { $ref: '#/definitions/A' }, undefined],
+      ])(
+        "takes the rest of the declaration of an option pinning it by %s, which stays the option's",
+        (_, pin, offered) => {
+          const schema: RJSFSchema = {
+            type: 'object',
+            definitions: { A: { const: 'a' } },
+            properties: { kind: { type: 'string' } },
+            oneOf: [
+              { properties: { kind: { ...pin, title: 'Kind', maxLength: 5 } } },
+              { properties: { kind: { const: 'z' } } },
+            ],
+          };
+          const field = retrieveSchema({ validator: testValidator }, schema, schema, { kind: 'a' }, false, 0);
+          // Where one option pins several values, every option's are offered together
+          expect(asWritten(retrieveProperty(testValidator, field, 'kind', schema, 'a'))).toEqual({
+            type: 'string',
+            title: 'Kind',
+            maxLength: 5,
+            ...(offered && { enum: offered }),
+          });
+        },
+      );
 
       it.each<[string, RJSFSchema['oneOf'], string[] | undefined]>([
         [
           "leaves an option's pin of it to the option where another option declares no pin of it",
-          [{ properties: { color: { enum: ['red'] } } }, { properties: { b: { type: 'string' } } }],
+          [{ properties: { color: { enum: ['red', 'green'] } } }, { properties: { b: { type: 'string' } } }],
           undefined,
         ],
         [
           "leaves an option's pin of it to the option where another option is a boolean",
-          [{ properties: { color: { enum: ['red'] } } }, true],
+          [{ properties: { color: { enum: ['red', 'green'] } } }, true],
           undefined,
         ],
         [
@@ -10329,9 +10334,23 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           undefined,
         ],
         [
-          "leaves an option's pin of it to the option where another allows only some of its values",
+          "offers every option's values where another allows only some of the option's",
           [{ properties: { color: { enum: ['red', 'green'] } } }, { properties: { color: { enum: ['red'] } } }],
+          ['red', 'green'],
+        ],
+        [
+          "offers no values where the options' values are of several types",
+          [{ properties: { color: { enum: ['red', 'green'] } } }, { properties: { color: { const: 1 } } }],
           undefined,
+        ],
+        [
+          "offers every option's values once, a const's among them, where one pins several",
+          [
+            { properties: { color: { const: 'red' } } },
+            { properties: { color: { enum: ['green', 'blue'] } } },
+            { properties: { color: { enum: ['blue', 'red'] } } },
+          ],
+          ['red', 'green', 'blue'],
         ],
       ])('%s', (_, oneOf, expected) => {
         const schema: RJSFSchema = {
@@ -10342,6 +10361,40 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         };
         const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
         expect(retrieveProperty(testValidator, field, 'color', schema, undefined).enum).toEqual(expected);
+      });
+
+      it.each<[string, RJSFSchema['properties'], RJSFSchema]>([
+        [
+          'keeps the titled list of constants the object gives it where one option pins several values',
+          {
+            color: {
+              oneOf: [
+                { const: 'blue', title: 'Blue' },
+                { const: 'red', title: 'Red' },
+              ],
+            },
+          },
+          {
+            type: 'string',
+            oneOf: [
+              { const: 'blue', title: 'Blue' },
+              { const: 'red', title: 'Red' },
+            ],
+          },
+        ],
+        [
+          "offers every option's values where the object declares it true",
+          { color: true },
+          { type: 'string', enum: ['red', 'green', 'blue'] },
+        ],
+      ])('%s', (_, properties, expected) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties,
+          oneOf: [{ properties: { color: { enum: ['red', 'green'] } } }, { properties: { color: { const: 'blue' } } }],
+        };
+        const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
+        expect(asWritten(retrieveProperty(testValidator, field, 'color', schema, undefined))).toEqual(expected);
       });
 
       it('takes the list of constants of an option where another lists the same values under other titles', () => {
@@ -10419,7 +10472,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
       });
 
-      it("leaves a pin a branch of the selected option adds for the data to the option where another option's differs", () => {
+      it("offers no values where only a branch of the selected option pins it for the data and another option's differs", () => {
         const schema: RJSFSchema = {
           type: 'object',
           properties: { kind: { type: 'string' }, z: { type: 'string' } },
@@ -10435,6 +10488,8 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         testValidator.setReturnValues({ isValid: (subschema, data, root) => check(subschema, data, root) });
         try {
           const field = retrieveSchema({ validator: testValidator }, schema, schema, { z: 'x' }, false, 0);
+          // Read without the data, the selected option doesn't pin it, so the field doesn't turn into a select as `z` is
+          // edited
           expect(retrieveProperty(testValidator, field, 'kind', schema, undefined).enum).toBeUndefined();
         } finally {
           testValidator.reset?.();

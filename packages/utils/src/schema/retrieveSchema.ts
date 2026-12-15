@@ -28,6 +28,7 @@ import {
   UNEVALUATED_ITEMS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../constants.ts';
+import deepEquals from '../deepEquals.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
@@ -58,6 +59,7 @@ import buildPlan, {
   holdsFor,
   OPTION_PROPERTY_STEP,
   samePins,
+  pinnedValues,
   pinsOf,
   conjunctionOf,
   refDefinition,
@@ -1473,7 +1475,8 @@ export function withOptionExtraKeys<S extends StrictRJSFSchema = RJSFSchema>(sch
 
 /** Returns, for an object whose own field renders beside its `selectedOption`, the seeds of the option's declaration of
  * each property the object declares too, scoped as a branch merged over the object's (see `OPTION_PROPERTY_STEP`), with
- * the graph they're planned in: the object's, or the one extending it with an option a merge of lists built. The
+ * the graph they're planned in: the object's, or one extending it with an option a merge of lists built or with the
+ * values the options pin it to together. The
  * object's field renders such a property once, met with the option's declaration as a `then` declaring it is met, its
  * `$ref`s read where they're written, and `MultiSchemaField` leaves it out of the option's field.
  *
@@ -1520,6 +1523,15 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       ? pinsOf(buildPlan({ context, graph: at.graph, seeds, data: undefined, policy }).schema)
       : {};
   };
+  // A list of values the object gives the property itself keeps its titles and its order, which `ui:enumNames` follows
+  const objectPins = (key: string) => {
+    const seeds = declaredSeeds(plan.graph, plan, key);
+    return (
+      seeds.length > 0 &&
+      pinnedValues(pinsOf(buildPlan({ context, graph: plan.graph, seeds, data: undefined, policy }).schema)) !==
+        undefined
+    );
+  };
   return (key) => {
     const seeds = declaredSeeds(graph, optionPlan, key);
     if (seeds.length === 0) {
@@ -1531,7 +1543,25 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       Object.keys(pins).length > 0 &&
       xxxOf.options.some((_, index) => index !== selectedOption && !samePins(pinsAt(index, key), pins));
     const step = `${differ ? OPTION_PROPERTY_STEP : 'b'}${node}`;
-    return { graph, seeds: seeds.map((seed) => ({ ...seed, scope: [step, ...(seed.scope ?? [])] })) };
+    const scoped = seeds.map((seed) => ({ ...seed, scope: [step, ...(seed.scope ?? [])] }));
+    // Where every option pins the property and one of them to several values, the field offers all of them, so the
+    // user still picks from a select and picking another option's value switches to it. A single `const` apiece stays
+    // an editable discriminator (#5982). Every option, the selected one too, is read without the data, so the field
+    // doesn't flip between a select and a text input as other fields change, and values of several types, which one
+    // field type can't hold, offer none
+    const lists = differ ? xxxOf.options.map((_, index) => pinnedValues(pinsAt(index, key))) : [];
+    if (!lists.every(Boolean) || !lists.some((values) => values!.length > 1) || objectPins(key)) {
+      return { graph, seeds: scoped };
+    }
+    // shortcut: the union is a plain `enum`, so a titled list of constants loses its titles; offer `oneOf` entries if asked
+    const offered = lists
+      .flat()
+      .filter((value, index, all) => all.findIndex((other) => deepEquals(value, other)) === index);
+    if (new Set(offered.filter((value) => value !== null).map(guessType)).size > 1) {
+      return { graph, seeds: scoped };
+    }
+    const union = graph.adopt({ enum: offered } as S);
+    return { graph: union.graph, seeds: [...scoped, { node: union.node, refPath: [], scope: [`b${union.node}`] }] };
   };
 }
 

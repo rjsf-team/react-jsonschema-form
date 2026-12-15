@@ -1146,7 +1146,7 @@ export function pinsOf(schema: object): Record<string, unknown> {
 }
 
 /** Returns the values `pins`, as `pinsOf()` returns them, allow together, or undefined where there are none */
-function pinnedValues(pins: Record<string, unknown>): unknown[] | undefined {
+export function pinnedValues(pins: Record<string, unknown>): unknown[] | undefined {
   const allowed = Object.entries(pins).map(([keyword, pin]): unknown[] => {
     if (keyword === CONST_KEY) {
       return [pin];

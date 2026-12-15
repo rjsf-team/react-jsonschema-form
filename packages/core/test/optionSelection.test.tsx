@@ -1445,13 +1445,12 @@ describe('option selection as form state', () => {
     });
 
     // No option pins the retyped value, but B's declaration of the discriminator accepts it where A's doesn't. Nested
-    // constants render the options' own declaration as a select, so they're typed into the object's own only
+    // constants render as a select offering every option's, which `oneOf.test.tsx` picks from, so none is typed here
     it.each<[string, boolean, RJSFSchema, RJSFSchema]>([
       ['patterns', true, { pattern: '^a' }, { pattern: '^b' }],
       ['patterns', false, { pattern: '^a' }, { pattern: '^b' }],
       ['a const and a not', true, { const: 'a1' }, { not: { const: 'a1' } }],
       ['a const and a not', false, { const: 'a1' }, { not: { const: 'a1' } }],
-      ['nested oneOf constants', true, { oneOf: [{ const: 'a1' }, { const: 'a2' }] }, { oneOf: [{ const: 'b1' }] }],
     ])(
       'switches to the option whose declaration accepts a retyped discriminator, told apart by %s, on the object: %s',
       async (_, own, a, b) => {
