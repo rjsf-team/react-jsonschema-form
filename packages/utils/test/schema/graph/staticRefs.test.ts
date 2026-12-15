@@ -1,6 +1,6 @@
 import { JSON_SCHEMA_DRAFT_2019_09, JSON_SCHEMA_DRAFT_2020_12 } from '../../../src/index.ts';
 import type { RJSFSchema } from '../../../src/index.ts';
-import withStaticRefs, { dynamicRefKeys, writtenRef } from '../../../src/schema/graph/staticRefs.ts';
+import withStaticRefs, { dynamicRefKeys, MAX_STATIC_COPIES, writtenRef } from '../../../src/schema/graph/staticRefs.ts';
 import readRootSchema, { readSchema, readSchemas } from '../../../src/schema/readRootSchema.ts';
 import looseSchema from './looseSchema.ts';
 
@@ -758,5 +758,118 @@ describe('a schema the root holds nowhere', () => {
     });
     expect(readSchema(looseSchema({ $ref: 'r' }), nested)).toMatchObject({ $ref: 'https://example.com/r' });
     expect(readSchema(looseSchema({ $ref: 'm' }), nested)).toMatchObject({ $ref: '#/$defs/m' });
+  });
+});
+
+/** A root whose `n` levels each hold two schemas declaring the anchor `t{i}`, each reaching both schemas of the next
+ * level, so the schema `G` the last level reaches, whose `p{i}` names `t{i}`, reads another way on each of 2^n paths
+ */
+function doubling(n: number) {
+  const levels = Array.from({ length: n }, (_, i) => i);
+  const next = (i: number, side: string) => (i + 1 < n ? `L${i + 1}${side}` : 'G');
+  const $defs: Record<string, object> = Object.fromEntries(
+    levels.flatMap((i) =>
+      ['A', 'B'].map((side) => [
+        `L${i}${side}`,
+        {
+          $id: `L${i}${side}`,
+          $dynamicAnchor: `t${i}`,
+          properties: { a: { $ref: next(i, 'A') }, b: { $ref: next(i, 'B') } },
+        },
+      ]),
+    ),
+  );
+  $defs.G = {
+    $id: 'G',
+    properties: Object.fromEntries(levels.map((i) => [`p${i}`, { $dynamicRef: `#t${i}` }])),
+    $defs: Object.fromEntries(levels.map((i) => [`t${i}`, { $dynamicAnchor: `t${i}`, type: 'string' }])),
+  };
+  return looseSchema({
+    $schema: JSON_SCHEMA_DRAFT_2020_12,
+    $id: 'https://example.com/root',
+    properties: { a: { $ref: 'L0A' }, b: { $ref: 'L0B' } },
+    $defs,
+  });
+}
+
+describe('a root whose copies double with each anchor name two schemas on a path bind', () => {
+  it('is read with a copy for each way a subschema reads under the cap', () => {
+    const copies = Object.keys(readRootSchema(doubling(3)).$defs ?? {}).filter((name) => name.startsWith('__rjsf'));
+    expect(copies.length).toBeGreaterThan(8);
+    expect(copies.length).toBeLessThan(MAX_STATIC_COPIES);
+  });
+
+  it('throws once the rewrite would take more copies than the cap, naming it and the anchors', () => {
+    expect(() => readRootSchema(doubling(14))).toThrow(
+      `Reading the schema's $dynamicRef and $recursiveRef as $refs takes more than ${MAX_STATIC_COPIES} copies of its subschemas`,
+    );
+    expect(() => readRootSchema(doubling(14))).toThrow(/the anchors "t0", .*"t13" that two schemas on one path bind/);
+  });
+});
+
+/** A root of `count` definitions, each reaching three others by a `$ref`, beside a tree its `$dynamicRef` reaches,
+ * with each `$ref` read through a getter that counts how often the rewrite reads one
+ */
+function countedRefs(count: number, extraAnchor: boolean) {
+  const reads = { count: 0 };
+  const ref = (to: string) =>
+    Object.defineProperty({}, '$ref', {
+      enumerable: true,
+      get: () => {
+        reads.count += 1;
+        return to;
+      },
+    });
+  const $defs: Record<string, object> = Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [
+      `d${i}`,
+      { properties: Object.fromEntries([1, 2, 3].map((j) => [`r${j}`, ref(`#/$defs/d${(i + 7 * j) % count}`)])) },
+    ]),
+  );
+  $defs.tree = { $id: 'tree', $dynamicAnchor: 'node', properties: { kid: { $dynamicRef: '#node' } } };
+  if (extraAnchor) {
+    $defs.other = { $id: 'other', $dynamicAnchor: 'node', properties: { up: { $ref: 'tree' } } };
+  }
+  const schema = looseSchema({
+    $schema: JSON_SCHEMA_DRAFT_2020_12,
+    $id: 'https://example.com/form',
+    properties: { a: { $ref: '#/$defs/d0' }, t: { $ref: 'tree' }, o: { $ref: 'other' } },
+    $defs,
+  });
+  return { schema, reads };
+}
+
+describe('the work a rewrite takes', () => {
+  const COUNT = 200;
+
+  it('leaves a reference that names nothing as it resolves beside an anchor bound two ways', () => {
+    const schema = {
+      $schema: JSON_SCHEMA_DRAFT_2020_12,
+      $id: 'https://example.com/form',
+      properties: { a: { $ref: 'strict' }, b: { $ref: 'tree' }, c: { $ref: 'missing' } },
+      $defs: trees({ $dynamicRef: '#node' }, { $dynamicAnchor: 'node' }),
+    };
+    expect(read(schema)).toMatchObject({
+      properties: { b: { $ref: '#/$defs/tree' }, c: { $ref: 'https://example.com/missing' } },
+      $defs: { tree: treeWith('#/$defs/tree'), __rjsf_static_1: treeWith('#/$defs/strict') },
+    });
+  });
+
+  it('reads each reference a few times, not once for each reference reaching it, with no anchor bound two ways', () => {
+    const { schema, reads } = countedRefs(COUNT, false);
+    const found = readRootSchema(schema);
+    expect(JSON.parse(JSON.stringify(found.$defs?.tree))).toEqual({ properties: { kid: { $ref: '#/$defs/tree' } } });
+    expect(found.$defs?.d0).toMatchObject({ properties: { r1: { $ref: '#/$defs/d7' } } });
+    expect(reads.count).toBeLessThan(20 * 3 * COUNT);
+  });
+
+  it('reads each reference a few times, not once for each reference reaching it, with an anchor bound two ways', () => {
+    const { schema, reads } = countedRefs(COUNT, true);
+    const found = readRootSchema(schema);
+    expect(JSON.parse(JSON.stringify(found.$defs))).toMatchObject({
+      tree: { properties: { kid: { $ref: '#/$defs/tree' } } },
+      __rjsf_static_1: { properties: { kid: { $ref: '#/$defs/other' } } },
+    });
+    expect(reads.count).toBeLessThan(20 * 3 * COUNT);
   });
 });

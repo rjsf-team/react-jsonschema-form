@@ -147,7 +147,7 @@ A few things follow from reading the root this way:
 
 - A validator called directly with the root as written resolves the references itself. Ajv binds a `$dynamicAnchor` to the first schema it validates with for the whole call, so it reports `plain` above as it does `strict` when `strict` is validated first. Pass it `schemaUtils.getRootSchema()` to validate as the form does.
 - The deprecated standalone functions, such as `retrieveSchema()`, read the root they are handed as written. Call the method on the `SchemaUtilsType`, or hand them `schemaUtils.getRootSchema()` as both the schema and the root.
-- A schema whose anchors combine, such as a generic with several type parameters each bound by several schemas, is copied once for each combination its fields can reach, so the schema read grows with the number of combinations, which doubles with each name two schemas on a path can bind.
+- A schema whose anchors combine, such as a generic with several type parameters each bound by several schemas, is copied once for each combination its fields can reach. The copies double with each anchor name that two schemas on one path bind, so `createSchemaUtils()` stops at 10,000 copies and throws an error naming the limit and those anchors, rather than freezing the page.
 - A schema handed to the validator on its own, such as one in Ajv's `schemas` option, can't name a nested `$id` or anchor of the root, since the schema read keeps none. Name the subschema by a pointer from the root's `$id`, such as `https://example.com/form#/$defs/tree`.
 - A reference whose anchor no subschema declares throws `Could not find a definition`, as a `$ref` naming nothing does.
 

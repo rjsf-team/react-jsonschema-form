@@ -15,6 +15,7 @@ related: [get-root-schema-returns-the-schema-as-passed]
 - In your code: a custom field, widget or template that reads `schema.$recursiveRef`, `schema.$dynamicRef`, `$recursiveAnchor` or `$dynamicAnchor`, or that looks a nested `$id` or `$anchor` up in `registry.rootSchema`.
 - In your code or tests: `schemaUtils.getRootSchema()` or `registry.rootSchema` compared by identity with such a schema.
 - In your schema: such a reference whose anchor no subschema declares, such as `$dynamicRef: '#missing'`, which rendered as an unsupported field.
+- In your schema: many anchor names that two schemas on one path each bind, such as a generic with a dozen type parameters, which the form copies subschemas for, once for each combination.
 - In your validator's options: a schema handed to it on its own, such as one in Ajv's `schemas` option, with a `$ref` to a nested `$id` or anchor of such a root.
 
 ## Change
@@ -33,6 +34,8 @@ Remove a `ui:field` or custom field whose only job was to render the schema behi
 A nested `$id`, `$anchor`, `$recursiveAnchor` or `$dynamicAnchor` is absent from the schema read, since every reference in it is a JSON pointer from the root. A JSON pointer into the schema you passed names the same subschema in it. A schema the validator is handed on its own can't name a nested `$id` or anchor of the root any more, so its `$ref` resolves to nothing and the validator reports it. Name the subschema by a pointer from the root's `$id` instead, such as `https://example.com/form#/$defs/tree`.
 
 A reference whose anchor no subschema declares throws `Could not find a definition for #missing.`, as a `$ref` naming nothing does, since the draft resolves it as a `$ref`. Fix the anchor, or remove the reference.
+
+A root whose anchors combine into more than 10,000 copies of its subschemas throws an error naming the anchors that double them, where it used to render the fields behind them as unsupported. Bind fewer of those anchor names two ways on one path, or spell the references as `$ref`s.
 
 ## Verify
 
