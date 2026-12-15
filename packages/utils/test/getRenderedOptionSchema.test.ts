@@ -636,17 +636,17 @@ describe('getRenderedOptionSchema()', () => {
     });
     test("reads an option's type or required list holding undefined as declaring nothing, passing on the parent's", () => {
       const parent: RJSFSchema = { type: 'object', properties, required: ['a'] };
-      const option = { type: undefined, required: undefined, properties: { b: { minLength: 1 } } } as RJSFSchema;
+      const option = { type: undefined, required: undefined, properties: { c: { minLength: 1 } } } as RJSFSchema;
       expect(getRenderedOptionSchema(parent, option)).toStrictEqual({
         type: 'object',
         required: ['a'],
         [EXTRA_KEYS_ELSEWHERE_FLAG]: true,
-        properties: { b: { minLength: 1 } },
+        properties: { c: { minLength: 1 } },
       });
     });
     test("leaves the extra keys to the parent's field, which stubs them with the selected option, and takes none itself", () => {
       const option: RJSFSchema = {
-        properties: { b: { type: 'string' } },
+        properties: { c: { type: 'string' } },
         additionalProperties: { type: 'number' },
         patternProperties: { '^x': { type: 'string' } },
         unevaluatedProperties: false,
@@ -655,7 +655,29 @@ describe('getRenderedOptionSchema()', () => {
       // option's field an add button beside the parent's
       expect(getRenderedOptionSchema({ type: 'object', properties }, option)).toEqual({
         type: 'object',
-        properties: { b: { type: 'string' } },
+        properties: { c: { type: 'string' } },
+        [EXTRA_KEYS_ELSEWHERE_FLAG]: true,
+      });
+    });
+    // The parent's field renders a property both declare, met with the option's declaration (#6019)
+    test('leaves out the properties the parent declares too, but for a stub of an extra key or a declaration of no schema', () => {
+      const parent = {
+        type: 'object',
+        properties: {
+          a: { type: 'string' },
+          f: false,
+          n: null,
+          x: { type: 'number', [ADDITIONAL_PROPERTY_FLAG]: true },
+        },
+      } as unknown as RJSFSchema;
+      const option: RJSFSchema = {
+        properties: { a: { maxLength: 3 }, f: {}, n: { title: 'N' }, x: { title: 'X' }, c: { type: 'string' } },
+        required: ['a', 'c'],
+      };
+      expect(getRenderedOptionSchema(parent, option)).toEqual({
+        type: 'object',
+        properties: { n: { title: 'N' }, x: { title: 'X' }, c: { type: 'string' } },
+        required: ['a', 'c'],
         [EXTRA_KEYS_ELSEWHERE_FLAG]: true,
       });
     });

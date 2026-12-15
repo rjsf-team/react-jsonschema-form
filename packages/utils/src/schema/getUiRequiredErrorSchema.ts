@@ -17,6 +17,7 @@ import getInheritedOptionUiSchema from '../getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from '../getItemUiSchemaForItem.ts';
 import { selectOptionUiSchema } from '../getOptionUiSchema.ts';
 import getRenderedOptionSchema, { renderOption } from '../getRenderedOptionSchema.ts';
+import { getSharedPropertyUiSchema } from '../getRenderedOptionUiSchema.ts';
 import getUiOptions from '../getUiOptions.ts';
 import { getFieldTypeForUiSchema } from '../getWidget.tsx';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
@@ -494,8 +495,8 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const ownProperties = resolvedSchema.properties ?? {};
   const optionProperties = option?.properties ?? {};
   // An object's `ObjectField` renders its own properties with its own uiSchema, whether the object is a field or an
-  // option walked as a node of its own, and the option beside them with the option's entry, so a property both declare
-  // is rendered twice, once with each
+  // option walked as a node of its own, and the option beside them with the option's entry. A property both declare is
+  // the object's, met with the option's declaration, and rendered with the option's entry merged over its own (#6019)
   const ownPropertiesUiSchema = option ? uiSchema : branchUiSchema;
   if (shownType === 'object' || optionShownType === 'object') {
     // Matches computeDefaults()'s own `isObject(rawFormData)` handling: when the schema resolves to an object here
@@ -511,20 +512,24 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         return;
       }
       const uiKey = hasSchemaMarker(propertySchema, ADDITIONAL_PROPERTY_FLAG) ? ADDITIONAL_PROPERTIES_KEY : key;
-      // Each field renders the property on the type its own type selector is on, and an entry both read is walked once
-      const childUiSchemas = new Set<UiSchema<T, S, F> | undefined>();
+      // One field renders the property, on the type its own type selector is on: the object's renders one it declares,
+      // met with the option's declaration and entry where both declare it, and leaves it to the option's field where its
+      // own type selector is on another type
       const inOption = key in optionProperties;
-      if ((!inOption || key in ownProperties) && shownType === 'object') {
-        childUiSchemas.add(getByPath(ownPropertiesUiSchema, uiKey));
-      }
-      // A property the option declares is the option's field's too, which an option offering options of its own walks
-      if (inOption && !nestsOptions && optionShownType === 'object' && !optionFieldHidden) {
-        childUiSchemas.add(getByPath(branchUiSchema, uiKey));
+      let childUiSchema: UiSchema<T, S, F> | undefined;
+      if (shownType === 'object' && (!inOption || key in ownProperties)) {
+        childUiSchema = getSharedPropertyUiSchema<T, S, F>(
+          getByPath(ownPropertiesUiSchema, uiKey),
+          inOption ? getByPath(branchUiSchema, uiKey) : undefined,
+        );
+      } else if (inOption && !nestsOptions && optionShownType === 'object' && !optionFieldHidden) {
+        // A property only the option declares is the option's field's, which an option offering options of its own walks
+        childUiSchema = getByPath(branchUiSchema, uiKey);
+      } else {
+        return;
       }
       const childRequired = Boolean(retrieved.required?.includes(key));
-      childUiSchemas.forEach((childUiSchema) =>
-        walk(ctx, propertySchema as S, childUiSchema, data[key], [...path, key], childRequired, childParentPresent),
-      );
+      walk(ctx, propertySchema as S, childUiSchema, data[key], [...path, key], childRequired, childParentPresent);
     });
   } else if (Array.isArray(formData) && (!Array.isArray(retrieved.type) || shownType === 'array')) {
     // Only names the array in the error a throwing function-form `uiSchema.items` logs, so it isn't worth deriving for

@@ -3201,6 +3201,70 @@ describe('ObjectField', () => {
       expect(node.querySelector('#root_note')).toHaveValue('from note');
     });
 
+    it('should seed from the shown option entry merged over the object entry of a name both declare (#6019)', async () => {
+      // The name renders in the object's field with the option's entry merged over the object's, so the seed reads the
+      // same. The entry arrives after mount, since one there at mount would have filled the declared property in already
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { note: { type: 'string' } },
+        additionalProperties: { type: 'string' },
+        oneOf: [{ properties: { note: { type: 'string' } } }],
+      };
+      const { node, onChange, rerender } = createFormComponent({
+        schema,
+        uiSchema: { additionalProperties: { 'ui:initialValue': 'AP' } },
+      });
+      rerender({
+        schema,
+        uiSchema: {
+          note: { 'ui:initialValue': 'from note' },
+          additionalProperties: { 'ui:initialValue': 'AP' },
+          oneOf: [{ note: { 'ui:initialValue': 'from option' } }],
+        },
+      });
+
+      await user.click(node.querySelector('.rjsf-object-property-expand')!);
+      const keyInput = elementOf(node, '#root_newKey__key');
+      await user.clear(keyInput);
+      await user.type(keyInput, 'note');
+      await user.tab();
+
+      expectToHaveBeenCalledWithFormData(onChange, { note: 'from option', newKey: undefined }, 'root');
+      expect(node.querySelectorAll('#root_note')).toHaveLength(1);
+    });
+
+    it('should seed from the ui:definitions entry of the option a then shows for a name only the option declares', async () => {
+      // resolveUiSchema() doesn't reach an option a then offers, but MultiSchemaField renders the name with its
+      // ui:definitions entry, so the seed reads the same. The entry arrives after mount, since one there at mount would
+      // have filled the declared property in already
+      const schema: RJSFSchema = {
+        type: 'object',
+        definitions: { R: { properties: { note: { type: 'string' } } } },
+        additionalProperties: { type: 'string' },
+        if: true,
+        then: { oneOf: [{ $ref: '#/definitions/R' }] },
+      };
+      const { node, onChange, rerender } = createFormComponent({
+        schema,
+        uiSchema: { additionalProperties: { 'ui:initialValue': 'AP' } },
+      });
+      rerender({
+        schema,
+        uiSchema: {
+          additionalProperties: { 'ui:initialValue': 'AP' },
+          'ui:definitions': { '#/definitions/R': { note: { 'ui:initialValue': 'from definition' } } },
+        },
+      });
+
+      await user.click(node.querySelector('.rjsf-object-property-expand')!);
+      const keyInput = elementOf(node, '#root_newKey__key');
+      await user.clear(keyInput);
+      await user.type(keyInput, 'note');
+      await user.tab();
+
+      expectToHaveBeenCalledWithFormData(onChange, { note: 'from definition', newKey: undefined }, 'root');
+    });
+
     it('should re-seed an untouched new property from the declared schema when it is renamed onto a declared name', async () => {
       // The key input is free text, so a property can be renamed onto a name the object's own `properties` declare,
       // and the field that name then renders is the declared property's. Reading `additionalProperties` for that name

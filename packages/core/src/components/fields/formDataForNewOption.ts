@@ -63,7 +63,15 @@ function withParentRequired<S extends StrictRJSFSchema = RJSFSchema>(parentSchem
  * @returns - The option as it is rendered, or `option` as it is when there is no parent or no option
  */
 function renderedOption<S extends StrictRJSFSchema = RJSFSchema>(parentSchema?: S, option?: S): S | undefined {
-  return option && parentSchema ? getRenderedOptionSchema<S>(parentSchema, option) : option;
+  if (!option || !parentSchema) {
+    return option;
+  }
+  const rendered = getRenderedOptionSchema<S>(parentSchema, option);
+  // A property the parent declares too is rendered by the parent's field, met with the option's declaration of it, so
+  // what it holds was entered against that declaration as well: a discriminator the old option pins is the old option's
+  return rendered === option || !isPlainObject(option.properties)
+    ? rendered
+    : { ...rendered, properties: { ...option.properties, ...rendered.properties } };
 }
 
 /** Determines whether `schema` declares a value of its own, which is what a schema that is not an object has instead

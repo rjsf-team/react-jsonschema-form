@@ -96,8 +96,47 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           tag: 't',
         });
       });
+      it("keeps the items' keys of a list both the option shown and the other list's option declare", () => {
+        const listOf = (key: string): RJSFSchema => ({
+          type: 'array',
+          items: { type: 'object', properties: { [key]: { type: 'number' } } },
+        });
+        const schema: RJSFSchema = {
+          type: 'object',
+          anyOf: [{ properties: { list: listOf('a') } }],
+          oneOf: [{ properties: { list: listOf('b') } }],
+        };
+        const formData = { list: [{ a: 1, b: 2, c: 3 }, { b: 4 }] };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData, showing(0))).toEqual({
+          list: [{ a: 1, b: 2 }, { b: 4 }],
+        });
+      });
+      it('keeps every item either list keeps of an array, past a tuple one of them closes', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          anyOf: [{ properties: { list: { type: 'array', items: { type: 'number' } } } }],
+          oneOf: [{ properties: { list: { type: 'array', items: [{ type: 'number' }], additionalItems: false } } }],
+        };
+        const formData = { list: [1, 2, 3] };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData, showing(0))).toEqual(formData);
+      });
+      it('keeps what the option adds to the items of a list the object declares, which the object renders met with it', () => {
+        const item: RJSFSchema = { type: 'object', properties: { a: { type: 'number' } } };
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { list: { type: 'array', items: item }, o: item },
+          oneOf: [
+            { properties: { list: { items: { properties: { b: { type: 'number' } } } }, tag: { type: 'string' } } },
+          ],
+        };
+        const formData = { list: [{ a: 1, b: 2, c: 3 }, { b: 4 }], o: { a: 1, b: 2 }, tag: 't' };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, formData, showing(0))).toEqual({
+          list: [{ a: 1, b: 2 }, { b: 4 }],
+          o: { a: 1 },
+          tag: 't',
+        });
+      });
       it.each<[string, RJSFSchema | boolean]>([
-        ['items of no type', { items: { properties: { b: { type: 'number' } } } }],
         ['{}', {}],
         ['true', true],
         ['annotations only', { description: 'd' }],

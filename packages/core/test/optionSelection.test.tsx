@@ -1351,7 +1351,7 @@ describe('option selection as form state', () => {
       await user.selectOptions(selectOf(node, 'root_kind'), 'b');
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
-      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_y']);
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_y']);
     });
 
     it('matches the option again without a declared discriminator', async () => {
@@ -1360,7 +1360,7 @@ describe('option selection as form state', () => {
       await user.selectOptions(selectOf(node, 'root_kind'), 'b');
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
-      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_y']);
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_y']);
     });
 
     it('matches the option again after typing inside it, and submits the data the option left', async () => {
@@ -1370,7 +1370,7 @@ describe('option selection as form state', () => {
       await user.selectOptions(selectOf(node, 'root_kind'), 'b');
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
-      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_y']);
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_y']);
       await submitForm(node, user);
       expect(onSubmit).toHaveBeenLastCalledWith(
         expect.objectContaining({ formData: { kind: 'b', x: 'foo' } }),
@@ -1395,12 +1395,12 @@ describe('option selection as form state', () => {
       await user.clear(elementOf(node, '#root_kind'));
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
-      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_x']);
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_x']);
 
       await user.type(elementOf(node, '#root_kind'), 'beta');
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('1');
-      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_y']);
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_y']);
     });
 
     // `y` matches B better, so a partway value matched again would switch to it before the retyped value names A
@@ -1411,7 +1411,7 @@ describe('option selection as form state', () => {
       await user.type(elementOf(node, '#root_kind'), 'alp');
 
       expect(selectOf(node, 'root__oneof_select')).toHaveValue('0');
-      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_kind', 'root_x']);
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_x']);
     });
 
     const optionKindSchema: RJSFSchema = {
@@ -1444,14 +1444,12 @@ describe('option selection as form state', () => {
       expect(elementOf(node, '#root_y')).toHaveValue('yy');
     });
 
-    // No option pins the retyped value, but B's declaration of the discriminator accepts it where A's doesn't. Nested
-    // constants render the options' own declaration as a select, so they're typed into the object's own only
+    // No option pins the retyped value, but B's declaration of the discriminator accepts it where A's doesn't
     it.each<[string, boolean, RJSFSchema, RJSFSchema]>([
       ['patterns', true, { pattern: '^a' }, { pattern: '^b' }],
       ['patterns', false, { pattern: '^a' }, { pattern: '^b' }],
       ['a const and a not', true, { const: 'a1' }, { not: { const: 'a1' } }],
       ['a const and a not', false, { const: 'a1' }, { not: { const: 'a1' } }],
-      ['nested oneOf constants', true, { oneOf: [{ const: 'a1' }, { const: 'a2' }] }, { oneOf: [{ const: 'b1' }] }],
     ])(
       'switches to the option whose declaration accepts a retyped discriminator, told apart by %s, on the object: %s',
       async (_, own, a, b) => {
@@ -1473,6 +1471,27 @@ describe('option selection as form state', () => {
         expect(node.querySelector('#root_y')).toBeInTheDocument();
       },
     );
+
+    // The object's field renders the discriminator met with the shown option's declaration, as a parent's `then`
+    // declaring it is, so nested constants make it a select of that option's constants, rendered once (#6019)
+    it("renders the object's discriminator as a select of the shown option's nested constants, once", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { kind: { type: 'string' } },
+        discriminator: { propertyName: 'kind' },
+        oneOf: [
+          {
+            title: 'A',
+            properties: { kind: { type: 'string', oneOf: [{ const: 'a1' }, { const: 'a2' }] }, x: { type: 'string' } },
+          },
+          { title: 'B', properties: { kind: { type: 'string', oneOf: [{ const: 'b1' }] }, y: { type: 'string' } } },
+        ],
+      };
+      const { node } = createFormComponent({ schema, initialFormData: { kind: 'a1' } });
+
+      expect(ids(node, 'input, select')).toEqual(['root_kind', 'root__oneof_select', 'root_x']);
+      expect([...selectOf(node, 'root_kind').options].map(({ text }) => text)).toEqual(['', 'a1', 'a2']);
+    });
 
     const rejectingKind: [string, RJSFSchema][] = [
       ['a false declaration', { properties: { kind: false, x: { type: 'string' } } }],

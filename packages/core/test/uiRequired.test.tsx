@@ -972,9 +972,9 @@ describe('ui:required enforcement', () => {
         uiSchema: { p: { anyOf: [{ anyOf: [{ z: { 'ui:required': true } }] }] } },
         initialFormData: { p: {} },
       });
-      // The object's own field and the option's both render z, the option's with its entry
+      // The object's own field renders z, with the entry of the option shown merged over its own (#6019)
       const zLabels = [...node.querySelectorAll('label[for="root_p_z"]')].map((label) => label.textContent);
-      expect(zLabels).toEqual(['z', 'z*']);
+      expect(zLabels).toEqual(['z*']);
       expect(await submitted(node, onSubmit)).toBe(false);
     });
 
@@ -1145,8 +1145,8 @@ describe('ui:required enforcement', () => {
     });
 
     it.each<[string, UiSchema, string[]]>([
-      ["the object's uiSchema", { z: { 'ui:required': true }, anyOf: [{ q: {} }] }, ['z*', 'z']],
-      ["the option's entry", { anyOf: [{ z: { 'ui:required': true } }] }, ['z', 'z*']],
+      ["the object's uiSchema", { z: { 'ui:required': true }, anyOf: [{ q: {} }] }, ['z*']],
+      ["the option's entry", { anyOf: [{ z: { 'ui:required': true } }] }, ['z*']],
     ])(
       'blocks a submit with a property the object and its option both declare empty, as %s marks it',
       async (_label, uiSchema, labels) => {

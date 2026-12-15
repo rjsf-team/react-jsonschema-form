@@ -1,4 +1,4 @@
-import { getRenderedOptionUiSchema } from '../src/index.ts';
+import { getRenderedOptionUiSchema, getSharedPropertyUiSchema } from '../src/index.ts';
 import type { RJSFSchema, UiSchema } from '../src/index.ts';
 
 describe('getRenderedOptionUiSchema()', () => {
@@ -43,5 +43,27 @@ describe('getRenderedOptionUiSchema()', () => {
     expect(getRenderedOptionUiSchema(parent, takingExtraKeys, undefined, optionUiSchema)).toBe(optionUiSchema);
     expect(getRenderedOptionUiSchema(parent, takingExtraKeys, uiSchema, undefined)).toBeUndefined();
     expect(getRenderedOptionUiSchema(parent, takingExtraKeys, { oneOf: [{}] }, optionUiSchema)).toBe(optionUiSchema);
+  });
+});
+
+describe('getSharedPropertyUiSchema()', () => {
+  it("merges the option's entry over the object's, handing back the same object for the same two entries", () => {
+    const own: UiSchema = { 'ui:placeholder': 'own', 'ui:options': { rows: 2, label: false } };
+    const entry: UiSchema = { 'ui:widget': 'textarea', 'ui:options': { rows: 4 } };
+    const merged = getSharedPropertyUiSchema(own, entry);
+    expect(merged).toEqual({
+      'ui:placeholder': 'own',
+      'ui:widget': 'textarea',
+      'ui:options': { rows: 4, label: false },
+    });
+    expect(getSharedPropertyUiSchema(own, entry)).toBe(merged);
+    expect(getSharedPropertyUiSchema({ ...own }, entry)).not.toBe(merged);
+  });
+  it('hands back the one entry there is, or the entry both are', () => {
+    const own: UiSchema = { 'ui:placeholder': 'own' };
+    expect(getSharedPropertyUiSchema(own, undefined)).toBe(own);
+    expect(getSharedPropertyUiSchema(undefined, own)).toBe(own);
+    expect(getSharedPropertyUiSchema(own, own)).toBe(own);
+    expect(getSharedPropertyUiSchema(undefined, undefined)).toBeUndefined();
   });
 });

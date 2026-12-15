@@ -409,8 +409,17 @@ function shownSchema<S extends StrictRJSFSchema, F extends FormContextType>(
           ...mergeSchemas({ default: schema.default }, DEFAULT_KEY in shown ? { default: shown.default } : {}),
         }
       : shown;
+  // `rendered` leaves out a property both declare, which the object's field renders met with the option's declaration,
+  // so the value was entered against the option's declaration of it too, as `formDataForNewOption()` reads it
   return rendersOwnFieldBesideOption<S>(schema, retrieved[index])
-    ? { ...merged, [PROPERTIES_KEY]: { ...schema[PROPERTIES_KEY], ...shown[PROPERTIES_KEY] } }
+    ? {
+        ...merged,
+        [PROPERTIES_KEY]: {
+          ...schema[PROPERTIES_KEY],
+          ...retrieved[index][PROPERTIES_KEY],
+          ...shown[PROPERTIES_KEY],
+        },
+      }
     : merged;
 }
 

@@ -1,19 +1,21 @@
 import { ADDITIONAL_PROPERTIES_KEY, ITEMS_KEY, UI_DEFINITIONS_KEY } from './constants.ts';
 import getFieldLabel from './getFieldLabel.ts';
 import { selectOptionUiSchema } from './getOptionUiSchema.ts';
+import { getSharedPropertyUiSchema } from './getRenderedOptionUiSchema.ts';
 import getStaticItemsUiSchema, { getItemsUiSchemaKey } from './getStaticItemsUiSchema.ts';
 import getUiOptions from './getUiOptions.ts';
 import { getFieldTypeForUiSchema } from './getWidget.tsx';
-import { isSchemaObject } from './isObject.ts';
+import isObject, { isSchemaObject } from './isObject.ts';
 import { withoutConstants } from './keepsOwnFields.ts';
 import { getByPath } from './pathUtils.ts';
+import rendersOwnFieldBesideOption from './rendersOwnFieldBesideOption.ts';
 import resolveUiSchema, { definitionRefs, mergeOptionDefinitions } from './resolveUiSchema.ts';
 import fieldShownOption, { renderedOptionsUiSchema, shownOrOutside } from './schema/fieldShownOption.ts';
 import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
 import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
 import { rendersAsOneField } from './schema/getDisplayLabel.ts';
 import keepsOwnFieldsIn from './schema/keepsOwnFieldsIn.ts';
-import { retrievedRootOf } from './schema/retrieveSchema.ts';
+import retrieveSchema, { retrievedRootOf } from './schema/retrieveSchema.ts';
 import type {
   FieldPathList,
   FormContextType,
@@ -145,6 +147,54 @@ export default function createFieldTitleLookup<
     return selectOptionUiSchema<unknown, S, F>(entries, read.uiSchema, index);
   };
 
+  // The schema each field renders beside the option it shows, its properties the option declares too met with the
+  // option's declarations, once retrieved: `null` where it renders none beside an option
+  const besideViews = new Map<FieldStep<S, F>, { schema: S; selected: SelectedOption<S> } | null>();
+  // The declaration and uiSchema the object's field renders `key` with where the option it shows declares `key` too
+  const sharedPropertyOf = (parent: FieldStep<S, F>, read: FieldRead<S, F>, key: string) => {
+    let beside = besideViews.get(parent);
+    if (beside === undefined) {
+      beside = null;
+      // Asked for every property the field declares, so an option behind a `$ref` that can't be resolved leaves them
+      // read from the field's own declarations rather than untitled
+      try {
+        const selected = read.retrieved.selected();
+        if (
+          selected &&
+          isSchemaObject<S>(parent.field) &&
+          rendersOwnFieldBesideOption<S>(read.retrieved.schema, selected.option)
+        ) {
+          beside = {
+            schema: retrieveSchema<unknown, S, F>(
+              context,
+              parent.field,
+              rootSchema,
+              parent.data,
+              false,
+              selected.index,
+            ),
+            selected,
+          };
+        }
+      } catch {
+        // As described above
+      }
+      besideViews.set(parent, beside);
+    }
+    const optionProperties = beside?.selected.option.properties;
+    if (!beside || !isObject(optionProperties) || !Object.hasOwn(optionProperties, key)) {
+      return undefined;
+    }
+    return {
+      // The field declares `key` itself, so its view beside the option holds `key`
+      field: getByPath<S>(beside.schema.properties, [key]),
+      uiSchema: getSharedPropertyUiSchema<unknown, S, F>(
+        getByPath(read.uiSchema, [key]),
+        getByPath(optionUiSchemaOf(read, beside.selected), [key]),
+      ),
+    };
+  };
+
   const childOf = (parent: FieldStep<S, F>, key: string): FieldStep<S, F> | null => {
     const known = parent.children.get(key);
     if (known !== undefined) {
@@ -154,11 +204,14 @@ export default function createFieldTitleLookup<
     let child: FieldStep<S, F> | null = null;
     if (read) {
       try {
-        const { origin, field } = findChildField<unknown, S, F>(context, rootSchema, read.retrieved, key, parent.data);
+        const found = findChildField<unknown, S, F>(context, rootSchema, read.retrieved, key, parent.data);
+        const { origin } = found;
+        let { field } = found;
         if (origin !== undefined) {
           const index = Number(key);
           const { data, handedTitle } = parent;
           let fieldUiSchema: UiSchema<unknown, S, F> | undefined;
+          const shared = origin.kind === 'property' ? sharedPropertyOf(parent, read, key) : undefined;
           if (origin.kind === 'item') {
             const { array, option } = origin;
             const arrayUiSchema = option ? optionUiSchemaOf(read, option) : read.uiSchema;
@@ -176,6 +229,9 @@ export default function createFieldTitleLookup<
             }
           } else if (origin.kind === 'option') {
             fieldUiSchema = getByPath(optionUiSchemaOf(read, origin.selected), [key]);
+          } else if (shared) {
+            field = shared.field;
+            fieldUiSchema = shared.uiSchema;
           } else {
             fieldUiSchema = getByPath(read.uiSchema, [origin.kind === 'additional' ? ADDITIONAL_PROPERTIES_KEY : key]);
           }

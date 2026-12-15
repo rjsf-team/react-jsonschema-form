@@ -32,7 +32,7 @@ import deepEquals, { deepEqualsUndefinedAsMissing } from '../deepEquals.ts';
 import getOptionUiSchema, { withoutFieldOptions } from '../getOptionUiSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
 import { renderOption } from '../getRenderedOptionSchema.ts';
-import getRenderedOptionUiSchema from '../getRenderedOptionUiSchema.ts';
+import getRenderedOptionUiSchema, { getSharedPropertyUiSchema } from '../getRenderedOptionUiSchema.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
@@ -2606,8 +2606,9 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 }
 
 /** Returns the uiSchema `optionUiSchema` an object's option is folded with, where the option has an entry of its own,
- * with the object's `uiSchema` entry of each key the object declares itself and the option doesn't: `ObjectField`
- * renders those keys beside the option with the object's uiSchema, and the option's field only the keys it declares
+ * with the object's `uiSchema` entry of each key the object declares itself: `ObjectField` renders those keys beside
+ * the option with the object's uiSchema, a key the option declares too with the option's entry merged over it (see
+ * `getSharedPropertyUiSchema()`), and the option's field only the keys the object leaves to it
  */
 function withOwnPropertyEntries<T, S extends StrictRJSFSchema, F extends FormContextType>(
   optionUiSchema: UiSchema<T, S, F> | undefined,
@@ -2615,18 +2616,32 @@ function withOwnPropertyEntries<T, S extends StrictRJSFSchema, F extends FormCon
   ownProperties: S['properties'],
   optionProperties: S['properties'],
 ): UiSchema<T, S, F> | undefined {
-  const keys = Object.keys(ownProperties ?? {}).filter(
+  const own: GenericObjectType = ownProperties ?? {};
+  // A declaration that is no schema leaves the key to the option's field, as `getRenderedOptionSchema()` does
+  const keys = Object.keys(own).filter(
     (name) =>
       Object.hasOwn(uiSchema, name) &&
       Reflect.get(uiSchema, name) !== undefined &&
-      !(optionProperties && Object.hasOwn(optionProperties, name)),
+      (!(optionProperties && Object.hasOwn(optionProperties, name)) ||
+        typeof own[name] === 'boolean' ||
+        isSchemaObject(own[name])),
   );
   if (keys.length === 0) {
     return optionUiSchema;
   }
   const withEntries: UiSchema<T, S, F> = optionUiSchema ? { ...optionUiSchema } : {};
   for (const name of keys) {
-    setOwn(withEntries, name, Reflect.get(uiSchema, name));
+    setOwn(
+      withEntries,
+      name,
+      getSharedPropertyUiSchema<T, S, F>(
+        getByPath<UiSchema<T, S, F> | undefined>(uiSchema, name),
+        // An entry the option has for a key it doesn't declare reaches no field: the object's renders the key alone
+        optionProperties && Object.hasOwn(optionProperties, name)
+          ? getByPath<UiSchema<T, S, F> | undefined>(optionUiSchema, name)
+          : undefined,
+      ),
+    );
   }
   return withEntries;
 }

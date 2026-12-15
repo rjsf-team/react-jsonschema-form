@@ -229,6 +229,40 @@ describe('getFieldTitle()', () => {
     ).toEqual('Option UI a');
   });
 
+  it("reads a key the field and its option both declare as the field renders it, met with the option's (#6019)", () => {
+    const shared: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          properties: { kind: { type: 'string', title: 'Own' }, other: { type: 'string', title: 'Other' } },
+          oneOf: [{ properties: { kind: { title: 'Option', minLength: 3 } } }],
+        },
+      },
+    };
+    const formData = { p: { kind: 'a' } };
+    expect(titleOf(shared, ['p', 'kind'], formData)).toEqual('Option');
+    expect(titleOf(shared, ['p', 'other'], formData)).toEqual('Other');
+    expect(titleOf(shared, ['p', 'kind'], formData, { p: { kind: { 'ui:title': 'UI own' } } })).toEqual('UI own');
+    expect(
+      titleOf(shared, ['p', 'kind'], formData, {
+        p: { kind: { 'ui:title': 'UI own' }, oneOf: [{ kind: { 'ui:title': 'UI option' } }] },
+      }),
+    ).toEqual('UI option');
+  });
+
+  it.each<[string, RJSFSchema]>([
+    ['is a $ref', { $ref: '#/$defs/Missing' }],
+    ['declares one beside the key', { properties: { b: { $ref: '#/$defs/Missing' } } }],
+  ])("titles the field's own key where the option shown %s that resolves to nothing", (_, option) => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { name: { type: 'string', title: 'Name' } },
+      oneOf: [option],
+    };
+    expect(titleOf(schema, ['name'], { name: 1 })).toEqual('Name');
+  });
+
   it("reads an item of an array option from the option's uiSchema entry", () => {
     const options: RJSFSchema = {
       type: 'object',

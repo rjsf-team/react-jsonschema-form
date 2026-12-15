@@ -2371,6 +2371,22 @@ describe('sanitize as a diff of the field trees before and after a change', () =
       });
     });
 
+    it("judges a property an object and its shown option both declare by the option's declaration when the type is dropped (#6019)", () => {
+      // The object's field renders `kind` met with the option's declaration, so the value 'a' was entered against the
+      // old option's `enum`, which the new option's rules out
+      const objectOf = (kind: string, type?: 'object'): RJSFSchema => ({
+        ...(type && { type }),
+        properties: { kind: { type: 'string' } },
+        oneOf: [{ properties: { kind: { enum: [kind] } } }],
+      });
+      const before: RJSFSchema = { type: 'object', properties: { p: objectOf('a', 'object') } };
+      const after: RJSFSchema = { type: 'object', properties: { p: objectOf('b') } };
+
+      expect(
+        createSchemaUtils({ validator }, after).sanitizeDataForNewSchema(after, before, { p: { kind: 'a' } }),
+      ).toEqual({ p: { kind: 'b' } });
+    });
+
     it('keeps a clear whose type list is only reordered, rather than refilling its default', () => {
       const typed = (type: string[]): RJSFSchema => ({
         type: 'object',

@@ -1,5 +1,7 @@
 import { UI_OPTIONS_KEY } from './constants.ts';
 import getUiOptions from './getUiOptions.ts';
+import isObject from './isObject.ts';
+import mergeObjects from './mergeObjects.ts';
 import { takesParentExtraKeys } from './rendersOwnFieldBesideOption.ts';
 import type { FormContextType, RJSFSchema, StrictRJSFSchema, UiSchema } from './types.ts';
 
@@ -44,4 +46,37 @@ export default function getRenderedOptionUiSchema<
     rendered.additionalProperties = uiSchema.additionalProperties;
   }
   return rendered;
+}
+
+/** The entries `getSharedPropertyUiSchema()` merged, by the object's entry and then the option's */
+const mergedSharedEntries = new WeakMap<object, WeakMap<object, object>>();
+
+/** Returns the uiSchema entry of a property both an object and the `anyOf`/`oneOf` option shown beside it declare,
+ * which the object's field renders met with the option's declaration (see `getRenderedOptionSchema()`): the option's
+ * entry merged over the object's own, as the option's declaration is met over the object's. The same object is handed
+ * back for the same two entries, so a memoized field rendering it isn't re-rendered by every edit beside it.
+ *
+ * @param own - The object's entry for the property
+ * @param optionEntry - The shown option's entry for it
+ * @returns - The entry the property renders with
+ */
+export function getSharedPropertyUiSchema<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(own: UiSchema<T, S, F> | undefined, optionEntry: UiSchema<T, S, F> | undefined): UiSchema<T, S, F> | undefined {
+  if (!isObject(own) || !isObject(optionEntry) || own === optionEntry) {
+    return optionEntry ?? own;
+  }
+  let byEntry = mergedSharedEntries.get(own);
+  if (!byEntry) {
+    byEntry = new WeakMap();
+    mergedSharedEntries.set(own, byEntry);
+  }
+  let merged = byEntry.get(optionEntry);
+  if (!merged) {
+    merged = mergeObjects(own, optionEntry);
+    byEntry.set(optionEntry, merged);
+  }
+  return merged as UiSchema<T, S, F>;
 }

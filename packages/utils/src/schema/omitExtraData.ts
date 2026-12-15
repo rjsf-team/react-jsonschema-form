@@ -121,14 +121,6 @@ function mergesAny(schema: object): boolean {
   return false;
 }
 
-/** Whether the field of `property` renders no field for a value: a `true` or a schema that merges nothing in and that
- * `getSchemaType()` reads no type from, such as `{}`, a list's `items` alone or only annotations. `SchemaField` renders
- * it as unsupported, or nothing where an option leaves it as `{}`
- */
-function rendersNoValueField(property: unknown): boolean {
-  return property === true || (isObject(property) && !mergesAny(property) && getSchemaType(property) === undefined);
-}
-
 /** Where a field sits in the data: the key it has in its parent, which sits at `parent`; undefined at the root. The walk
  * spells a field's path out only where the option it shows is asked for
  */
@@ -316,8 +308,6 @@ export default function omitExtraData<
     closed: boolean;
     /** Whether every `additionalProperties: false` a branch or entry brings in to the object takes a key */
     allows: (key: string) => boolean;
-    /** The keys the field of the object beside an option renders, for the option's field */
-    rendersBeside?: (key: string) => boolean;
     /** Whether the schema is an `allOf` entry retrieval leaves unmerged or a `dependencies` entry the walk applies, which
      * describes keys of the object beside its own field: it keeps only the keys it declares, and nothing where it
      * declares no object, as `true`, `{}` or `{ required: ['b'] }` don't
@@ -534,7 +524,7 @@ export default function omitExtraData<
     const isDeclared = declaredKeys(field, retrieved, option, data, above?.isDeclared);
     const closed = closes(field, retrieved, above);
     const allows = branchesAllow(field, retrieved, above);
-    let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed, allows, above?.rendersBeside);
+    let ownKept: unknown = omitProperties(own, option, data, place, isDeclared, closed, allows);
     // A `customMergeAllOf` can leave entries unmerged, each describing keys of the object on its own. A key only an
     // entry declares is no key of the object's `properties`, which an `additionalProperties: false` beside the entries
     // rejects, and the form renders no field for it
@@ -608,7 +598,6 @@ export default function omitExtraData<
             isDeclared: (key) => isDeclared(key) || listsAlways(field, option, data)(key),
             closed,
             allows,
-            rendersBeside: (key) => Object.hasOwn(own.properties ?? {}, key),
           }),
         )
       : ownKept;
@@ -845,8 +834,7 @@ export default function omitExtraData<
   /** Keeps the keys of `data` the object field of `own` renders a field for and its extra-key keywords take, each as
    * its field keeps it. Those keywords are the object's joined with those of the `option` shown beside it, as
    * `retrieveSchema()` stubs the extra keys. Where they hold `additionalProperties: false`, a key is kept only where
-   * `isDeclared` says the object declares it or a pattern takes it. A key that `rendersBeside` says the field of the
-   * object beside an option renders is left to that field where the option's own renders no field for its value
+   * `isDeclared` says the object declares it or a pattern takes it
    */
   function omitProperties(
     own: S,
@@ -856,7 +844,6 @@ export default function omitExtraData<
     isDeclared: (key: string) => boolean,
     closed: boolean,
     allows: (key: string) => boolean,
-    rendersBeside?: (key: string) => boolean,
   ): GenericObjectType {
     // An option holding no extra-key keyword joins nothing to the object's
     const keywords =
@@ -874,7 +861,6 @@ export default function omitExtraData<
     const takes = (key: string, property: unknown) =>
       !patternForbids(key) &&
       allows(key) &&
-      !(rendersBeside?.(key) && rendersNoValueField(property)) &&
       (hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
         ? byPattern(key) || (extra !== undefined && extra !== false)
         : (!closed && !optionCloses) || isDeclared(key) || byPattern(key));

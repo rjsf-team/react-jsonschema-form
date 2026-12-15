@@ -30,6 +30,8 @@ import {
   isConstantSelect,
   isFormDataAvailable,
   isSchemaObject,
+  getSharedPropertyUiSchema,
+  mergeOptionDefinitions,
   optionsList,
   orderProperties,
   shouldRenderOptionalField,
@@ -70,6 +72,7 @@ import {
   getContainerErrorProps,
   getContainerHeading,
   namesSelectOrRadio,
+  optionDefinitionRefs,
   ownValueRejectedAt,
   resolveStringFieldWidget,
   showsOwnHeadingWithoutPlan,
@@ -313,6 +316,38 @@ interface ObjectFieldPropertyProps<
   ownValueRejected?: boolean;
 }
 
+/** Returns the uiSchema `MultiSchemaField` renders the option `shown` beside the object of `schema` with: the option's
+ * entry of the uiSchema's option list, with the `ui:definitions` entries its `$ref`s name merged in where
+ * `resolveUiSchema()` didn't merge them, or the object's own uiSchema where there is no entry
+ */
+function shownOptionUiSchemaOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  uiSchema: UiSchema<T, S, F>,
+  schema: S,
+  shown: { option: unknown; index: number },
+  registry: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'>,
+): UiSchema<T, S, F> | undefined {
+  if (!getXxxOfKey<S>(schema)) {
+    return uiSchema;
+  }
+  const refs: string[][] = [];
+  refs[shown.index] = isSchemaObject<S>(shown.option)
+    ? optionDefinitionRefs<S>(shown.option, registry.uiSchemaDefinitions)
+    : [];
+  const given = renderedOptionsUiSchema<T, S, F>(uiSchema, schema, registry.rootSchema) ?? [];
+  return selectOptionUiSchema<T, S, F>(mergeOptionDefinitions<T, S, F>(refs, given, registry), uiSchema, shown.index);
+}
+
+/** Whether the object of `schema` and the `option` shown beside it both declare `key`, which the object's field then
+ * renders met with the option's declaration and entry (#6019)
+ */
+function sharesProperty<S extends StrictRJSFSchema>(schema: S, option: unknown, key: string): boolean {
+  return (
+    isSchemaObject<S>(option) &&
+    declaresProperty<S>(option.properties ?? {}, key) &&
+    declaresProperty<S>(schema.properties ?? {}, key)
+  );
+}
+
 /** The `ObjectFieldProperty` component is used to render the `SchemaField` for a child property of an object
  */
 function ObjectFieldPropertyFn<
@@ -496,6 +531,15 @@ export default function ObjectField<
   // starts and throws away cannot leave the callbacks answering from a schema resolved for form data the user never saw
   // -- they run from an event handler, which is after the commit either way
   const shownOption = useShownOptionBeside(fieldPath);
+  // Read only for the properties the object shares with the option, so an object sharing none builds none
+  const shownOptionUiSchema = useMemo(
+    () =>
+      shownOption &&
+      Object.keys(schema.properties ?? {}).some((key) => sharesProperty<S>(schema, shownOption.option, key))
+        ? shownOptionUiSchemaOf<T, S, F>(uiSchema, schema, shownOption, { rootSchema, uiSchemaDefinitions })
+        : undefined,
+    [shownOption, schema, uiSchema, rootSchema, uiSchemaDefinitions],
+  );
   const schemaRef = useRef(schema);
   const shownOptionRef = useRef(shownOption);
   useLayoutEffect(() => {
@@ -677,19 +721,12 @@ export default function ObjectField<
       if (!optionProperties || !declaresProperty<S>(optionProperties, key)) {
         return undefined;
       }
-      const xxxOfKey = getXxxOfKey<S>(currentSchema);
       return {
         properties: optionProperties,
-        uiSchema: xxxOfKey
-          ? selectOptionUiSchema<T, S, F>(
-              renderedOptionsUiSchema<T, S, F>(uiSchema, currentSchema, rootSchema),
-              uiSchema,
-              shown.index,
-            )
-          : uiSchema,
+        uiSchema: shownOptionUiSchemaOf<T, S, F>(uiSchema, currentSchema, shown, { rootSchema, uiSchemaDefinitions }),
       };
     },
-    [uiSchema, rootSchema],
+    [uiSchema, rootSchema, uiSchemaDefinitions],
   );
 
   /** Returns the schema the object says describes `key`: the one it, or the option it shows, declares under that name,
@@ -713,7 +750,8 @@ export default function ObjectField<
   );
 
   /** Returns the `uiSchema` entry the field for `key` is rendered with: the one under that name in the `uiSchema` of
-   * the object or of the option it shows, whichever declares it, and the `additionalProperties` entry otherwise, read
+   * the object or of the option it shows, whichever declares it, the option's merged over the object's where both do,
+   * and the `additionalProperties` entry otherwise, read
    * the same way the property's `SchemaField` is handed its own below. A rename onto a declared name brings up the
    * declared property's field, which reads the entry under that name, so seeding from the `additionalProperties` entry
    * instead would hand that field a `ui:initialValue` written for a different schema.
@@ -721,12 +759,21 @@ export default function ObjectField<
   const uiSchemaForKey = useCallback(
     (key: string) => {
       const declaration = declarationOf(key);
-      return getByPath<UiSchema<T, S, F> | undefined>(
+      const entry = getByPath<UiSchema<T, S, F> | undefined>(
         declaration ? declaration.uiSchema : uiSchema,
         declaration ? key : ADDITIONAL_PROPERTIES_KEY,
       );
+      const shown = shownOptionRef.current;
+      if (!shown || !sharesProperty<S>(schemaRef.current, shown.option, key)) {
+        return entry;
+      }
+      const optionUiSchema = shownOptionUiSchemaOf<T, S, F>(uiSchema, schemaRef.current, shown, {
+        rootSchema,
+        uiSchemaDefinitions,
+      });
+      return getSharedPropertyUiSchema<T, S, F>(entry, getByPath<UiSchema<T, S, F> | undefined>(optionUiSchema, key));
     },
-    [uiSchema, declarationOf],
+    [uiSchema, declarationOf, rootSchema, uiSchemaDefinitions],
   );
 
   /** Returns the value a field rendered from `keySchema` and `keyUiSchema` starts out holding. One with no `const` or
@@ -1103,9 +1150,15 @@ export default function ObjectField<
       // Read off the schema this render resolved rather than through `uiSchemaForKey()`, which answers for the
       // callbacks from the schema the last render committed: `declaresProperty()` is the question both of them put
       const addedByAdditionalProperties = !declaresProperty<S>(schema.properties ?? {}, propertyName);
-      const fieldUiSchema = getByPath<UiSchema<T, S, F> | undefined>(
+      const ownUiSchema = getByPath<UiSchema<T, S, F> | undefined>(
         uiSchema,
         addedByAdditionalProperties ? ADDITIONAL_PROPERTIES_KEY : propertyName,
+      );
+      const fieldUiSchema = getSharedPropertyUiSchema<T, S, F>(
+        ownUiSchema,
+        shownOption && sharesProperty<S>(schema, shownOption.option, propertyName)
+          ? getByPath<UiSchema<T, S, F> | undefined>(shownOptionUiSchema, propertyName)
+          : undefined,
       );
       const propertySchema = getPropertySchema<S>(schema, propertyName);
       const propertyFormData = getByPath<T>(formData, propertyName);

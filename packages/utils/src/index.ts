@@ -81,7 +81,7 @@ import getPresentationDeclaration, { WIDGET_FIELD_PRESENTATION } from './getPres
 import type { PresentationSource, PresentationSubject } from './getPresentationDeclaration.ts';
 import getPropertySchema from './getPropertySchema.ts';
 import getRenderedOptionSchema from './getRenderedOptionSchema.ts';
-import getRenderedOptionUiSchema from './getRenderedOptionUiSchema.ts';
+import getRenderedOptionUiSchema, { getSharedPropertyUiSchema } from './getRenderedOptionUiSchema.ts';
 import getSchemaOwnTypes from './getSchemaOwnTypes.ts';
 import getSchemaType from './getSchemaType.ts';
 import getSelectFieldType from './getSelectFieldType.ts';
@@ -479,6 +479,7 @@ export {
   getRenderedOptionSchema,
   getRenderedOptionUiSchema,
   getSchemaOwnTypes,
+  getSharedPropertyUiSchema,
   getSchemaType,
   getSelectFieldType,
   getSelectorPresentation,

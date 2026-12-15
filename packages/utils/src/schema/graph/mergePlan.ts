@@ -1791,23 +1791,24 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     for (let index = over.length - 1; index >= 0; index -= 1) {
       const [step, branch, keys] = over[index];
       const field = merged;
-      // A parent's `then`, `else` or `dependencies` schema declaring the field is met as one on the field is, the
-      // `allOf` members of the field and of the branch's declaration, merged in already, closing a pair as they do there
-      if (step.startsWith('b')) {
+      // A parent's `then`, `else` or `dependencies` schema, or its chosen option, declaring the field is met as one on
+      // the field is, the `allOf` members of the field and of the branch's declaration, merged in already, closing a pair
+      // as they do there
+      const isOption = step.startsWith('o');
+      if (!isOption) {
         this.conditionKeys.set(branch.schema, keys);
       }
-      merged = step.startsWith('b')
-        ? this.mergeBranchListsOver(
-            field,
-            branch,
-            () => [
-              branch.schema,
-              ...[...field.chains, ...branch.chains].flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY))),
-            ],
-            [],
-            true,
-          )
-        : mergeOver(field, branch, true, true);
+      merged = this.mergeBranchListsOver(
+        field,
+        branch,
+        () => [
+          branch.schema,
+          ...[...field.chains, ...branch.chains].flatMap((chain) => this.allOfOthers(chain.get(ALL_OF_KEY))),
+        ],
+        [],
+        true,
+        isOption,
+      );
     }
     return last && entries.length > 0 ? this.conjoin(empty, [merged, ...entries]) : merged;
   }
@@ -2123,7 +2124,8 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
 
   /** Returns `branch` merged over `part`, with the lists both hold merged too, see `mergeListsOver()`. `closers` gives
    * the schemas that can close a pair, read only where a pair is built. `nested` says `branch` is declared in a schema
-   * of its own, such as a parent's `then`, rather than on `part` itself
+   * of its own, such as a parent's `then`, rather than on `part` itself, and `isOption` that it is a chosen option, see
+   * `mergeOver()`
    */
   private mergeBranchListsOver(
     part: Part<S>,
@@ -2131,8 +2133,9 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     closers: () => readonly object[],
     enclosing: readonly object[] = [],
     nested = false,
+    isOption = false,
   ): Part<S> {
-    const merged = mergeOver(part, branch, nested);
+    const merged = mergeOver(part, branch, nested, isOption);
     this.mergeListsOver(part.schema, branch.schema, merged.schema, closers, enclosing);
     return merged;
   }

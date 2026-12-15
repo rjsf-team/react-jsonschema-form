@@ -28,6 +28,7 @@ import {
   createFormComponent,
   createFormRef,
   elementOf,
+  errorListMessages,
   fieldErrorsById,
   getSelectedOptionValue,
   handleOf,
@@ -7768,5 +7769,180 @@ describe('oneOf with a precompiled validator', () => {
 
     expect(onWindowError).not.toHaveBeenCalled();
     expect(getSelectedOptionValue(select)).toBe('C');
+  });
+
+  // The object's field renders a property its selected option declares too, met with the option's declaration as a
+  // parent's `then` declaring it is, and the option's field leaves it out
+  describe('a property the object and its selected option both declare (#6019)', () => {
+    const listed = (key: string): RJSFSchema => ({
+      title: key.toUpperCase(),
+      properties: { [key]: { type: 'string' } },
+      required: [key],
+    });
+    const idsOf = (node: Element) => [...node.querySelectorAll('[id]')].map(({ id }) => id);
+    const optionsOf = (node: Element, id: string) =>
+      [...elementOf(node, `select#${id}`, HTMLSelectElement).options].map(({ text }) => text);
+
+    it.each<[string, RJSFSchema]>([
+      [
+        "the object's selected option",
+        {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [listed('a'), listed('b')] } },
+          oneOf: [{ title: 'R', properties: { p: { oneOf: [listed('c'), listed('d')] } } }],
+        },
+      ],
+      [
+        "the object's then",
+        {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [listed('a'), listed('b')] } },
+          if: true,
+          then: { properties: { p: { oneOf: [listed('c'), listed('d')] } } },
+        },
+      ],
+    ])("renders one selector for a property's list met with the list %s declares for it", async (_, schema) => {
+      const { node, onSubmit } = createFormComponent({ schema });
+
+      expect(optionsOf(node, 'root_p__oneof_select')).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
+      expect(new Set(idsOf(node)).size).toBe(idsOf(node).length);
+      await user.type(elementOf(node, '#root_p_a'), 'x');
+      await user.type(elementOf(node, '#root_p_c'), 'y');
+      await submitForm(node, user);
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ formData: { p: { a: 'x', c: 'y' } } }),
+        expect.anything(),
+      );
+    });
+
+    it("renders the list only the selected option declares for a property in the object's field", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object' } },
+          oneOf: [{ title: 'R', properties: { p: { oneOf: [listed('c'), listed('d')] } } }],
+        },
+      });
+
+      expect(optionsOf(node, 'root_p__oneof_select')).toEqual(['C', 'D']);
+      expect(idsOf(node).filter((id) => id === 'root_p')).toHaveLength(1);
+    });
+
+    it("renders a property once, with the selected option's bounds and title beside the object's", async () => {
+      const { node, onSubmit } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string', minLength: 3 } },
+          oneOf: [{ title: 'R', properties: { p: { type: 'string', title: 'From R', maxLength: 5 } } }],
+        },
+      });
+
+      expect(node.querySelectorAll('input#root_p')).toHaveLength(1);
+      expect(elementOf(node, 'label[for="root_p"]')).toHaveTextContent('From R');
+      await user.type(elementOf(node, '#root_p'), 'abcdef');
+      await submitForm(node, user);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(fieldErrorsById(node).root_p).toEqual(['must NOT have more than 5 characters']);
+    });
+
+    it("renders the property's own list again once the selected option no longer declares it, and the pairs once it does", async () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [listed('a'), listed('b')] } },
+          oneOf: [
+            { title: 'R', properties: { p: { oneOf: [listed('c'), listed('d')] } } },
+            { title: 'S', properties: { s: { type: 'string' } } },
+          ],
+        },
+      });
+      const select = elementOf(node, 'select#root__oneof_select', HTMLSelectElement);
+
+      await user.selectOptions(select, 'S');
+      expect(optionsOf(node, 'root_p__oneof_select')).toEqual(['A', 'B']);
+
+      await user.selectOptions(select, 'R');
+      expect(optionsOf(node, 'root_p__oneof_select')).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
+    });
+
+    it("renders a property with the selected option's uiSchema entry for it merged over the object's", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { type: 'string' } } }],
+        },
+        uiSchema: { p: { 'ui:placeholder': 'own' }, oneOf: [{ p: { 'ui:widget': 'textarea' } }] },
+      });
+
+      expect(node.querySelectorAll('#root_p')).toHaveLength(1);
+      expect(elementOf(node, 'textarea#root_p')).toHaveAttribute('placeholder', 'own');
+    });
+
+    it('names a property in its errors as its label titles it', async () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { kind: { type: 'string', title: 'Own' } },
+          oneOf: [{ properties: { kind: { title: 'Option', minLength: 3 } } }],
+        },
+        uiSchema: { oneOf: [{ kind: { 'ui:title': 'UI option' } }] },
+        formData: { kind: 'a' },
+      });
+
+      await submitForm(node, user);
+
+      expect(elementOf(node, 'label[for="root_kind"]')).toHaveTextContent('UI option');
+      expect(errorListMessages(node)).toContain("'UI option' must NOT have fewer than 3 characters");
+    });
+
+    it("fills a property with the object's ui:initialValue for it beside the selected option's own entry", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { type: 'string' }, q: { type: 'string' } } }],
+        },
+        uiSchema: { p: { 'ui:initialValue': 'own' }, oneOf: [{ p: { 'ui:placeholder': 'option' } }] },
+      });
+
+      expect(elementOf(node, 'input#root_p', HTMLInputElement)).toHaveValue('own');
+      expect(elementOf(node, 'input#root_p')).toHaveAttribute('placeholder', 'option');
+    });
+
+    it("renders a property with the ui:definitions entry of the option a then offers, as the option's field would", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          definitions: { R: { title: 'R', properties: { p: { type: 'string' } } } },
+          properties: { p: { type: 'string' } },
+          if: true,
+          then: { oneOf: [{ $ref: '#/definitions/R' }] },
+        },
+        uiSchema: {
+          p: { 'ui:placeholder': 'own' },
+          'ui:definitions': { '#/definitions/R': { p: { 'ui:widget': 'textarea' } } },
+        },
+      });
+
+      expect(node.querySelectorAll('#root_p')).toHaveLength(1);
+      expect(elementOf(node, 'textarea#root_p')).toHaveAttribute('placeholder', 'own');
+    });
+
+    it.each([undefined, null])(
+      'renders a property the object declares as %s once, with the selected option declaring it',
+      (declaration) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { p: declaration as unknown as RJSFSchema, s: { type: 'string' } },
+            oneOf: [{ title: 'R', properties: { p: { type: 'string' } } }],
+          },
+          formData: { p: 'x' },
+        });
+
+        expect(node.querySelectorAll('#root_p')).toHaveLength(1);
+      },
+    );
   });
 });

@@ -439,6 +439,66 @@ export function optionNode<S extends StrictRJSFSchema>(
   return graph.adopt(option, bases.size === 1 ? [...bases][0] : undefined);
 }
 
+/** Returns what an object field reads of the option `selectedOption` of its `anyOf`/`oneOf` where it renders its own
+ * field beside the option: a property both declare is the field's, met with the option's declaration as a parent's
+ * `then` declaring it is, and the option leaves it out, see `getRenderedOptionSchema()`. The option's seeds are read
+ * beside the field's chains, planned for the field's data and scoped as a chosen option's, see `Scope`. An option no
+ * node of the field's graph holds, such as a pair a merge of two lists builds, is adopted in a graph extending the
+ * field's, which the two are read in together.
+ * shortcut: the option is met whatever type its own fallback type selector is on, so an option listing `object` beside
+ * another type is met while that selector is on the other; upgrade if the meet has to follow that selector's state
+ *
+ * @param plan - The field's plan
+ * @param merged - The field's merged schema, its lists as the plan left them
+ * @param selectedOption - The index of the option shown beside the field
+ * @param data - The field's data
+ * @param planOf - Plans seeds for data in a graph as the field's properties are planned
+ * @returns - The option's plan, the seeding to read a property both declare from, which ones the option declares and
+ *          its `required`, or undefined where the field renders no field of its own beside the option
+ */
+function besideOption<S extends StrictRJSFSchema>(
+  plan: MergePlan<S>,
+  merged: S,
+  selectedOption: number,
+  data: unknown,
+  planOf: (seeds: readonly Seed[], data: unknown, graph: SchemaGraph<S>) => MergePlan<S>,
+):
+  | {
+      plan: MergePlan<S>;
+      seeding: Seeding<S> & { seeds: readonly Seed[] };
+      declares: (key: string) => boolean;
+      required: string[];
+    }
+  | undefined {
+  const xxxOf = getXxxOfOptions<S>(merged);
+  const option: unknown = xxxOf?.options[selectedOption];
+  // Only a property the field declares is met with the option's, so a field declaring none plans no option
+  if (
+    !isObject(merged.properties) ||
+    Object.keys(merged.properties).length === 0 ||
+    !xxxOf ||
+    !isSchemaObject<S>(option) ||
+    !rendersOwnFieldBesideOption<S>(merged, option)
+  ) {
+    return undefined;
+  }
+  const fieldProperties: GenericObjectType = merged.properties;
+  const adopted = optionNode(plan, xxxOf.key, selectedOption, option);
+  // Rendered as a schema of its own, the option's ref path restarts, as its field's does
+  const optionPlan = planOf([{ node: adopted.node, refPath: [], scope: [`o${adopted.node}`] }], data, adopted.graph);
+  return {
+    plan: optionPlan,
+    seeding: { graph: adopted.graph, chains: [...plan.chains, ...optionPlan.chains], seeds: plan.seeds },
+    // A declaration that is no schema gives the field nothing to meet, so the option's field keeps the property, as
+    // `getRenderedOptionSchema()` leaves it there
+    declares: (key) => {
+      const own: unknown = fieldProperties[key];
+      return (typeof own === 'boolean' || isSchemaObject(own)) && seedsAt(optionPlan, PROPERTIES_KEY, key).length > 0;
+    },
+    required: Array.isArray(optionPlan.schema.required) ? optionPlan.schema.required : [],
+  };
+}
+
 /** Returns the expansion of a field `retrieveSchema()` collapsed, flagging it with `RJSF_REF_CYCLE_KEY`: the field
  * resolved one level further, its seeds' ref paths and the guard chain its children are checked against restarted at
  * it, so its children collapse again at their next recurrence. The form expands the field at a path the user expanded
@@ -857,6 +917,16 @@ function collapsesAsBefore<S extends StrictRJSFSchema, F extends FormContextType
   return (data) => collapses(input.graph, buildPlan({ ...input, data: valueOf(data, key) }), position) === collapsed;
 }
 
+/** The check that a memoized view still holds for data `plan`, the plan of the option shown beside the field, reads
+ * alike. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
+ *
+ * @param plan - The option's plan for the data the view was built for
+ * @returns - The check, which takes the field's data
+ */
+function planHoldsAsBefore<S extends StrictRJSFSchema>(plan: MergePlan<S>): (data: unknown) => boolean {
+  return (data) => holdsFor(plan, data, data);
+}
+
 /** The check that a memoized view still holds for data whose `key` property is built as the property view built for
  * the data the view was built for. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
  *
@@ -1009,8 +1079,8 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   // An option is retrieved as part of the field offering it, so an empty field's option takes neither branch of its
   // `if`s, as the field does. Its properties are fields of their own, planned with their own types
   const policy = renderPolicy(context, root);
-  const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown) =>
-    buildPlan({ context, graph, seeds: seedsToPlan, data: dataToPlan, policy });
+  const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown, planGraph = graph) =>
+    buildPlan({ context, graph: planGraph, seeds: seedsToPlan, data: dataToPlan, policy });
   const seedNode = graph.node(seeds[0].node);
   // A field that merges nothing and holds no subschemas never calls `customMergeAllOf` and holds no condition an empty
   // field skips, so its view is kept whatever those are. That is checked only beside a `customMergeAllOf`, which a
@@ -1071,18 +1141,29 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     extended ??= extendChain(graph, field.chain, plan.setKey);
     return extended;
   };
-  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean) => {
+  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean, childGraph = graph) => {
     const next = childField(extendedChain, { seeds: seedsOfChild, edge, inData });
     return {
       next,
-      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain }),
+      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain }, childGraph),
     };
   };
   // A subschema already handed out was decided where it was handed out, and a stub for an extra key is a field of its
   // own
   const isDecided = (value: object) =>
     readProvenance(value, root) !== undefined || hasSchemaMarker(value, ADDITIONAL_PROPERTY_FLAG);
+  const beside = selectedOption === undefined ? undefined : besideOption<S>(plan, merged, selectedOption, data, planOf);
+  if (beside?.plan.readsData) {
+    holds.push(planHoldsAsBefore(beside.plan));
+  }
   const { properties } = merged;
+  if (beside && isObject(properties)) {
+    const optionRequired = beside.required.filter((key) => Object.hasOwn(properties, key) && beside.declares(key));
+    if (optionRequired.length > 0) {
+      // A `required` that is no list, as a draft-03 `required: true` is, names no key to keep
+      merged.required = [...new Set([...(Array.isArray(merged.required) ? merged.required : []), ...optionRequired])];
+    }
+  }
   if (PROPERTIES_KEY in merged && !isObject(properties)) {
     // `properties` that holds no subschemas declares none
     Reflect.set(merged, PROPERTIES_KEY, {});
@@ -1091,18 +1172,23 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       if (isObject(value) && isDecided(value)) {
         return [key, value];
       }
-      const found = childSeeds(plan, key);
+      const metWithOption = beside?.declares(key) === true;
+      // An option a merge of two lists built is adopted in a graph extending the field's, which plans the two together
+      const keyGraph = metWithOption ? beside.seeding.graph : graph;
+      const found = childSeeds(metWithOption ? beside.seeding : plan, key);
       if (found.edge !== 'property') {
         return [key, value];
       }
-      // A property its patterns are merged into is not the subschema it was declared as, so it is handed out merged
-      const { seeds: propertySeeds, edge, patterned } = found;
+      // A property its patterns or the option beside are merged into is not the subschema it was declared as, so it is
+      // handed out merged
+      const { seeds: propertySeeds, edge } = found;
+      const handedOutMerged = found.patterned || metWithOption;
       // One an `additionalProperties` reads, or one below a key a pattern or `additionalProperties` reads, holds the
       // annotations of its own merge, where a declaration of the key decides them over those schemas. A declaration
       // of `true` decides nothing there, so the key is handed out as what reads it, as the defaults fill it
-      const readBy = !patterned && found.readBy;
+      const readBy = !handedOutMerged && found.readBy;
       const annotated = readBy && isSchemaObject<S>(value);
-      if (!patterned && !annotated && !(readBy && value === true)) {
+      if (!handedOutMerged && !annotated && !(readBy && value === true)) {
         if (!isSchemaObject<S>(value)) {
           return [key, value];
         }
@@ -1110,20 +1196,22 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
           return [key, stubOf(value, child(propertySeeds, edge, false).provenance)];
         }
       }
-      const { next, provenance } = child(propertySeeds, edge, isObject(data) && Object.hasOwn(data, key));
+      const { next, provenance } = child(propertySeeds, edge, isObject(data) && Object.hasOwn(data, key), keyGraph);
       const own = valueOf(data, key);
-      const childPlan = planOf(next.seeds, own);
+      const childPlan = planOf(next.seeds, own, keyGraph);
       const position: FieldPosition = { edge, view: 'render', dataDriven: next.dataDriven, chain: next.chain };
-      const collapsed = collapses(graph, childPlan, position);
+      const collapsed = collapses(keyGraph, childPlan, position);
       if (childPlan.readsData) {
-        holds.push(collapsesAsBefore({ context, graph, seeds: next.seeds, policy }, key, position, collapsed));
+        holds.push(
+          collapsesAsBefore({ context, graph: keyGraph, seeds: next.seeds, policy }, key, position, collapsed),
+        );
       }
       if (collapsed) {
         // A boolean property collapses as the empty schema it stands for
         const shown = isSchemaObject<S>(value) ? value : schemaFrom(graph.rawRoot, {});
         return [key, handOut({ ...shown, [RJSF_REF_CYCLE_KEY]: true }, provenance)];
       }
-      if (!patterned && !annotated && isSchemaObject<S>(value)) {
+      if (!handedOutMerged && !annotated && isSchemaObject<S>(value)) {
         return [key, stubOf(value, provenance)];
       }
       // Built for the value at its key, so the view holds where the property would be built alike for the value there

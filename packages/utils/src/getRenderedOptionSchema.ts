@@ -109,6 +109,23 @@ export function renderOption<S extends StrictRJSFSchema>(parent: S, option: S): 
   if (rendersOwnField && !takesExtraKeys && EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(option, keyword))) {
     return renderOption<S>(parent, withoutKeys<S>(option, ...EXTRA_KEY_KEYWORDS));
   }
+  // The parent's field renders a property both declare, met with the option's declaration (see `besideOption()` in
+  // `retrieveSchema()`), so the option's field leaves it out rather than rendering it a second time
+  const optionProperties = option.properties;
+  if (rendersOwnField && isObject(optionProperties)) {
+    const parentProperties: GenericObjectType = parent.properties ?? {};
+    // A declaration that is no schema, as code leaving it `undefined` or `null` writes, gives the field nothing to meet
+    const shared = Object.keys(optionProperties).filter((name) => {
+      const property: unknown = Object.hasOwn(parentProperties, name) ? parentProperties[name] : undefined;
+      return (
+        (typeof property === 'boolean' || isSchemaObject(property)) &&
+        !hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
+      );
+    });
+    if (shared.length > 0) {
+      return renderOption<S>(parent, { ...option, properties: withoutKeys(optionProperties, ...shared) });
+    }
+  }
   const inherited: GenericObjectType = {};
   if (rendersOwnField) {
     if (!takesExtraKeys) {

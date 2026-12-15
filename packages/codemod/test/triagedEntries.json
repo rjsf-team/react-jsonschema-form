@@ -286,6 +286,7 @@
   "prefix-items-array-renders-as-a-tuple",
   "presentation-declares-description-order",
   "primereact-theme-removed",
+  "property-an-object-and-its-option-declare-renders-once",
   "property-beside-options-read-from-beside",
   "property-names-enum-key-renders-as-a-dropdown",
   "property-names-like-proto-are-read-as-own-keys",

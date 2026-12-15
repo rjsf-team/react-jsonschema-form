@@ -8490,6 +8490,40 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           b: { type: 'string', [ADDITIONAL_PROPERTY_FLAG]: true },
         });
       });
+      it("meets a property the selected option declares too with the option's declaration, as a then declaring it is (#6019)", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string', minLength: 3 } },
+          oneOf: [
+            {
+              title: 'R',
+              properties: { p: { title: 'From R', maxLength: 5 }, r: { type: 'number' } },
+              required: ['p', 'r'],
+            },
+          ],
+        };
+        const view = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
+        // The option's field renders `r`, so only the field's own `p` is required here
+        expect(view.required).toEqual(['p']);
+        expect(Object.keys(view.properties ?? {})).toEqual(['p']);
+        expect(retrieveSchema({ validator: testValidator }, schemaOf(view.properties?.p), schema, {})).toEqual({
+          type: 'string',
+          minLength: 3,
+          title: 'From R',
+          maxLength: 5,
+        });
+      });
+      it("requires a property the selected option requires beside a field's required that is no list (#6019)", () => {
+        const schema = {
+          type: 'object',
+          required: true,
+          properties: { p: { type: 'string' } },
+          oneOf: [{ properties: { p: { type: 'string' } }, required: ['p'] }],
+        } as unknown as RJSFSchema;
+        expect(retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0).required).toEqual(['p']);
+        const listed: RJSFSchema = { ...schema, required: ['p', 'q'] };
+        expect(retrieveSchema({ validator: testValidator }, listed, listed, {}, false, 0).required).toEqual(['p', 'q']);
+      });
       it('leaves the extra keys to a selected option offering options of its own, whose own field takes them', () => {
         const schema: RJSFSchema = {
           type: 'object',

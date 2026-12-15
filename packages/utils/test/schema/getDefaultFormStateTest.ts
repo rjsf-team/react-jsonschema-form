@@ -10102,6 +10102,42 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             expect(getDefaultFormState(skipping, { schema: nested, uiSchema })).toStrictEqual(expected);
             expect(getDefaultFormState(skipping, { schema: own, uiSchema })).toStrictEqual(expected);
           });
+          it.each<[string, UiSchema, number]>([
+            ['an entry without one', { 'ui:placeholder': 'p' }, 5],
+            ['an entry with one of its own', { 'ui:initialValue': 9 }, 9],
+          ])(
+            "the ui:initialValue of a key the field and the option shown both declare, the option's %s merged over the field's (#6019)",
+            (_, optionEntry, k) => {
+              const { own, nested } = ownAndNested(
+                { oneOf: [{ properties: { k: { minimum: 0 }, a: { const: 3 } } }] },
+                (list) => rootOf({ properties: { k: { type: 'number' } }, ...list }),
+              );
+              const uiSchema: UiSchema = { x: { k: { 'ui:initialValue': 5 }, oneOf: [{ k: optionEntry }] } };
+              expect(getDefaultFormState(skipping, { schema: nested, uiSchema })).toStrictEqual({ x: { k, a: 3 } });
+              expect(getDefaultFormState(skipping, { schema: own, uiSchema })).toStrictEqual({ x: { k, a: 3 } });
+            },
+          );
+          it("the field's entry alone for a key only the field declares, whatever the option's uiSchema says of it", () => {
+            const { own, nested } = ownAndNested({ oneOf: [{ properties: { a: { const: 3 } } }] }, (list) =>
+              rootOf({ properties: { k: { type: 'number' } }, ...list }),
+            );
+            const uiSchema: UiSchema = {
+              x: { k: { 'ui:initialValue': 5 }, oneOf: [{ k: { 'ui:initialValue': 9 } }] },
+            };
+            expect(getDefaultFormState(skipping, { schema: nested, uiSchema })).toStrictEqual({ x: { k: 5, a: 3 } });
+            expect(getDefaultFormState(skipping, { schema: own, uiSchema })).toStrictEqual({ x: { k: 5, a: 3 } });
+          });
+          it("the option's entry alone for a key the field lists with no schema, which the option's field renders", () => {
+            const { own, nested } = ownAndNested(
+              { oneOf: [{ properties: { k: { type: 'number' }, a: { const: 3 } } }] },
+              (list) => rootOf({ properties: { k: undefined } as unknown as RJSFSchema['properties'], ...list }),
+            );
+            const uiSchema: UiSchema = {
+              x: { k: { 'ui:initialValue': 5 }, oneOf: [{ k: { 'ui:placeholder': 'p' } }] },
+            };
+            expect(getDefaultFormState(skipping, { schema: nested, uiSchema })).toStrictEqual({ x: { a: 3 } });
+            expect(getDefaultFormState(skipping, { schema: own, uiSchema })).toStrictEqual({ x: { a: 3 } });
+          });
           describe.each<[string, DefaultFormStateBehavior | undefined]>([
             ['no defaultFormStateBehavior', undefined],
             ['allOf: skipDefaults', { allOf: 'skipDefaults' }],

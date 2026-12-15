@@ -2320,7 +2320,7 @@ describe('getUiRequiredErrorSchema()', () => {
       expect(errorsFor(schema, byShown, { p: {} }, undefined, showing('y'))).toEqual([]);
     });
 
-    it("reports an empty property both an option offering options of its own and the option shown there declare, from the shown option's entry, while the option's own type selector is on another type", () => {
+    it("reports an empty property both an option offering options of its own and the option shown there declare, from the shown option's entry, whichever type either type selector is on", () => {
       const schema: RJSFSchema = {
         type: 'object',
         properties: {
@@ -2345,7 +2345,30 @@ describe('getUiRequiredErrorSchema()', () => {
       const uiSchema: UiSchema = { p: { anyOf: [{ anyOf: [{ q: { 'ui:required': true } }] }] } };
       const missing = [".p.q must have required property 'q'"];
       expect(errorsFor(schema, uiSchema, { p: {} }, undefined, onTypes('object', 'number', 'object'))).toEqual(missing);
-      expect(errorsFor(schema, uiSchema, { p: {} }, undefined, onTypes('object', 'object', 'number'))).toEqual([]);
+      // The option's own field renders q on the object, met with the shown option's declaration and entry, whatever type
+      // the shown option's own type selector is on (#6019)
+      expect(errorsFor(schema, uiSchema, { p: {} }, undefined, onTypes('object', 'object', 'number'))).toEqual(missing);
+    });
+
+    // The object's field renders a property both declare with the option's entry merged over its own (#6019)
+    it.each<[string, UiSchema, string[]]>([
+      [
+        "the option's entry unmarking it over the object's",
+        { z: { 'ui:required': true }, anyOf: [{ z: { 'ui:required': false } }] },
+        [],
+      ],
+      [
+        "the option's entry marking it over the object's",
+        { z: { 'ui:required': false }, anyOf: [{ z: { 'ui:required': true } }] },
+        [".z must have required property 'z'"],
+      ],
+    ])('reads a property both the object and its option declare by %s', (_, uiSchema, errors) => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { z: { type: 'string' } },
+        anyOf: [{ properties: { z: { type: 'string' }, q: { type: 'string' } } }],
+      };
+      expect(errorsFor(schema, uiSchema, {})).toEqual(errors);
     });
 
     it("reports an empty field from the `ui:required` of an option offering options of its own, which the option shown there doesn't override", () => {
