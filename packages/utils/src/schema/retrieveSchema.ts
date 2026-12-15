@@ -1543,7 +1543,12 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       Object.keys(pins).length > 0 &&
       xxxOf.options.some((_, index) => index !== selectedOption && !samePins(pinsAt(index, key), pins));
     const step = `${differ ? OPTION_PROPERTY_STEP : 'b'}${node}`;
-    const scoped = seeds.map((seed) => ({ ...seed, scope: [step, ...(seed.scope ?? [])] }));
+    // A `false` the option sets it to, as a `then` of it can for the data, leaves the field nothing to render, but one
+    // an option of several differing in it writes only rejects that option's value, which stays editable (#5982)
+    const scoped = (differ ? seeds : declaredSeeds(graph, optionPlan, key, true)).map((seed) => ({
+      ...seed,
+      scope: [step, ...(seed.scope ?? [])],
+    }));
     // Where every option pins the property and one of them to several values, the field offers all of them, so the
     // user still picks from a select and picking another option's value switches to it. A single `const` apiece stays
     // an editable discriminator (#5982). Every option, the selected one too, is read without the data, so the field
@@ -1591,11 +1596,22 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
 }
 
 /** Returns the seeds of the declaration of the property `key` the option `plan` was built for makes, leaving out a `true`
- * or `false`, which adds nothing the option's own validation doesn't, see `optionPropertySeeds()`
+ * or, unless `keepsFalse`, a `false`, which adds nothing the option's own validation doesn't, see
+ * `optionPropertySeeds()`
  */
-function declaredSeeds<S extends StrictRJSFSchema>(graph: SchemaGraph<S>, plan: MergePlan<S>, key: string): Seed[] {
+function declaredSeeds<S extends StrictRJSFSchema>(
+  graph: SchemaGraph<S>,
+  plan: MergePlan<S>,
+  key: string,
+  keepsFalse = false,
+): Seed[] {
   const found = childSeeds(plan, key);
-  return found.edge === 'property' ? found.seeds.filter((seed) => graph.node(seed.node).kind === 'schema') : [];
+  return found.edge === 'property'
+    ? found.seeds.filter((seed) => {
+        const declared = graph.node(seed.node);
+        return declared.kind === 'schema' || (keepsFalse && declared.kind === 'boolean' && !declared.value);
+      })
+    : [];
 }
 
 /** Returns `schema` with the extra-key keywords of the `option` selected beside it joined to its own, as

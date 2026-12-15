@@ -10258,6 +10258,26 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(renderedOptionTitles({}, p, schema, englishStringTranslator)).toEqual(['A, C', 'A, D', 'B, C', 'B, D']);
       });
 
+      it.each<[string, boolean, RJSFSchema]>([
+        ['false, allowing it no value', false, { type: 'string', title: 'A', not: {} }],
+        ['true, adding nothing', true, { type: 'string', title: 'A' }],
+      ])('is met with the %s a then of the only option sets it to for the data', (_, then, expected) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: { title: 'A' } },
+          oneOf: [
+            {
+              properties: { k: { type: 'string' }, a: { type: 'string' } },
+              if: { properties: { k: { const: 'on' } }, required: ['k'] },
+              then: { properties: { a: then } },
+            },
+          ],
+        };
+        const data = { k: 'on' };
+        const field = retrieveSchema({ validator: testValidator }, schema, schema, data, false, 0);
+        expect(asWritten(retrieveProperty(testValidator, field, 'a', schema, undefined))).toEqual(expected);
+      });
+
       it.each<[string, RJSFSchema, string[] | undefined]>([
         ['a const', { const: 'a' }, undefined],
         ['an enum', { enum: ['a', 'b'] }, ['a', 'b', 'z']],

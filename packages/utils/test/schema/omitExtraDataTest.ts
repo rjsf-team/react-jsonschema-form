@@ -162,6 +162,23 @@ export default function omitExtraDataTest(testValidator: TestValidatorType) {
           list: [{ a: 1 }],
         });
       });
+      it("keeps an item the option of a list beside the shown one keeps, where the object's field drops it", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { list: { type: 'array', items: { type: 'array' } } },
+          anyOf: [{ properties: { z: { type: 'string' } } }],
+          oneOf: [
+            {
+              properties: {
+                list: { type: 'array', items: { type: 'object', properties: { a: { type: 'number' } } } },
+              },
+            },
+          ],
+        };
+        expect(omitExtraData({ validator: testValidator }, schema, schema, { list: [{ a: 1, b: 2 }] })).toEqual({
+          list: [{ a: 1 }],
+        });
+      });
       it('keeps the data below a recursive field the form collapses, level by level', () => {
         const schema: RJSFSchema = {
           definitions: {
