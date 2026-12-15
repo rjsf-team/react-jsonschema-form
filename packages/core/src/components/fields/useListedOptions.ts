@@ -97,7 +97,8 @@ export function describeRenderedOption<T, S extends StrictRJSFSchema, F extends 
 
 /** Reads the options of a select of constants, those of every branch where `if`s decide which it offers, each with
  * whether the rest of the schema accepts it. Every select, radios and multi-select reads them here, so each offers what
- * its schema accepts whether or not an `if` decides it. A plain function, so `ArrayField` reads a multi-select's from
+ * its schema accepts whether or not an `if` decides it, save one a custom field hands a uiSchema of its own, whose
+ * branch's options `useListedOptions()` reads as that uiSchema labels them. A plain function, so `ArrayField` reads a multi-select's from
  * its `items`, which no field is rendered for
  *
  * @param writtenSchema - The schema before its conditions are resolved for any value
@@ -378,9 +379,12 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
   mayIgnoreOptions = false,
 ): EnumOptionsType<S>[] | undefined {
   const written = useWrittenSchema(fieldPath, schema, uiSchema);
-  // A custom field can hand on a uiSchema of its own. The options of the data's branch then stand, but with none listed
-  // there the select would offer nothing, so those of every branch are read from the schema as retrieved
-  const readsRetrieved = !written && !booleanOptions && listsOptions && !isConstantSelect<S>(schema, true);
+  // A custom field can hand on a uiSchema of its own. The options of the data's branch then stand as that uiSchema labels
+  // them, each the rest of the schema accepts, but with none listed there the select would offer nothing, so those of
+  // every branch are read from the schema as retrieved
+  const handed = !written && !booleanOptions && listsOptions ? schema : undefined;
+  const readsRetrieved = handed !== undefined && !isConstantSelect<S>(handed, true);
+  const branchOf = readsRetrieved ? undefined : handed;
   const writtenSchema = (readsRetrieved ? schema : written?.schema) as S | undefined;
   const writtenUiSchema = (readsRetrieved ? uiSchema : written?.uiSchema) as UiSchema<T, S, F> | undefined;
   const renderedOption = use(RenderedOptionContext);
@@ -394,10 +398,21 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
   // Memoized apart from the schema of the value held, since each value an object takes can resolve to a schema of its own
   // and resolving every option again is slow for a long list
   const read = useMemo(() => {
-    if (!listsOptions || writtenSchema === undefined) {
+    if (!listsOptions) {
       return undefined;
     }
     try {
+      if (writtenSchema === undefined) {
+        // Retrieved for the data, it holds no `if` another value would resolve otherwise, so it stands for every value
+        return (
+          branchOf &&
+          getListedOptions<T, S, F>(branchOf, branchOf, uiSchema ?? {}, {
+            getRootSchema: () => registry.schemaUtils.getRootSchema(),
+            retrieveSchema: (each, value) =>
+              each === branchOf ? each : registry.schemaUtils.retrieveSchema(each, value),
+          })
+        );
+      }
       return readListedOptions<T, S, F>(
         writtenSchema,
         writtenUiSchema,
@@ -412,6 +427,16 @@ export default function useListedOptions<T, S extends StrictRJSFSchema, F extend
       }
       throw error;
     }
-  }, [listsOptions, booleanOptions, mayIgnoreOptions, option, uiSchema, writtenSchema, writtenUiSchema, registry]);
+  }, [
+    listsOptions,
+    branchOf,
+    booleanOptions,
+    mayIgnoreOptions,
+    option,
+    uiSchema,
+    writtenSchema,
+    writtenUiSchema,
+    registry,
+  ]);
   return useKeptOptions<S>(read, [formData]);
 }

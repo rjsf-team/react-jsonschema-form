@@ -2809,6 +2809,20 @@ describe('StringField', () => {
           });
           expect(offered()).toEqual(['X', 'A']);
         });
+        it.each<[string, (props: FieldProps) => UiSchema | undefined]>([
+          ['its own', (props) => props.uiSchema],
+          ['one of its own', (props) => ({ ...props.uiSchema, 'ui:placeholder': 'pick' })],
+        ])(
+          'offers the values it accepts where a custom field hands StringField %s uiSchema (#6222)',
+          (_, uiSchemaOf) => {
+            const Custom = (props: FieldProps) => <StringField {...props} uiSchema={uiSchemaOf(props)} />;
+            createFormComponent({
+              schema: { type: 'object', properties: { p: { type: 'string', enum: values, not: { const: 'b' } } } },
+              uiSchema: { p: { 'ui:field': Custom } },
+            });
+            expect(optionsOf(ownSelect()).filter((each) => each !== 'pick')).toEqual(['a', 'x']);
+          },
+        );
         it('offers every value a keyword that lists none rejects, which is left to validation', () => {
           formOf({ type: 'string', enum: ['a', 'bb'], minLength: 2 });
           expect(offered()).toEqual(['a', 'bb']);
