@@ -3,6 +3,7 @@ import getUiOptions from '../getUiOptions.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
 import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
+import mergeObjects from '../mergeObjects.ts';
 import type { StrictRJSFSchema } from '../types.ts';
 import { isHandedOut, isHandedOutList } from './graph/handedOut.ts';
 import { refDefinition } from './graph/mergePlan.ts';
@@ -166,6 +167,46 @@ export const orderedEntries = new WeakSet<object>();
  * option alone, since the merged one can take its title from an option of another list
  */
 export const entriesByOption = new WeakMap<object, ReadonlyMap<unknown, unknown>>();
+
+/** For a copy of a field's entry list `withOptionListEntries()` made, the declaration of the field the `anyOf`/`oneOf`
+ * option shown beside its object makes and that option's entries for the list it writes
+ */
+export const optionListEntries = new WeakMap<
+  object,
+  { readonly declaration: unknown; readonly entries: readonly unknown[] }
+>();
+
+/** Returns the entries of the lists `sources` keys them by, each list as written, in the order of `options`, each of
+ * which takes the entry of every list it was built from an option of, the first list's winning, with the entry of each
+ * written option alone; or undefined where an option can't be traced to every list
+ *
+ * @param options - The options the field offers
+ * @param sources - The entries of each list, by the list as written
+ * @param rootSchema - The root schema
+ * @returns - The entries and each written option's own entry, or undefined
+ */
+export function pairedEntries<S extends StrictRJSFSchema>(
+  options: readonly unknown[],
+  sources: ReadonlyMap<readonly unknown[] | undefined, readonly unknown[]>,
+  rootSchema: S,
+): { entries: unknown[]; byOption: ReadonlyMap<unknown, unknown> } | undefined {
+  const ordered = [...sources].map(
+    ([written, entries]) =>
+      written && writtenOptionIndices<S>(options, written, rootSchema)?.map((index) => entries[index]),
+  );
+  if (!ordered.every((entries) => entries !== undefined)) {
+    return undefined;
+  }
+  return {
+    entries: options.map((_, i) => {
+      const held = ordered.map((entries) => entries[i]).filter(isObject);
+      return held.length > 0 ? held.reduceRight((merged, entry) => mergeObjects(merged, entry)) : undefined;
+    }),
+    byOption: new Map(
+      [...sources].flatMap(([written = [], entries]) => written.map((option, i) => [option, entries[i]] as const)),
+    ),
+  };
+}
 
 /** The options a field `retrieveSchema()` handed out offers, what each was built from, see `builtFrom()`, and the
  * field's list as written with the index in it of the option each stands for, where they trace to it

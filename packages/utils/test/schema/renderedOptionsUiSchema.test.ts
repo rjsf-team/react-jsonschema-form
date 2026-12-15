@@ -3,6 +3,7 @@ import {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  withOptionListEntries,
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, FormFieldState, RJSFSchema, UiSchema } from '../../src/index.ts';
 import fieldShownOption from '../../src/schema/fieldShownOption.ts';
@@ -446,6 +447,51 @@ describe('renderedOptionsUiSchema()', () => {
     expect(renderedOptionsUiSchema(undefined, view, view)).toBeUndefined();
     const plain: RJSFSchema = { type: 'object' };
     expect(renderedOptionsUiSchema(uiSchema, plain, plain)).toBeUndefined();
+  });
+});
+
+describe('withOptionListEntries()', () => {
+  const uiC: UiSchema = { 'ui:title': 'C' };
+  const uiD: UiSchema = { 'ui:title': 'D', d: { 'ui:placeholder': 'D' } };
+  const optionDeclaration: RJSFSchema = { oneOf: [C, D] };
+  const root: RJSFSchema = {
+    type: 'object',
+    properties: { p: { type: 'object', oneOf: [A, B] } },
+    oneOf: [{ properties: { p: optionDeclaration } }],
+  };
+  /** The view of `p` its field reads, met with the declaration of the option selected beside the object */
+  function viewOfP(schema: RJSFSchema = root) {
+    const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
+    return retrieveSchema({ validator: testValidator }, field.properties!.p as RJSFSchema, schema, {});
+  }
+
+  it("reads each pair's entry from both lists, the option's over the object's, and names each half by its own", () => {
+    const view = viewOfP();
+    const entries = withOptionListEntries([uiA, uiB], optionDeclaration, [uiC, uiD]);
+    const paired = renderedOptionsUiSchema({ oneOf: entries }, view, root);
+    expect(paired).toEqual([uiC, uiD, { ...uiB, ...uiC }, { ...uiB, ...uiD }]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, view, root)).toBe(paired);
+    expect(renderedOptionTitles({ oneOf: entries }, view, root, englishStringTranslator)).toEqual([
+      'A, C',
+      'A, D',
+      'B, C',
+      'B, D',
+    ]);
+  });
+
+  it("reads the option's entries alone where the object declares no list of its own", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object' } },
+      oneOf: [{ properties: { p: optionDeclaration } }],
+    };
+    const entries = withOptionListEntries([], optionDeclaration, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(schema), schema)).toEqual([uiC, uiD]);
+  });
+
+  it("reads the object's entries as for any field where the declaration isn't one the root holds", () => {
+    const entries = withOptionListEntries([uiA, uiB], true, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(), root)).toEqual([uiA, uiA, uiB, uiB]);
   });
 });
 

@@ -22,8 +22,8 @@ import {
   builtFrom,
   entriesByOption,
   orderedEntries,
+  pairedEntries,
   writtenListOf,
-  writtenOptionIndices,
   writtenTrace,
 } from './schema/writtenTrace.ts';
 import { MERGED_REFS_KEY } from './schemaMarkers.ts';
@@ -281,22 +281,9 @@ function orderedLists<T, S extends StrictRJSFSchema, F extends FormContextType>(
         const written = writtenListOf<S>(graph, node, keyword);
         sources.set(written, sources.get(written) ?? entries);
       }
-      const ordered = [...sources].map(
-        ([written, entries]) =>
-          written && writtenOptionIndices<S>(options, written, rootSchema)?.map((index) => entries[index]),
-      );
-      if (ordered.every((entries) => entries !== undefined)) {
-        lists[keyword] = {
-          entries: options.map((_, i) => {
-            const held = ordered.map((entries) => entries[i]).filter(isObject);
-            return held.length > 0 ? held.reduceRight((merged, entry) => mergeObjects(merged, entry)) : undefined;
-          }),
-          byOption: new Map(
-            [...sources].flatMap(([written = [], entries]) =>
-              written.map((option, i) => [option, entries[i]] as const),
-            ),
-          ),
-        };
+      const paired = pairedEntries<S>(options, sources, rootSchema);
+      if (paired) {
+        lists[keyword] = paired;
       }
     }
   }

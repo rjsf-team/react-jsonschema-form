@@ -3,6 +3,7 @@ import { TranslatableString } from '../enums.ts';
 import { fieldPathFromList } from '../fieldPath.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
+import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import { definitionRef, definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
@@ -26,9 +27,12 @@ import {
   declaredOption,
   definitionOf,
   entriesByOption,
+  optionListEntries,
   optionName,
   orderedEntries,
+  pairedEntries,
   writtenIndices,
+  writtenListOf,
   writtenTrace,
 } from './writtenTrace.ts';
 
@@ -110,10 +114,15 @@ export function renderedOptionsUiSchema<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(uiSchema: UiSchema<T, S, F> | undefined, view: S, rootSchema: S): UiSchema<T, S, F>[] | undefined {
-  const keyword = getXxxOfOptions<S>(view)?.key;
+  const listed = getXxxOfOptions<S>(view);
+  const keyword = listed?.key;
   const entries: UiSchema<T, S, F>[] | undefined = keyword && uiSchema?.[keyword];
   if (!Array.isArray(entries)) {
     return undefined;
+  }
+  const paired = pairedWithOption<T, S, F>(entries, view, listed!, rootSchema);
+  if (paired) {
+    return paired;
   }
   const indices = orderedEntries.has(entries) ? undefined : writtenTrace<S>(view, rootSchema)?.indices;
   if (!indices || indices.every((index, position) => index === position)) {
@@ -122,6 +131,71 @@ export function renderedOptionsUiSchema<
   const ordered = indices.map((index) => entries[index]);
   orderedEntries.add(ordered);
   return ordered;
+}
+
+/** The entries `pairedWithOption()` last built for a recorded copy, with the view it built them for */
+const pairedLists = new WeakMap<object, { view: object; entries: unknown[] }>();
+
+/** Returns `entries`, where `withOptionListEntries()` recorded them, paired with the option's entries for the options
+ * of `view`, as `renderedOptionsUiSchema()` returns them, or undefined where they weren't recorded or an option can't be
+ * traced to both lists
+ */
+function pairedWithOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  entries: UiSchema<T, S, F>[],
+  view: S,
+  listed: XxxOfOptions,
+  rootSchema: S,
+): UiSchema<T, S, F>[] | undefined {
+  const fromOption = orderedEntries.has(entries) ? undefined : optionListEntries.get(entries);
+  if (!fromOption) {
+    return undefined;
+  }
+  const kept = pairedLists.get(entries);
+  if (kept?.view === view) {
+    return kept.entries as UiSchema<T, S, F>[];
+  }
+  const { declaration } = fromOption;
+  const located = isSchemaObject<S>(declaration) ? nodeOfSchema<S>(declaration, rootSchema) : undefined;
+  const optionList = located && writtenListOf<S>(located.graph, located.node, listed.key);
+  const sources = new Map([[optionList, fromOption.entries]]);
+  const written = writtenTrace<S>(view, rootSchema)?.written;
+  // Where the object declares no list of its own, the field's list as written is the option's
+  if (written !== optionList) {
+    sources.set(written, entries);
+  }
+  const paired = pairedEntries<S>(listed.options, sources, rootSchema);
+  if (!paired) {
+    return undefined;
+  }
+  orderedEntries.add(paired.entries);
+  entriesByOption.set(paired.entries, paired.byOption);
+  pairedLists.set(entries, { view, entries: paired.entries });
+  return paired.entries as UiSchema<T, S, F>[];
+}
+
+/** Returns a copy of `entries`, the `anyOf`/`oneOf` uiSchema entries an object gives a property it declares, recorded
+ * with `optionEntries`, those the `anyOf`/`oneOf` option shown beside the object gives the list its `declaration` of the
+ * property writes under the same keyword. The object's field renders the property met with the option's declaration
+ * (see `retrieveSchema()`), its list paired with the object's, so `renderedOptionsUiSchema()` reads each pair's entry
+ * from both lists, the option's merged over the object's, and `renderedOptionTitles()` names each half by its own
+ *
+ * @param entries - The object's entries for the property's list, or `[]` where it gives none
+ * @param declaration - The option's declaration of the property, as the root schema holds it
+ * @param optionEntries - The option's entries for the list its declaration writes
+ * @returns - The recorded copy of `entries`
+ */
+export function withOptionListEntries<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(
+  entries: readonly UiSchema<T, S, F>[],
+  declaration: unknown,
+  optionEntries: readonly UiSchema<T, S, F>[],
+): UiSchema<T, S, F>[] {
+  const copy = [...entries];
+  optionListEntries.set(copy, { declaration, entries: optionEntries });
+  return copy;
 }
 
 /** Returns the uiSchema entry `entry` as it was before `resolveUiSchema()` merged `ui:definitions` entries under it, which
@@ -177,7 +251,8 @@ export function renderedOptionTitles<
     return listed.options.map(() => undefined);
   }
   const given: unknown = uiSchema?.[listed.key];
-  const entries = Array.isArray(given) ? given : [];
+  const listedEntries = Array.isArray(given) ? given : [];
+  const entries = pairedWithOption<T, S, F>(listedEntries, view, listed, rootSchema) ?? listedEntries;
   const ordered = orderedEntries.has(entries);
   const byOption = entriesByOption.get(entries);
   const stepsOf = listed.options.map((option) =>

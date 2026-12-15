@@ -3163,6 +3163,7 @@ Of the options equal but for their annotations to one option of the field's, an 
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 A constant the field's view resolved from a `$ref` its own list writes, as a select of constants hands them out, reads that option's entry wherever it sits, under a `customMergeAllOf` too, so a `then` reordering `[$ref S, $ref A, $ref B]` to `[$ref B, $ref A]`, where `A` and `B` are constants, reads the entries of `B` and `A`.
 Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from them or from none, come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
+Entries [`withOptionListEntries()`](#withoptionlistentriest--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) recorded come back paired with the entries of the anyOf/oneOf option shown beside the field's object: each option reads the entries of the two options it was built from, the option's merged over the object's.
 
 #### Parameters
 
@@ -4002,6 +4003,22 @@ A label holding only a required field's `*` would name the control "star", so a 
 #### Returns
 
 - boolean: True when the widget draws a label with text
+
+### withOptionListEntries\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Returns a copy of the `uiSchema.anyOf`/`uiSchema.oneOf` entries an object gives a property it declares, recorded with the entries the anyOf/oneOf option shown beside the object gives the list its own declaration of the property writes under the same keyword.
+The object's field renders such a property once, met with the option's declaration, so a list both write is paired; [`renderedOptionsUiSchema()`](#renderedoptionsuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) then reads each pair's entry from both lists, the option's merged over the object's, and [`renderedOptionTitles()`](#renderedoptiontitlest--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) names each half of a pair by its own entry.
+`ObjectField` and a `LayoutGridField` cell hand a shared property such a copy.
+
+#### Parameters
+
+- entries: readonly UiSchema&lt;T, S, F>[] - The object's entries for the property's list, or `[]` where it gives none
+- declaration: unknown - The option's declaration of the property, as the root schema holds it
+- optionEntries: readonly UiSchema&lt;T, S, F>[] - The option's entries for the list its declaration writes
+
+#### Returns
+
+- UiSchema&lt;T, S, F>[]: The recorded copy of `entries`
 
 ### withOptionSelectorSchema\<S extends StrictRJSFSchema = RJSFSchema>()
 

@@ -7812,6 +7812,43 @@ describe('oneOf with a precompiled validator', () => {
       );
     });
 
+    it("reads each pair's entry from the object's entries for its list and the option's for its own (#6218)", async () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [declares('a'), declares('b')] } },
+          oneOf: [{ title: 'R', properties: { p: { oneOf: [declares('c'), declares('d')] } } }],
+        },
+        uiSchema: {
+          p: {
+            oneOf: [{ 'ui:title': 'UA', a: { 'ui:placeholder': 'from A' } }, { b: { 'ui:placeholder': 'from B' } }],
+          },
+          oneOf: [{ p: { oneOf: [{ 'ui:title': 'UC' }, { 'ui:title': 'UD', d: { 'ui:placeholder': 'from D' } }] } }],
+        },
+      });
+      const select = elementOf(node, 'select#root_p__oneof_select', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(['UA, UC', 'UA, UD', 'B, UC', 'B, UD']);
+      expect(elementOf(node, '#root_p_a')).toHaveAttribute('placeholder', 'from A');
+
+      await user.selectOptions(select, 'B, UD');
+
+      expect(elementOf(node, '#root_p_b')).toHaveAttribute('placeholder', 'from B');
+      expect(elementOf(node, '#root_p_d')).toHaveAttribute('placeholder', 'from D');
+    });
+
+    it("titles the pairs by the option's entries where the object gives its list none (#6218)", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [declares('a'), declares('b')] } },
+          oneOf: [{ title: 'R', properties: { p: { oneOf: [declares('c'), declares('d')] } } }],
+        },
+        uiSchema: { oneOf: [{ p: { oneOf: [{ 'ui:title': 'UC' }, { 'ui:title': 'UD' }] } }] },
+      });
+      const select = elementOf(node, 'select#root_p__oneof_select', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(['A, UC', 'A, UD', 'B, UC', 'B, UD']);
+    });
+
     it("renders it once, with the option's title and bounds, where neither declares a list", async () => {
       const { node, onSubmit } = createFormComponent({
         schema: {

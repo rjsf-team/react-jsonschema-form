@@ -40,6 +40,7 @@ import {
   RJSF_REF_KEY,
   toConstant,
   UI_GLOBAL_OPTIONS_KEY,
+  withOptionListEntries,
   UI_OPTIONS_KEY,
   UI_WIDGET_KEY,
   uiBooleanOption,
@@ -1106,7 +1107,9 @@ export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends 
       const optionEntry = getByPath<UiSchema<T, S, F> | undefined>(entry, key);
       shared.set(key, {
         // Untyped code can give a non-object entry, which no `WeakMap` can key
-        uiSchema: isObject(optionEntry) ? mergedEntry<T, S, F>(getByPath(uiSchema, key), optionEntry) : undefined,
+        uiSchema: isObject(optionEntry)
+          ? mergedEntry<T, S, F>(getByPath(uiSchema, key), optionEntry, option.properties?.[key])
+          : undefined,
         required: Array.isArray(option.required) && option.required.includes(key),
       });
     }
@@ -1114,16 +1117,31 @@ export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends 
   return shared;
 }
 
-/** Returns `optionEntry` merged over `own`, the same object while both are, see `sharedOptionProperties()` */
+/** Returns `optionEntry` merged over `own`, the same object while both are, see `sharedOptionProperties()`. The option's
+ * `anyOf`/`oneOf` entries describe its own list, which the field pairs with the object's, so they're recorded beside the
+ * object's rather than merged over them
+ */
 function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
   own: UiSchema<T, S, F> | undefined,
   optionEntry: UiSchema<T, S, F>,
+  declaration: unknown,
 ): UiSchema<T, S, F> {
   const kept = mergedEntries.get(optionEntry);
   if (kept && kept.own === own) {
     return kept.merged as UiSchema<T, S, F>;
   }
   const merged = mergeObjects(own ?? {}, optionEntry) as UiSchema<T, S, F>;
+  for (const keyword of [ANY_OF_KEY, ONE_OF_KEY] as const) {
+    const entries: unknown = optionEntry[keyword];
+    const ownEntries: unknown = own?.[keyword];
+    if (Array.isArray(entries)) {
+      merged[keyword] = withOptionListEntries<T, S, F>(
+        Array.isArray(ownEntries) ? ownEntries : [],
+        declaration,
+        entries,
+      );
+    }
+  }
   mergedEntries.set(optionEntry, { own, merged });
   return merged;
 }

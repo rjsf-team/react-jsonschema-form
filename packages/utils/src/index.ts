@@ -298,6 +298,7 @@ export {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  withOptionListEntries,
   formatChangeClears,
   typeChangeClears,
 } from './schema/index.ts';
