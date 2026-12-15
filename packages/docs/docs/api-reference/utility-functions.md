@@ -3213,7 +3213,7 @@ An app that swaps schemas at runtime needs it for the same reason the playground
 
 Computes the widget name a field falls back to when no `ui:widget` is specified, along with the `enumOptions` (if any) that back a `select`-like fallback.
 The default is `select` when `schema` has enumerable options, the schema's `format` when a widget is registered for it under that name or as an alias of the type the schema resolves to, or `text` otherwise.
-Where only the branches of an `if` list the options, the default is `select` when both its `then` and its `else` list some, or when the data's branch lists some and no text input holds them, as for objects, arrays, a type allowing one and a field naming no `type`.
+Where only the branches of an `if` list the options, the default is `select` when both its `then` and its `else` list some, or when the data's branch lists some and no text input holds them, as for objects, arrays, a `type` list naming no type a text input holds and a field naming no `type`.
 The `enumOptions` are those of the data's branch, which are none for a field with no data; `getConditionBranches()` gives the branches to read the rest from.
 A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved, and a selector property written as a `$ref` is retrieved, so the option is labelled by the `title` it names.
 

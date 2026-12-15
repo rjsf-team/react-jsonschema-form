@@ -114,6 +114,11 @@ describe.each(keeping)('an object that keeps its own fields, with %s, while it h
   it('loses a key no field renders to omitExtraData()', () => {
     expect(schemaUtils.omitExtraData(schema, { p: { k: 'a', extra: 1 } })).toEqual({ p: { k: 'a' } });
   });
+  it('gives an error on it as the root no title, as its title heads its fields', () => {
+    const root: RJSFSchema = { ...p, title: 'Root' };
+    const titleOf = createSchemaUtils({ validator: miniValidator() }, root).getFieldTitleLookup({ k: 'a' });
+    expect(titleOf([])).toBeUndefined();
+  });
 });
 
 it('sanitizeDataForNewSchema() drops a value the new field cannot hold from an object item that keeps its own fields', () => {

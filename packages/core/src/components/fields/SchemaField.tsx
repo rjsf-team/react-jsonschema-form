@@ -92,6 +92,7 @@ import getFieldWidget, {
   allowsValueWithoutOwn,
   namesSelectOrRadio,
   withoutAdditionalFlag,
+  withoutBranchConstants,
   withoutDescribers,
   withoutOwnDrawing,
   withoutOwnParts,
@@ -485,13 +486,19 @@ function createFieldWidgetResolver<
         )
       : (uiField?.uiSchema ?? ownUiSchema);
     const widgetUiSchema = writeBackWidget(resolvedUiSchema, inferWidget(selectSchemaInfo, resolvedUiSchema), fields);
+    const typeOfField = (value?: unknown) =>
+      getFieldTypeForUiSchema<T, S, F>(
+        withoutBranchConstants<T, S, F>(selectSchemaInfo.schema, schemaUtils),
+        widgetUiSchema,
+        registry.widgets,
+        value,
+      );
     // The value is a container kept in its own field, for which another type's widget means nothing, and `ArrayField`
     // would render it in place of the items. A field written for the schema reads its `uiSchema` as given
     const widgetIsAnotherTypes =
       !isWrittenField<T, S, F>(uiField?.namedField, fields) &&
       Array.isArray(selectSchemaInfo.schema.type) &&
-      getFieldTypeForUiSchema<T, S, F>(selectSchemaInfo.schema, widgetUiSchema, registry.widgets, formData) !==
-        getFieldTypeForUiSchema<T, S, F>(selectSchemaInfo.schema, widgetUiSchema, registry.widgets);
+      typeOfField(formData) !== typeOfField();
     const uiSchema = widgetIsAnotherTypes ? dropWidget(widgetUiSchema) : widgetUiSchema;
     const ownUiOptions = readOwnUiOptions(uiSchema);
     const uiOptions = overGlobalUiOptions(globalUiOptions, ownUiOptions);

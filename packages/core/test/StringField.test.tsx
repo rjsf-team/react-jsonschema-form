@@ -1774,11 +1774,26 @@ describe('StringField', () => {
         });
         it.each<[string, RJSFSchema, unknown]>([
           ['a null', { type: ['object', 'null'], if: { type: 'object' }, else: lists(null) }, null],
-          ['a string', { type: ['object', 'string'], if: { type: 'object' }, else: lists('a') }, 'a'],
         ])('is a select while a field that can be an object holds %s one of them lists', (_, p, value) => {
           formOf(p, value);
           expect(offered()).toEqual([String(value)]);
           expect(screen.getByRole('combobox')).toHaveDisplayValue(String(value));
+        });
+        it.each<[string, unknown[]]>([
+          ['a string first', ['string', 'object']],
+          ['an array', ['string', 'array']],
+          ['an integer first', ['integer', 'string', 'object']],
+        ])('stays a text input as a value one branch lists is typed into a type list with %s', async (_, type) => {
+          const { onChange } = formOf({ type, if: { const: 'a' }, then: lists('a') } as RJSFSchema);
+          const input = screen.getByRole('textbox');
+          await user.type(input, 'ab');
+          expect(input).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: 'ab' }, 'root_p');
+        });
+        it('is a text input while a field that can be an object holds a string one branch lists', () => {
+          formOf({ type: ['object', 'string'], if: { type: 'object' }, else: lists('a') }, 'a');
+          expect(screen.getByRole('textbox')).toHaveValue('a');
+          expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
         });
         const thenLists = (...values: unknown[]): RJSFSchema => ({
           if: { properties: { k: { const: 'a' } }, required: ['k'] },
@@ -1880,6 +1895,41 @@ describe('StringField', () => {
           await user.type(input, '12');
           expect(input).toHaveFocus();
           expectToHaveBeenCalledWithFormData(onChange, { p: 12 }, 'root_p');
+        });
+        it('keeps the step of the number input a type list names as a listed value is typed into it', async () => {
+          formOf({ type: ['number', 'string'], if: { const: 1.5 }, then: lists(1.5) }, undefined, {
+            'ui:widget': 'updown',
+          });
+          const input = screen.getByRole('spinbutton');
+          await user.type(input, '1.5');
+          expect(input).toHaveValue(1.5);
+          expect(input).toHaveAttribute('step', 'any');
+        });
+        it.each<[string, RJSFSchema, unknown]>([
+          ['object', { type: ['object', 'string'], ...ownK, ...listsA }, { k: '' }],
+          [
+            'array',
+            { type: ['array', 'string'], items: { type: 'string' }, if: { const: ['a'] }, then: lists(['a']) },
+            [''],
+          ],
+        ])(
+          'keeps the fields of an %s as a listed value is typed where a widget names another type',
+          async (_, p, value) => {
+            formOf(p, value, { 'ui:widget': 'textarea' });
+            const input = screen.getByRole('textbox');
+            await user.type(input, 'ab');
+            expect(input).toHaveFocus();
+            expect(input).toHaveValue('ab');
+          },
+        );
+        it('offers no extra key for an object whose own enum pins it, rendered by its ObjectField', () => {
+          createFormComponent({
+            schema: { type: 'object', ...ownK, ...lists({ k: 'a' }) },
+            uiSchema: { 'ui:field': 'ObjectField' },
+            formData: { k: 'a' },
+            additionalPropertiesWhenAbsent: 'allow',
+          });
+          expect(screen.queryByRole('button', { name: 'Add Item' })).not.toBeInTheDocument();
         });
         it('is a select for an array with items where the branch one with no data takes lists its values', () => {
           formOf({ type: 'array', items: { type: 'string' }, if: { minItems: 1 }, then: lists(['a'], ['b']) });

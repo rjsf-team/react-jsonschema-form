@@ -75,6 +75,7 @@ import {
   showsOwnHeadingWithoutPlan,
   storedValue,
   withGlobalUiOptions,
+  withoutBranchConstants,
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
 import OptionalControlsBesideContext from './OptionalControlsBesideContext.ts';
@@ -589,7 +590,7 @@ export default function ObjectField<
   }, [propertyNames, schemaUtils]);
   // An `enum` only the data's branch lists leaves this an object, where a schema naming no `type` would read as a string,
   // and a form whose `additionalPropertiesWhenAbsent` is `'allow'` would read it as taking no extra keys
-  const unlistedSchema = useMemo(() => (schema.enum ? { ...schema, enum: undefined } : schema), [schema]);
+  const unlistedSchema = useMemo(() => withoutBranchConstants<T, S, F>(schema, schemaUtils), [schema, schemaUtils]);
   const resolvedSchema = useMemo(
     () => (resolvedPropertyNames ? { ...unlistedSchema, propertyNames: resolvedPropertyNames } : unlistedSchema),
     [resolvedPropertyNames, unlistedSchema],
