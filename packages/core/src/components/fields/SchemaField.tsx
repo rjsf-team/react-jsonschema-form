@@ -20,6 +20,7 @@ import {
   getTemplates,
   getUiOptions,
   getUnionTypes,
+  getWidgetType,
   getXxxOfKey,
   GUESSED_TYPE_FLAG,
   hasOwnContentBesideOptions,
@@ -32,6 +33,7 @@ import {
   isFormDataAvailable,
   isLabelledByTemplate,
   isSchemaObject,
+  keepsOwnFields,
   logOnce,
   omitConsumedStyling,
   ONE_OF_KEY,
@@ -86,7 +88,6 @@ import getFieldWidget, {
   getDeprecatedTemplateProps,
   getFallbackTypes,
   getFieldErrorProps,
-  getFieldSchemaInfo,
   getSelectSchemaInfo,
   getTemplateParts,
   allowsValueWithoutOwn,
@@ -756,11 +757,26 @@ function getFieldComponent<
 } {
   const { widget } = uiOptions;
   const { fields, globalFormOptions } = registry;
-  const { fieldSchema, isUnion, offersOptions, keepsFields, isTypedInto, isListedForData } = getFieldSchemaInfo<
-    T,
-    S,
-    F
-  >(schema, widget, registry, { xxxOfKey, isSelectSchema, hasConstantOptions });
+  const isUnion = getUnionTypes<S>(schema) !== undefined;
+  const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey]);
+  // A list only the branch the data takes holds comes and goes as the field is typed into, so the field is picked, and an
+  // option selector rendered, as without it: another field or no selector would take the focus from the input
+  const withoutList = isSelectSchema
+    ? { ...schema, enum: undefined, ...(xxxOfKey && !offersOptions && { [xxxOfKey]: undefined }) }
+    : schema;
+  const keepsFields = hasConstantOptions && keepsOwnFields<T, S, F>(schema, registry.schemaUtils);
+  const unlisted = isUnion || offersOptions || keepsFields ? withoutList : schema;
+  // One a `ui:widget` has typed into keeps its type's field, as `StringField` would store the `2` typed into a number's
+  // `text` as a string
+  const isTypedInto =
+    typeof widget === 'string' && !namesSelectOrRadio(widget) && getWidgetType<S>(unlisted, widget) !== undefined;
+  const isListedForData =
+    keepsFields ||
+    (unlisted !== schema &&
+      !(isTypedInto
+        ? registry.schemaUtils.isSelect(schema)
+        : resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions));
+  const fieldSchema = isListedForData ? unlisted : schema;
   /** Whether the field lists its values whichever it holds, rather than only while its data takes a branch listing some */
   const isSelectField = isSelectSchema && !isListedForData;
 

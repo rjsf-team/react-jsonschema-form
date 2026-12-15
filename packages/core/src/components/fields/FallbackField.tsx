@@ -43,8 +43,8 @@ import {
   fallbackValueKeepsWidget,
   fallbackValueUiSchema,
   getFallbackTypes,
-  getFieldSchemaInfo,
   storedValue,
+  withoutUnionBranchConstants,
 } from './fieldWidgetUtils.ts';
 import OwnTitleAndDescription from './OwnTitleAndDescription.tsx';
 import PresentationContext from './PresentationContext.ts';
@@ -599,9 +599,9 @@ function FallbackUiField<
   const isLabelled = presentation?.control !== undefined && presentation.label.by === 'template';
   // Without the constants only the branch the data takes lists, as `SchemaField` picked this field without them: the
   // value field would turn into a select of them as one is typed, taking the focus from the input
-  const { fieldSchema } = useMemo(
-    () => getFieldSchemaInfo<T, S, F>(schema, uiOptions.widget, registry),
-    [schema, uiOptions.widget, registry],
+  const fieldSchema = useMemo(
+    () => withoutUnionBranchConstants<T, S, F>(schema, registry.schemaUtils),
+    [schema, registry.schemaUtils],
   );
   const valueSchema = useMemo(
     () => getValueSchema<S>(fieldSchema, type, translateString(TranslatableString.Value), isLabelled),
