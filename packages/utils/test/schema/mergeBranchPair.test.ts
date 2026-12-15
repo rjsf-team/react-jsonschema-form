@@ -1122,11 +1122,13 @@ describe('a property a branch declares false beside its own declaration (#6167)'
     ['a dependencies entry', (never) => ({ dependencies: { t: { properties: { s: never } } } }), { s: 'b', t: 'y' }],
     [
       'the oneOf option a dependencies entry picks',
-      (never) => ({
-        dependencies: {
-          t: { oneOf: [{ properties: { t: { const: 'y' }, s: never } }, { properties: { t: { const: 'n' } } }] },
-        },
-      }),
+      (never) => {
+        const oneOf: RJSFSchema[] = [
+          { properties: { t: { const: 'y' }, s: never } },
+          { properties: { t: { const: 'n' } } },
+        ];
+        return { dependencies: { t: { oneOf } } };
+      },
       { s: 'b', t: 'y' },
     ],
     ['an allOf entry', (never) => ({ allOf: [{ properties: { s: never } }] }), { s: 'b' }],
