@@ -6,6 +6,7 @@ import getXxxOfOptions from '../getXxxOfOptions.ts';
 import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
+import mergeObjects from '../mergeObjects.ts';
 import { definitionRef, definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
 import type {
   FieldPathList,
@@ -30,6 +31,7 @@ import {
   optionListEntries,
   optionName,
   orderedEntries,
+  ownWrittenList,
   pairedEntries,
   writtenIndices,
   writtenListOf,
@@ -156,13 +158,29 @@ function pairedWithOption<T, S extends StrictRJSFSchema, F extends FormContextTy
   }
   const { declaration } = fromOption;
   const located = isSchemaObject<S>(declaration) ? nodeOfSchema<S>(declaration, rootSchema) : undefined;
-  const optionList = located && writtenListOf<S>(located.graph, located.node, listed.key);
-  const sources = new Map([[optionList, fromOption.entries]]);
-  const written = writtenTrace<S>(view, rootSchema)?.written;
-  // Where the object declares no list of its own, the field's list as written is the option's
-  if (written !== optionList) {
-    sources.set(written, entries);
+  if (!located) {
+    return undefined;
   }
+  const optionList = writtenListOf<S>(located.graph, located.node, listed.key);
+  const written = writtenTrace<S>(view, rootSchema)?.written;
+  // Where the option's declaration writes no list apart from the field's as written, the option's entries describe that
+  // list: alone where it's the option's, as the object declares none, and merged over the object's where it's the
+  // object's, as where only the object declares one or both name one list
+  const sources = new Map<readonly unknown[] | undefined, readonly unknown[]>(
+    optionList && optionList !== written
+      ? [
+          [optionList, fromOption.entries],
+          [written, entries],
+        ]
+      : [
+          [
+            written,
+            optionList && ownWrittenList<S>(view, rootSchema, listed.key) === undefined
+              ? fromOption.entries
+              : overlaid(entries, fromOption.entries),
+          ],
+        ],
+  );
   const paired = pairedEntries<S>(listed.options, sources, rootSchema);
   if (!paired) {
     return undefined;
@@ -171,6 +189,17 @@ function pairedWithOption<T, S extends StrictRJSFSchema, F extends FormContextTy
   entriesByOption.set(paired.entries, paired.byOption);
   pairedLists.set(entries, { view, entries: paired.entries });
   return paired.entries as UiSchema<T, S, F>[];
+}
+
+/** Returns the entries of `over` merged over those of `under` at each position */
+function overlaid(under: readonly unknown[], over: readonly unknown[]): unknown[] {
+  return Array.from({ length: Math.max(under.length, over.length) }, (_, index) => {
+    const [own, option] = [under[index], over[index]];
+    if (!isObject(option)) {
+      return own;
+    }
+    return isObject(own) ? mergeObjects(own, option) : option;
+  });
 }
 
 /** Returns a copy of `entries`, the `anyOf`/`oneOf` uiSchema entries an object gives a property it declares, recorded

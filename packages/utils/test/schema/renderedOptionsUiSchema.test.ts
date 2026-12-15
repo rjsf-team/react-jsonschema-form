@@ -480,13 +480,14 @@ describe('withOptionListEntries()', () => {
     ]);
   });
 
-  it("reads the option's entries alone where the object declares no list of its own", () => {
+  it("reads the option's entries alone where the object declares no list of its own, whatever entries it gives", () => {
     const schema: RJSFSchema = {
       type: 'object',
       properties: { p: { type: 'object' } },
       oneOf: [{ properties: { p: optionDeclaration } }],
     };
-    const entries = withOptionListEntries([], optionDeclaration, [uiC, uiD]);
+    const stray: UiSchema = { 'ui:description': 'Stray' };
+    const entries = withOptionListEntries([stray, stray], optionDeclaration, [uiC, uiD]);
     expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(schema), schema)).toEqual([uiC, uiD]);
   });
 
@@ -511,6 +512,21 @@ describe('withOptionListEntries()', () => {
     expect(
       renderedOptionTitles(resolved, viewOfP(schema), schema, englishStringTranslator, uiSchemaDefinitions),
     ).toEqual(['DefA, C', 'DefA, D', 'Option 2, C', 'Option 2, D']);
+  });
+
+  it("merges the option's entries over the object's where the option's declaration writes no list", () => {
+    const declaration: RJSFSchema = { title: 'P' };
+    const schema: RJSFSchema = { ...root, oneOf: [{ properties: { p: declaration } }] };
+    const entries = withOptionListEntries([uiA, uiB], declaration, [uiC]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(schema), schema)).toEqual([{ ...uiA, ...uiC }, uiB]);
+    const fewer = withOptionListEntries([uiA], declaration, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: fewer }, viewOfP(schema), schema)).toEqual([{ ...uiA, ...uiC }, uiD]);
+  });
+
+  it("reads the object's entries as for any field where an option can't be traced to the option's list", () => {
+    const view = retrieveSchema({ validator: testValidator }, root.properties!.p as RJSFSchema, root, {});
+    const entries = withOptionListEntries([uiA, uiB], optionDeclaration, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, view, root)).toEqual([uiA, uiB]);
   });
 
   it("reads the object's entries as for any field where the declaration isn't one the root holds", () => {

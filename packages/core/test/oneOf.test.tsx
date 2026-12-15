@@ -7849,6 +7849,36 @@ describe('oneOf with a precompiled validator', () => {
       expect([...select.options].map(({ text }) => text)).toEqual(['A, UC', 'A, UD', 'B, UC', 'B, UD']);
     });
 
+    it("titles the object's list by the option's entries where the option's declaration writes no list", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [declares('a'), declares('b')] } },
+          oneOf: [{ title: 'R', properties: { p: { title: 'P' } } }],
+        },
+        uiSchema: { oneOf: [{ p: { oneOf: [{ 'ui:title': 'UA' }, { 'ui:title': 'UB' }] } }] },
+      });
+      const select = elementOf(node, 'select#root_p__oneof_select', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(['UA', 'UB']);
+    });
+
+    it("merges the option's entries over the object's where both name one list", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          definitions: { L: { type: 'object', oneOf: [declares('a'), declares('b')] } },
+          properties: { p: { $ref: '#/definitions/L' } },
+          oneOf: [{ title: 'R', properties: { p: { $ref: '#/definitions/L' } } }],
+        },
+        uiSchema: {
+          p: { oneOf: [{ 'ui:title': 'UA' }, { 'ui:title': 'UB' }] },
+          oneOf: [{ p: { oneOf: [{}, { 'ui:title': 'XB' }] } }],
+        },
+      });
+      const select = elementOf(node, 'select#root_p__oneof_select', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(['UA', 'XB']);
+    });
+
     it("titles the pairs of two lists of $refs by their ui:definitions entries and the option's own entries (#6218)", () => {
       const { node } = createFormComponent({
         schema: {
@@ -7866,6 +7896,28 @@ describe('oneOf with a precompiled validator', () => {
       });
       const select = elementOf(node, 'select#root_p__oneof_select', HTMLSelectElement);
       expect([...select.options].map(({ text }) => text)).toEqual(['DefA, DefC', 'DefA, UD', 'B, DefC', 'B, UD']);
+    });
+
+    it("reads the pairs of a list nested in it from the object's entries and the option's (#6218)", () => {
+      const optionEntry = { s: { oneOf: [{ 'ui:title': 'UC' }, { 'ui:title': 'UD' }] } };
+      const uiSchema = {
+        p: { s: { oneOf: [{ 'ui:title': 'UA' }, { 'ui:title': 'UB' }] } },
+        oneOf: [{ p: optionEntry }],
+      };
+      const written = JSON.stringify(uiSchema);
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: {
+            p: { type: 'object', properties: { s: { type: 'object', oneOf: [declares('a'), declares('b')] } } },
+          },
+          oneOf: [{ title: 'R', properties: { p: { properties: { s: { oneOf: [declares('c'), declares('d')] } } } } }],
+        },
+        uiSchema,
+      });
+      const select = elementOf(node, 'select#root_p_s__oneof_select', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text)).toEqual(['UA, UC', 'UA, UD', 'UB, UC', 'UB, UD']);
+      expect(JSON.stringify(uiSchema)).toBe(written);
     });
 
     it("titles each property's pairs by its own list where the option gives two properties one entry object", () => {

@@ -1120,10 +1120,7 @@ export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends 
   return shared;
 }
 
-/** Returns `optionEntry` merged over `own`, the same object while both are, see `sharedOptionProperties()`. The option's
- * `anyOf`/`oneOf` entries describe its own list, which the field pairs with the object's, so they're recorded beside the
- * object's rather than merged over them
- */
+/** Returns `optionEntry` merged over `own`, the same object while both are, see `sharedOptionProperties()` */
 function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
   own: UiSchema<T, S, F> | undefined,
   optionEntry: UiSchema<T, S, F>,
@@ -1133,18 +1130,53 @@ function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (kept && kept.own === own && kept.declaration === declaration) {
     return kept.merged as UiSchema<T, S, F>;
   }
-  const merged = mergeObjects(own ?? {}, optionEntry) as UiSchema<T, S, F>;
-  for (const keyword of [ANY_OF_KEY, ONE_OF_KEY] as const) {
-    const entries: unknown = optionEntry[keyword];
-    const ownEntries: unknown = own?.[keyword];
-    if (Array.isArray(entries)) {
-      merged[keyword] = withOptionListEntries<T, S, F>(
-        Array.isArray(ownEntries) ? ownEntries : [],
-        declaration,
-        entries,
-      );
-    }
-  }
+  const merged = withOptionLists<T, S, F>(
+    mergeObjects(own ?? {}, optionEntry) as UiSchema<T, S, F>,
+    own,
+    optionEntry,
+    declaration,
+  );
   mergedEntries.set(optionEntry, { own, declaration, merged });
   return merged;
+}
+
+/** Returns `merged` with the `anyOf`/`oneOf` entries of `optionEntry`, which describe the list the option's
+ * `declaration` writes, recorded beside the object's from `own` rather than merged over them, as the field pairs the two
+ * lists, and those of each property the declaration declares in turn
+ */
+function withOptionLists<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  merged: UiSchema<T, S, F>,
+  own: UiSchema<T, S, F> | undefined,
+  optionEntry: UiSchema<T, S, F>,
+  declaration: unknown,
+): UiSchema<T, S, F> {
+  const lists = ([ANY_OF_KEY, ONE_OF_KEY] as const).flatMap((keyword) => {
+    const entries: unknown = optionEntry[keyword];
+    const ownEntries: unknown = own?.[keyword];
+    return Array.isArray(entries)
+      ? [[keyword, withOptionListEntries<T, S, F>(Array.isArray(ownEntries) ? ownEntries : [], declaration, entries)]]
+      : [];
+  });
+  // shortcut: a list under the declaration's `items`, `$ref` or `allOf` keeps the option's entries merged over the
+  // object's, which reads them as the object's; follow those too once #6223 makes the walks read the option's entries
+  const properties: unknown = isSchemaObject<S>(declaration) ? declaration.properties : undefined;
+  const nested = Object.entries(isObject(properties) ? properties : {}).flatMap(([key, child]) => {
+    const optionChild: unknown = getByPath(optionEntry, key);
+    return isObject(optionChild)
+      ? [
+          [
+            key,
+            withOptionLists<T, S, F>(
+              getByPath<UiSchema<T, S, F>>(merged, key) ?? {},
+              getByPath<UiSchema<T, S, F>>(own, key),
+              optionChild as UiSchema<T, S, F>,
+              child,
+            ),
+          ],
+        ]
+      : [];
+  });
+  return lists.length + nested.length === 0
+    ? merged
+    : ({ ...merged, ...Object.fromEntries([...lists, ...nested]) } as UiSchema<T, S, F>);
 }

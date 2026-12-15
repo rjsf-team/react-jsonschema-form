@@ -152,9 +152,37 @@ export function seedsWrittenList<S extends StrictRJSFSchema>(
   seeds: readonly Seed[],
   keyword: string,
 ): readonly unknown[] | undefined {
-  const own = seeds.filter(({ scope }) => !scope?.some((step) => step.startsWith('b')));
-  return [...own, ...[...seeds].reverse()]
+  return [...ownSeeds(seeds), ...[...seeds].reverse()]
     .map(({ node }) => writtenListOf<S>(graph, node, keyword))
+    .find((list) => list !== undefined);
+}
+
+/** Returns the seeds of `seeds` outside a parent's `then`, `else` or `dependencies`, the field's own declarations */
+function ownSeeds(seeds: readonly Seed[]): Seed[] {
+  return seeds.filter(({ scope }) => !scope?.some((step) => step.startsWith('b')));
+}
+
+/** Returns the list `keyword` holds where `view`, a field's schema `retrieveSchema()` handed out, is declared as its own
+ * rather than by a parent's branch, or the option shown beside its object, or undefined where no such declaration holds
+ * one
+ *
+ * @param view - The field's schema as `retrieveSchema()` handed it out, traced to its list as written already
+ * @param rootSchema - The root schema
+ * @param keyword - The `anyOf` or `oneOf` keyword
+ * @returns - The list as written, or undefined
+ */
+export function ownWrittenList<S extends StrictRJSFSchema>(
+  view: S,
+  rootSchema: S,
+  keyword: string,
+): readonly unknown[] | undefined {
+  const stamped = readProvenance<S>(view, parseSchemaGraph<S>(rootSchema));
+  /* v8 ignore next -- a view traced to its list as written was traced through its provenance */
+  if (!stamped) {
+    return undefined;
+  }
+  return ownSeeds(stamped.seeds)
+    .map(({ node }) => writtenListOf<S>(stamped.graph, node, keyword))
     .find((list) => list !== undefined);
 }
 
