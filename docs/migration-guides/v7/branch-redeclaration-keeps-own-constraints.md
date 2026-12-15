@@ -15,7 +15,7 @@ affects: [data, appearance]
 
 ## Change
 
-Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations apply too: two `dependencies` lists combine, two schemas, `dependentSchemas` entries included, keep these constraints of both, and a key written as a list on one side and a schema on the other keeps both.
+Before, the value of the branch or chosen option replaced the field's or property's own value for those keywords. Now both apply. The two `allOf` lists are kept beside each other, so the properties both declare render. Their defaults fill where `defaultFormStateBehavior` sets `allOf: 'populateDefaults'`, as other nested `allOf` defaults do. Both `not` schemas and both `dependentRequired` lists apply. Nested dependency declarations apply too: two `dependencies` lists combine, two schemas, `dependentSchemas` entries included, keep these constraints of both and merge each option of one's `anyOf` or `oneOf` with each of the other's, and a key written as a list on one side and a schema on the other keeps both.
 
 With this schema and the form data `{ "k": "1", "p": {} }`, the form rendered only `p.d`. It now renders `p.c` and `p.d`, and under `allOf: 'populateDefaults'` fills `p.c` with `1`:
 
