@@ -12,7 +12,7 @@ related: [optional-object-filled-only-by-const-starts-behind-add, all-of-const-t
 
 - In your schema, an object `const` whose keys have a `default` of their own: a declared property's, an `additionalProperties` or `patternProperties` default, or one nested deeper.
 - In your schema, an object `const` on a field with `anyOf` or `oneOf`, or on an ancestor of one, whose value no option matches, where the option gives a value the `const` names a `const` of its own, or on an object with a `dependencies` entry offering `anyOf` or `oneOf` whose key the `const` names, where the `oneOf` option the `const`'s value at that key picks declares a key the `const` names that a property the object declares itself gives a `const` of its own, or that holds an object with a `const` anywhere inside it, or where that option, or the one your data's value at that key picks, has a `const` of its own for a key the `const` names.
-- In your schema under `constAsDefaults: 'always'`, an object `const` that names a key whose property has a `const` of its own.
+- In your schema under `constAsDefaults: 'always'`, an object `const` that names a key whose property has a `const` of its own, or takes one from a `then`, an `else`, a `dependencies` schema or an `anyOf` or `oneOf` option.
 - In your tests or stored values, the starting data of such a form.
 
 ## Change
@@ -84,7 +84,11 @@ Where the form matches no option to the `const`'s value, as where the data holds
 }
 ```
 
-Under `constAsDefaults: 'always'`, an object `const` now wins over the `const` of a property it names on every pass, as it already did on the first pass for a nested object. On the root, the form started at the object's value and switched to the property's after the first change. Data neither `const` accepts took the property's value on the root and was kept as it stood in a nested object. Both now take the object's value, except an option of the property's own `anyOf` or `oneOf` that the data picks, which is kept. With this schema, the form switched from `{ "k": "a" }` to `{ "k": "b" }` and now stays at `{ "k": "a" }`:
+Under `constAsDefaults: 'always'`, an object `const` now wins over the `const` of a property it names on every pass, as it already did on the first pass for a nested object. On the root, the form started at the object's value and switched to the property's after the first change. Data neither `const` accepts took the property's value on the root and was kept as it stood under a nested object's own `const`, and data only the property's `const` accepts was kept under the object's own `const`. All of it now takes the object's value, as the key does without data, where the property's `const` is its own declaration or comes from a `then` or an `else`, a `dependencies` schema, or an `allOf` entry the form merges: the root's, one of an object with an `if`, or any under `allOf: 'populateDefaults'`. A `const` the property takes from another `allOf` entry of a nested object, or a `const` on a property of an array's items, doesn't yield: your data there is kept, as it is for a key with no `const` of its own ([#6221](https://github.com/rjsf-team/react-jsonschema-form/issues/6221)).
+
+The value of an `anyOf` or `oneOf` option your data picks is kept. Data picks an option where it matches it as the form matches an option to show, which passes over a key the option requires that the data doesn't hold yet. The option can be one of the key's own list, of a list of an object above it, of a list an `allOf` entry of either offers, or one merged in beside `dependencies` or from a `dependencies` entry. A `const` that option declares keeps your data's value over the object's where your data holds that value; data the option's `const` rejects takes the object's value. Each field's own data picks among the options merged into it, so where no option matches it and the form shows the first one, that option's `const` gives way to the object's value, even where a field above picked the same option. With `formData` of `{ "k": "c" }` and a `k` of `{ "type": "string", "oneOf": [{ "const": "b" }, { "const": "c" }] }`, `k` stays `"c"`.
+
+With this schema, the form switched from `{ "k": "a" }` to `{ "k": "b" }` and now stays at `{ "k": "a" }`, with `formData` of `{ "k": "b" }` too:
 
 ```json
 { "type": "object", "const": { "k": "a" }, "properties": { "k": { "type": "string", "const": "b" } } }
@@ -126,5 +130,6 @@ To start the form with the key's default, pass it in `formData`, or set [`constA
 
 - The form starts with the values the `const` names, at every depth.
 - A field with `anyOf`/`oneOf` whose `const` no option matches starts in the first option, with the `const`'s values.
-- Under `constAsDefaults: 'always'`, a key whose property has a `const` of its own keeps the value the object's `const` gives it after the form changes.
+- Under `constAsDefaults: 'always'`, a key whose property has a `const` of its own keeps the value the object's `const` gives it after the form changes, and takes it over `formData` holding the property's value.
+- Under `constAsDefaults: 'always'`, `formData` that matches an `anyOf` or `oneOf` option and holds the value of a `const` that option declares keeps it.
 - `constAsDefaults: 'never'` still turns the `const` off, and form data still wins over it.

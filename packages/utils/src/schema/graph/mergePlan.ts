@@ -172,6 +172,8 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
    * its `then`/`else` and inner entries only where the data applied them
    */
   readonly merged?: readonly Keywords<S>[];
+  /** For that condition, the node of the option the plan merged */
+  readonly option?: NodeId;
 }
 
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
@@ -2516,7 +2518,7 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     if (chosen === undefined) {
       return part;
     }
-    this.checked[at] = { ...this.checked[at], merged: chosen.chains };
+    this.checked[at] = { ...this.checked[at], merged: chosen.chains, option };
     return this.mergeBranchOver(part, withoutProperty(chosen, key), option, undefined, [key], from);
   }
 
@@ -2700,6 +2702,28 @@ export function seedsAt<S extends StrictRJSFSchema = RJSFSchema>(
         : undefined;
     return provider === undefined || node === undefined ? [] : [seedOf(node, provider)];
   });
+}
+
+/** Whether one of `seeds` that declares `keyword`, see `declaresKeyword()`, lies in `option`, an option of an
+ * `anyOf`/`oneOf` list a plan merged, or in a subschema reached through it, as the steps the seed is scoped by say,
+ * see `Scope`
+ *
+ * @param field - The graph and the seeds of the field
+ * @param keyword - The keyword
+ * @param option - The node of the option
+ * @returns - Whether the option declares the keyword for the field
+ */
+export function declaredInOption<S extends StrictRJSFSchema = RJSFSchema>(
+  { graph, seeds }: { readonly graph: SchemaGraph<S>; readonly seeds: readonly Seed[] },
+  keyword: string,
+  option: NodeId,
+): boolean {
+  return seeds.some(
+    ({ node, scope }) =>
+      scope !== undefined &&
+      (scope.includes(`o${option}`) || scope.includes(`b${option}`)) &&
+      declaresKeyword<S>(graph, node, keyword),
+  );
 }
 
 /** The tuple `chain` declares, under `prefixItems` or a list `items`: its keyword, the keyword of the items past it,
