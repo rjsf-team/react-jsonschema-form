@@ -2153,6 +2153,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       Size: { title: 'Size', type: 'object', properties: { size: string } },
       Never: false,
       Anything: true,
+      OnlyX: { patternProperties: { '^x': {} }, additionalProperties: false },
       Tree: { title: 'Tree', properties: { next: { $ref: '#/definitions/Tree' }, leaf: string } },
       Chain: { title: 'Chain', properties: { next: { $ref: '#/definitions/Chain' }, link: string } },
     };
@@ -2730,6 +2731,81 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           minProperties: 2,
         },
         { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
+        'a pattern beside a property each anyOf member closes the rest with, both naming one definition',
+        {
+          type: 'object',
+          properties: { a: string },
+          patternProperties: { '^x': string },
+          minProperties: 1,
+          anyOf: [{ $ref: '#/definitions/OnlyX' }, { $ref: '#/definitions/OnlyX', title: 'again' }],
+        },
+        { type: 'object', patternProperties: { '^x': { type: 'number' } } },
+        false,
+      ],
+      [
+        'a pattern beside a property the only anyOf member data can meet closes the rest with',
+        {
+          type: 'object',
+          properties: { a: string },
+          patternProperties: { '^x': string },
+          minProperties: 1,
+          anyOf: [{ $ref: '#/definitions/Never' }, { patternProperties: { '^x': {} }, additionalProperties: false }],
+        },
+        { type: 'object', patternProperties: { '^x': { type: 'number' } } },
+        false,
+      ],
+      [
+        "extra keys and a pattern taking a property beside an allOf member's extra keys",
+        {
+          type: 'object',
+          properties: { a: {} },
+          allOf: [{ additionalProperties: { type: 'number' } }],
+          patternProperties: { '^x': string },
+          minProperties: 1,
+        },
+        { type: 'object', patternProperties: { '^x': { type: 'number' } }, additionalProperties: string },
+        false,
+      ],
+      [
+        "extra keys and a pattern taking a property one allOf member declares beside another's extra keys",
+        {
+          type: 'object',
+          allOf: [{ properties: { a: {} } }, { additionalProperties: { type: 'number' } }],
+          patternProperties: { '^x': string },
+          minProperties: 1,
+        },
+        { type: 'object', patternProperties: { '^x': { type: 'number' } }, additionalProperties: string },
+        false,
+      ],
+      [
+        'a property beside keys oneOf members declare that unevaluatedProperties closes under minProperties',
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          oneOf: [
+            { properties: { a: {} }, required: ['a'] },
+            { properties: { b: {} }, required: ['b'] },
+          ],
+        },
+        { properties: { x: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property beside keys anyOf members declare that unevaluatedProperties closes under minProperties',
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          anyOf: [
+            { properties: { a: {} }, required: ['a'] },
+            { properties: { b: {} }, required: ['b'] },
+          ],
+        },
+        { properties: { x: { type: 'number' } } },
         true,
       ],
       [

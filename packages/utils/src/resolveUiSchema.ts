@@ -435,9 +435,10 @@ function resolveNamed<T, S extends StrictRJSFSchema, F extends FormContextType>(
           const local = entries[at];
           // An entry merged already, as one resolved again below a named field is, keeps the origin recorded for it
           if (written >= 0 && optionRef && !(isObject(local) && UI_DEFINITION_ORIGIN_KEY in local)) {
+            const described = undisputedDefinitions(definitions, definitionDisputes(schemaOptions[i]));
             entries[at] = optionRef.reduce<UiSchema<T, S, F>>((entry, name) => {
-              const merged = mergeDefinition(definitions[name], entry || {});
-              recordDefinitionOrigin(merged, name, entry, definitions[name]);
+              const merged = mergeDefinition(described[name], entry || {});
+              recordDefinitionOrigin(merged, name, entry, described[name]);
               return merged;
             }, local);
             hasExpanded = true;

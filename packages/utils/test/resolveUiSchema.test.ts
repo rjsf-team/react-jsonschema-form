@@ -694,6 +694,29 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
     expect(definitionDisputes(rootSchema)).toEqual([]);
   });
 
+  it("leaves what a merged option's inner options dispute out of the entries merged under their uiSchema", () => {
+    const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+      properties: { k: { type }, [name]: string },
+    });
+    const rootSchema: RJSFSchema = {
+      $defs: {
+        C: typed('string', 'c'),
+        D: typed('number', 'd'),
+        A: { properties: { a: string }, oneOf: [{ $ref: '#/$defs/C' }] },
+        X: { properties: { x: string }, oneOf: [{ $ref: '#/$defs/D' }] },
+      },
+      oneOf: [{ $ref: '#/$defs/A' }],
+      allOf: [{ oneOf: [{ $ref: '#/$defs/X' }] }],
+    };
+    const context = { validator: getTestValidator({}) };
+    const [merged] = retrieveSchema(context, rootSchema, rootSchema).oneOf as RJSFSchema[];
+    const option = retrieveSchema(context, merged, rootSchema);
+    const registry = makeRegistry(rootSchema, {
+      '#/$defs/D': { k: { 'ui:widget': 'updown' }, d: { 'ui:title': 'D d' } },
+    });
+    expect(resolveUiSchema(option, {}, registry).oneOf).toEqual([{ d: { 'ui:title': 'D d' } }]);
+  });
+
   it.each<[string, RJSFSchema, RJSFSchema]>([
     [
       "an inline property's",
