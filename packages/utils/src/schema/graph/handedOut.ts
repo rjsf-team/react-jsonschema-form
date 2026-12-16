@@ -18,9 +18,6 @@ export function recordPlan(view: object, plan: MergePlan): void {
   viewPlans.set(view, plan);
   if (plan.choices.some(mergedBesideDependencies) || plan.checked.some(mergedEntryOption)) {
     Reflect.set(view, RJSF_PLAN_KEY, plan);
-  } else {
-    // A view built from a copy a caller passed back in keeps the copy's plan through the spreads that built it
-    Reflect.deleteProperty(view, RJSF_PLAN_KEY);
   }
 }
 

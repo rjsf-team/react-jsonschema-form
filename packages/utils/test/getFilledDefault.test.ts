@@ -818,6 +818,50 @@ describe('getFilledDefault() reads what the fill writes', () => {
     },
   );
 
+  it('fills a schema handed out for one root and written into another from its keywords, not the plan it carries (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const data = { d: 'x' };
+    const outer: RJSFSchema = {
+      type: 'object',
+      properties: { p: { ...retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data) } },
+    };
+    const p = retrieveSchema(descendantWins, outer, outer, { p: data }).properties!.p as RJSFSchema;
+    const read = (schema: RJSFSchema) =>
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, outer),
+        outer,
+        childFillOf(descendantWins, schema, outer, childFillOf(descendantWins, outer, outer, {}, 'p'), 'k'),
+      );
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: outer, rootSchema: outer, formData: { p: data } }), [
+        'p',
+        'k',
+      ]),
+    ).toBe('b');
+    expect(RJSF_PLAN_KEY in p).toBe(false);
+    expect(read(p)).toBe('b');
+    expect(read({ ...p })).toBe('b');
+    expect(read(outer.properties!.p as RJSFSchema)).toBe('b');
+  });
+
   it('carries RJSF_PLAN_KEY only on a schema it merged an option into beside dependencies (#6155)', () => {
     const root: RJSFSchema = {
       type: 'object',
@@ -828,6 +872,64 @@ describe('getFilledDefault() reads what the fill writes', () => {
     expect(RJSF_PLAN_KEY in merged).toBe(true);
     expect(RJSF_PLAN_KEY in retrieveSchema(descendantWins, root, root, {})).toBe(false);
     expect(RJSF_PLAN_KEY in retrieveSchema(descendantWins, { ...merged, title: 'T' }, root, {})).toBe(false);
+  });
+
+  it("drops the plan a copy carries where retrieving it for the same data merges no option beside dependencies, so a copy's fill differs from its view's (#6155)", () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const data = { d: 'x' };
+    const fill = childFillOf(descendantWins, root, root, {}, 'p');
+    const copy = { ...retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data), title: 'T' };
+    const view = retrieveSchema(descendantWins, copy, root, data);
+    const read = (schema: RJSFSchema) =>
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, root),
+        root,
+        childFillOf(descendantWins, schema, root, fill, 'k'),
+      );
+    expect(RJSF_PLAN_KEY in view).toBe(false);
+    expect(read(copy)).toBe('a');
+    expect(read(view)).toBe('b');
+  });
+
+  it.each<[string, RJSFSchema, Record<string, unknown>]>([
+    [
+      'offered beside draft-07 dependencies with no data',
+      {
+        type: 'object',
+        anyOf: [{ properties: { a: { type: 'string' } } }],
+        dependencies: { x: { properties: { y: {} } } },
+      },
+      {},
+    ],
+    [
+      'of a dependentSchemas entry',
+      {
+        type: 'object',
+        properties: { d: { type: 'string' } },
+        dependentSchemas: { d: { anyOf: [{ properties: { k: { type: 'string' } } }] } },
+      },
+      { d: 'x' },
+    ],
+  ])('carries RJSF_PLAN_KEY on a schema it merged an option %s into (#6155)', (_case, root, data) => {
+    expect(RJSF_PLAN_KEY in retrieveSchema(descendantWins, root, root, data)).toBe(true);
   });
 
   it.each<[string, Record<string, unknown>, string]>([

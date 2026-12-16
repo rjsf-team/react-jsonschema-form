@@ -129,7 +129,7 @@ import type {
 } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { copiedFieldOf, readProvenance, rootProvenance } from './graph/provenance.ts';
+import { copiedFieldOf, extendsGraph, readProvenance, rootProvenance } from './graph/provenance.ts';
 import type { Provenance } from './graph/provenance.ts';
 import { collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge } from './graph/recursionRule.ts';
@@ -4563,10 +4563,13 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     read = { ...schema };
   }
   const parentDefaults = fill.inheritedDefault;
-  const stamped = readProvenance<S>(schema, parseSchemaGraph<S>(rootSchema));
+  const rootGraph = parseSchemaGraph<S>(rootSchema);
+  const stamped = readProvenance<S>(schema, rootGraph);
   // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from,
-  // which a copy a caller spread carries, see `recordPlan()`
-  const plan = planOfView(schema) ?? carriedPlanOf(schema);
+  // which a copy a caller spread carries, see `recordPlan()`. One planned over another root's graph is a schema written
+  // into this root, which is planned from its keywords as written
+  const carried = carriedPlanOf(schema);
+  const plan = planOfView(schema) ?? (extendsGraph(carried?.graph, rootGraph) ? carried : undefined);
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`

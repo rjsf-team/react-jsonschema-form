@@ -15,7 +15,7 @@ related: [retrieve-schema-leaves-nested-refs-unresolved, ref-cycle-expansion-use
 
 ## Change
 
-Every subschema `retrieveSchema()` hands out carries a Symbol-keyed property, `RJSF_PROVENANCE_KEY`, recording where it came from. One where it merged an `anyOf`/`oneOf` option beside `dependencies` for the data also carries `RJSF_PLAN_KEY`, recording what it merged. A spread copy keeps both. They are enumerable, so `toEqual()` sees them. Delete them from a copy before comparing:
+Every subschema `retrieveSchema()` hands out carries a Symbol-keyed property, `RJSF_PROVENANCE_KEY`, recording where it came from. One where it merged an `anyOf`/`oneOf` option into it also carries `RJSF_PLAN_KEY`, recording what it merged: an option offered beside draft-07 `dependencies`, with or without data, or by a `dependencies` or `dependentSchemas` entry. A spread copy keeps both. They are enumerable, so `toEqual()` sees them. Delete them from a copy before comparing:
 
 ```diff
 +import { RJSF_PLAN_KEY, RJSF_PROVENANCE_KEY } from '@rjsf/utils';

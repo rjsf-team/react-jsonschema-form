@@ -22,6 +22,7 @@ import {
   PATTERN_PROPERTIES_KEY,
   PROPERTIES_KEY,
   REF_KEY,
+  RJSF_PLAN_KEY,
   RJSF_REF_CYCLE_KEY,
   RJSF_REF_KEY,
   UNEVALUATED_ITEMS_KEY,
@@ -226,6 +227,9 @@ export const OPTION_KEYWORDS: readonly ('anyOf' | 'oneOf')[] = [ANY_OF_KEY, ONE_
 
 function handOut<S extends StrictRJSFSchema>(schema: S, provenance: Provenance<S>): S {
   const stamped = stamp(schema, provenance);
+  // `recordPlan()` sets only the plan the view was merged from, not one a copy passed back in, or a schema written into
+  // another root, carried through the spreads that built it
+  Reflect.deleteProperty(stamped, RJSF_PLAN_KEY);
   markHandedOut(stamped);
   return stamped;
 }
