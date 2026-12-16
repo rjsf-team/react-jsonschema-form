@@ -2,7 +2,7 @@ import type { JSONSchema7TypeName } from 'json-schema';
 
 /** Below are the list of all the keys into various elements of a RJSFSchema or UiSchema that are used by the various
  * utility functions. In addition to those keys, there are the special `ADDITIONAL_PROPERTY_FLAG`,
- * `GUESSED_TYPE_FLAG`, `RJSF_REF_KEY`, `RJSF_REF_CYCLE_KEY` and `RJSF_PROVENANCE_KEY` Symbols that are added to a
+ * `GUESSED_TYPE_FLAG`, `RJSF_REF_KEY`, `RJSF_REF_CYCLE_KEY`, `RJSF_PROVENANCE_KEY` and `RJSF_PLAN_KEY` Symbols that are added to a
  * schema under certain conditions by the `retrieveSchema()` utility, the `EXTRA_KEYS_ELSEWHERE_FLAG` Symbol that
  * `getRenderedOptionSchema()` adds, the `EXTRA_KEY_OPTION_KEY` Symbol `retrieveSchema()` adds to the stub of an extra key
  * an option describes, the `UI_DEFINITION_ORIGIN_KEY` Symbol `resolveUiSchema()` adds to a uiSchema entry it merged a
@@ -75,6 +75,12 @@ export const RJSF_REF_CYCLE_KEY = Symbol('__rjsf_ref_cycle');
  * compare a retrieved schema with the same schema written by hand.
  */
 export const RJSF_PROVENANCE_KEY = Symbol('__rjsf_provenance');
+/** Records, on a subschema `retrieveSchema()` hands out where it merged an `anyOf`/`oneOf` option beside `dependencies`
+ * for the data, what it merged, which a spread copy keeps, so the defaults read the copy as they read the subschema.
+ * Only `retrieveSchema()` and the defaults read what it holds. It is exported so that a test can strip it, as it strips
+ * `RJSF_PROVENANCE_KEY`.
+ */
+export const RJSF_PLAN_KEY = Symbol('__rjsf_plan');
 export const SCHEMA_KEY = '$schema';
 export const DEFAULT_ID_PREFIX = 'root';
 export const DEFAULT_ID_SEPARATOR = '_';

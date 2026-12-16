@@ -52,7 +52,7 @@ import { isPlacedInRoot, matchesAsWritten, optionNodeOf } from './getFirstMatchi
 import type { OptionNode } from './getFirstMatchingOption.ts';
 import { getRestItemsKeyword } from './getItemSchema.ts';
 import { isHandedOut } from './graph/handedOut.ts';
-import buildPlan from './graph/mergePlan.ts';
+import buildPlan, { mergedBesideDependencies } from './graph/mergePlan.ts';
 import type { MergePlan, PlanPolicy } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
@@ -794,8 +794,10 @@ export default function omitExtraData<
    * merged in, which the field renders no selector for
    */
   function mergedLists(retrieved: S): unknown[][] {
-    return (planOfView(retrieved)?.choices ?? []).flatMap(({ keyword, list, dependencies, selected }) =>
-      dependencies && selected !== undefined && Array.isArray(list) && list !== retrieved[keyword] ? [list] : [],
+    return (planOfView(retrieved)?.choices ?? []).flatMap((choice) =>
+      mergedBesideDependencies(choice) && Array.isArray(choice.list) && choice.list !== retrieved[choice.keyword]
+        ? [choice.list]
+        : [],
     );
   }
 

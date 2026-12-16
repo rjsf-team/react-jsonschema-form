@@ -47,7 +47,7 @@ import type {
   ValidatorType,
 } from '../types.ts';
 import { builtSources, firstMatchingOption } from './getFirstMatchingOption.ts';
-import { markHandedOut, isHandedOut, viewPlans } from './graph/handedOut.ts';
+import { markHandedOut, isHandedOut, recordPlan, viewPlans } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
   cachedPolicy,
@@ -991,7 +991,7 @@ function viewFinisher<S extends StrictRJSFSchema, F extends FormContextType>(
       Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
     }
     const view = handOut(keyView, field);
-    viewPlans.set(view, plan);
+    recordPlan(view, plan);
     return view;
   };
 }
@@ -1054,7 +1054,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
     // itself, without end. It holds for any data its plan reads alike, as a view built in full does
     const asWritten = handOut(withoutKeys(seedNode.raw, REF_KEY), field);
-    viewPlans.set(asWritten, plan);
+    recordPlan(asWritten, plan);
     views.set(viewKey, [{ view: asWritten, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
     onBuilt?.(holds, true);
     return asWritten;

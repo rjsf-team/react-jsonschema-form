@@ -1,10 +1,51 @@
-import { ANY_OF_KEY, ONE_OF_KEY } from '../../constants.ts';
+import { ANY_OF_KEY, ONE_OF_KEY, RJSF_PLAN_KEY } from '../../constants.ts';
+import { mergedBesideDependencies, mergedEntryOption } from './mergePlan.ts';
 import type { MergePlan } from './mergePlan.ts';
 
 /** The plan each schema `retrieveSchema()` handed out was merged from, or the one `replaceEqualDeep()` copied was, which
  * says what it merged, see `planOfView()`
  */
 export const viewPlans = new WeakMap<object, MergePlan | undefined>();
+
+/** Records `plan` as the one `view`, a schema `retrieveSchema()` hands out, was merged from. Where it merged an option
+ * beside `dependencies`, which only the data may have applied, `view` carries it under `RJSF_PLAN_KEY` too, so a copy
+ * a caller spreads of it is filled as `view` is, see `carriedPlanOf()`
+ *
+ * @param view - The schema handed out
+ * @param plan - The plan it was merged from
+ */
+export function recordPlan(view: object, plan: MergePlan): void {
+  viewPlans.set(view, plan);
+  if (plan.choices.some(mergedBesideDependencies) || plan.checked.some(mergedEntryOption)) {
+    Reflect.set(view, RJSF_PLAN_KEY, plan);
+  } else {
+    // A view built from a copy a caller passed back in keeps the copy's plan through the spreads that built it
+    Reflect.deleteProperty(view, RJSF_PLAN_KEY);
+  }
+}
+
+/** Returns the plan `schema` carries under `RJSF_PLAN_KEY`, see `recordPlan()`
+ *
+ * @param schema - A schema `retrieveSchema()` handed out, or a copy of one
+ * @returns - The plan, or undefined where it carries none
+ */
+export function carriedPlanOf(schema: object): MergePlan | undefined {
+  return Reflect.get(schema, RJSF_PLAN_KEY) as MergePlan | undefined;
+}
+
+/** Returns whether the plans two schemas carry under `RJSF_PLAN_KEY` merged the same nodes of the same graph, so each
+ * fills its defaults alike: a plan is built anew on every miss of the view cache, which an inline `customMergeAllOf`
+ * makes every render, so comparing them by identity would share no such schema across renders
+ *
+ * @param a - One schema carrying a plan
+ * @param b - The other
+ * @returns - Whether their plans merged alike
+ */
+export function carriedPlansAlike(a: object, b: object): boolean {
+  const [planA, planB] = [a, b].map((schema) => Reflect.get(schema, RJSF_PLAN_KEY) as MergePlan | undefined);
+  // A caller may have set the key to `undefined` on one of them rather than deleting it
+  return planA !== undefined && planB !== undefined && planA.graph === planB.graph && planA.setKey === planB.setKey;
+}
 
 /** The schemas `retrieveSchema()` handed out. A schema found here is one of them as it was handed out, or a copy
  * `replaceEqualDeep()` made of one, which is deep-equal to it, so it is resolved from its provenance alone; one that

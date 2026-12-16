@@ -89,7 +89,7 @@ import {
   getRestItemsKeyword,
   isTupleSchema,
 } from './getItemSchema.ts';
-import { isHandedOut } from './graph/handedOut.ts';
+import { carriedPlanOf, isHandedOut } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
   checkCondition,
@@ -102,6 +102,8 @@ import buildPlan, {
   declaresKeyword,
   emptySchema,
   extraKeySeeds,
+  mergedBesideDependencies,
+  mergedEntryOption,
   ownChains,
   ownedDepData,
   seedsAt,
@@ -4561,12 +4563,10 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     read = { ...schema };
   }
   const parentDefaults = fill.inheritedDefault;
-  // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from
   const stamped = readProvenance<S>(schema, parseSchemaGraph<S>(rootSchema));
-  const plan =
-    planOfView(schema) ??
-    (stamped &&
-      retrieveFieldFor<S, F>(context, parseSchemaGraph<S>(stamped.graph.rawRoot), stamped, undefined, undefined).plan);
+  // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from,
+  // which a copy a caller spread carries, see `recordPlan()`
+  const plan = planOfView(schema) ?? carriedPlanOf(schema);
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`
@@ -5085,8 +5085,9 @@ function standsForOption<S extends StrictRJSFSchema>(field: Provenance<S> | unde
  */
 function mergesBesideDependencies(choices: readonly OptionChoice[], givenConst: unknown): boolean {
   return choices.some(
-    ({ dependencies, entry, selected }) =>
-      dependencies && selected !== undefined && (entry === undefined || getByPath(givenConst, entry) !== undefined),
+    (choice) =>
+      mergedBesideDependencies(choice) &&
+      (choice.entry === undefined || getByPath(givenConst, choice.entry) !== undefined),
   );
 }
 
@@ -5107,10 +5108,11 @@ function keysOfKeyedOption<S extends StrictRJSFSchema, F extends FormContextType
 ): string[] {
   const named = isObject(givenConst) ? Object.keys(givenConst) : [];
   return checked.flatMap((condition) => {
+    if (!mergedEntryOption(condition)) {
+      return [];
+    }
     const { entry, merged } = condition;
-    return entry !== undefined &&
-      merged !== undefined &&
-      getByPath(givenConst, entry) !== undefined &&
+    return getByPath(givenConst, entry) !== undefined &&
       checkCondition<S, F>(context, graph, condition, givenConst) === true &&
       checked.every(
         (other) =>

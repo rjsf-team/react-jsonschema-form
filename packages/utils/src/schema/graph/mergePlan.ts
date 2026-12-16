@@ -177,6 +177,15 @@ export interface CheckedCondition<S extends StrictRJSFSchema = RJSFSchema> {
   readonly option?: NodeId;
 }
 
+/** Whether `condition` is that of the option of a draft-07 `dependencies` entry's `oneOf` the plan merged, see
+ * `CheckedCondition.merged`
+ */
+export function mergedEntryOption<S extends StrictRJSFSchema>(
+  condition: CheckedCondition<S>,
+): condition is CheckedCondition<S> & Required<Pick<CheckedCondition<S>, 'entry' | 'merged'>> {
+  return condition.entry !== undefined && condition.merged !== undefined;
+}
+
 /** The `then` and the `else` of an `if`, each `undefined` where there is none */
 export type Branches = readonly [NodeId | undefined, NodeId | undefined];
 
@@ -216,6 +225,13 @@ export interface OptionChoice {
   readonly selected?: number;
   /** What the field declares of its `type` where it offers the options, which an option planned alone is part of */
   readonly declared?: DeclaredTypes;
+}
+
+/** Whether the plan merged one of `choice`'s options into the field beside `dependencies` rather than offering it, see
+ * `OptionChoice.dependencies`
+ */
+export function mergedBesideDependencies({ dependencies, selected }: OptionChoice): boolean {
+  return dependencies && selected !== undefined;
 }
 
 /** What `PlanPolicy.selectOption` is asked to choose an option from */

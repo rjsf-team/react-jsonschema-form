@@ -632,6 +632,10 @@ export { RJSFWarningError, setWarningOptions } from './logOnce.ts';
  * schema written by hand
  */
 export { RJSF_PROVENANCE_KEY } from './constants.ts';
+/** @public The record `retrieveSchema()` leaves on a subschema it merged an option into beside `dependencies`, which
+ * consumers' tests strip as they strip `RJSF_PROVENANCE_KEY`
+ */
+export { RJSF_PLAN_KEY } from './constants.ts';
 /** @public The start of the `$id` an option's scoring copy gives a part it holds once, by which a custom validator
  * recognises such a part, as `sharedCopyParts()` does
  */

@@ -3,7 +3,7 @@ import { mockResizeObserver } from 'jsdom-testing-mocks';
 
 // Imported by path rather than as `@rjsf/utils`, which isn't resolvable from here; it's the same source file the tests
 // resolve `@rjsf/utils` to, so it shares the module instance whose logged messages need clearing and the symbol below.
-import { RJSF_PROVENANCE_KEY } from '../packages/utils/src/constants.ts';
+import { RJSF_PLAN_KEY, RJSF_PROVENANCE_KEY } from '../packages/utils/src/constants.ts';
 import { resetLogOnce, setWarningOptions } from '../packages/utils/src/logOnce.ts';
 
 // Installs a ResizeObserver mock globally. jsdom doesn't implement ResizeObserver;
@@ -19,14 +19,16 @@ beforeEach(resetLogOnce);
 // A test that makes warnings throw would otherwise leave them throwing for the tests after it
 beforeEach(() => setWarningOptions());
 
-// `retrieveSchema()` stamps every subschema it hands out with `RJSF_PROVENANCE_KEY`, recording where it came from. A
-// schema a test writes out by hand holds no such stamp, so equality compares a stamped schema as the schema without it.
+// `retrieveSchema()` stamps every subschema it hands out with `RJSF_PROVENANCE_KEY`, recording where it came from, and
+// one it merged an option into beside `dependencies` with `RJSF_PLAN_KEY` too. A schema a test writes out by hand holds
+// no such stamp, so equality compares a stamped schema as the schema without them.
 function withoutProvenance(value: unknown): unknown {
   if (typeof value !== 'object' || value === null || !Object.hasOwn(value, RJSF_PROVENANCE_KEY)) {
     return value;
   }
   const copy = { ...value };
   Reflect.deleteProperty(copy, RJSF_PROVENANCE_KEY);
+  Reflect.deleteProperty(copy, RJSF_PLAN_KEY);
   return copy;
 }
 
