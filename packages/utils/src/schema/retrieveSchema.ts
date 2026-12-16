@@ -1562,9 +1562,11 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       return held;
     };
     const seeds = declaredSeeds(graph, optionPlan, key);
+    // Asked of `keepsInput()` only where the option sets a `false`, since it plans every other option and adds a check
+    // on the value that rebuilds the view whenever the property goes between empty and filled
+    const forbidding = declaredSeeds(graph, optionPlan, key, true);
     if (seeds.length === 0) {
-      const forbidding = keepsInput() ? [] : declaredSeeds(graph, optionPlan, key, true);
-      return forbidding.length === 0
+      return forbidding.length === 0 || keepsInput()
         ? undefined
         : { graph, seeds: forbidding.map((seed) => ({ ...seed, scope: [`b${node}`, ...(seed.scope ?? [])] })) };
     }
@@ -1575,7 +1577,7 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       Object.keys(pins).length > 0 &&
       xxxOf.options.some((_, index) => index !== selectedOption && !samePins(pinsAt(index, key), pins));
     const step = `${differ ? OPTION_PROPERTY_STEP : 'b'}${node}`;
-    const scoped = (differ || keepsInput() ? seeds : declaredSeeds(graph, optionPlan, key, true)).map((seed) => ({
+    const scoped = (differ || forbidding.length === seeds.length || keepsInput() ? seeds : forbidding).map((seed) => ({
       ...seed,
       scope: [step, ...(seed.scope ?? [])],
     }));
