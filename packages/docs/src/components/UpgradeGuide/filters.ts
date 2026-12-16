@@ -1,6 +1,7 @@
 // The upgrade guide's page logic that needs neither React nor the browser, so `node --test` runs it as it is.
 
 import { FRONT_MATTER, andList, codeList, codes } from '../../../plugins/upgrade-guide/markdown.js';
+import { CODEMOD_RULE } from '../../../plugins/upgrade-guide/vocabulary.js';
 
 // The shape of the `v<N>.json` plugins/upgrade-guide/index.js writes.
 export interface Package {
@@ -31,6 +32,8 @@ export interface Entry {
   related: string[];
   /** The IDs of the console warnings RJSF logs for this entry's v6 code, which `setWarningOptions()` can make throw. */
   warning: string[];
+  /** The codemod transform that rewrites or reports this entry's v6 code. */
+  codemod?: string;
   permalink: string;
 }
 
@@ -338,13 +341,14 @@ export function toMarkdownDocument(
 ) {
   const count = `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}`;
   const parts = [
-    `> react-jsonschema-form ${version} upgrade guide: the ${count} that ${rows.length === 1 ? 'matches' : 'match'} ${page.url}, in the order the page lists them.`,
+    `> react-jsonschema-form ${version} upgrade guide: the ${count} that ${rows.length === 1 ? 'matches' : 'match'} ${page.url}, in the order the page lists them.${rows.some((entry) => entry.codemod) ? ` ${CODEMOD_RULE}` : ''}`,
   ];
   rows.forEach((entry, index) => {
     const facts = [
       `- affects: ${codeList(entry.affects)}${entry.deprecated ? '; deprecated' : ''}`,
       `- packages: ${codeList(entry.packages)}`,
       ...(entry.warning.length ? [`- warning: ${codeList(entry.warning)}`] : []),
+      ...(entry.codemod ? [`- codemod: \`${entry.codemod}\``] : []),
       `- source: ${markdownUrl(entry, page.origin)}`,
     ];
     const body = texts[index].replace(FRONT_MATTER, '').trim();

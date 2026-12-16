@@ -19,6 +19,7 @@ body:
         - antd
         - bootstrap3
         - chakra-ui
+        - codemod
         - core
         - daisyui
         - fluentui-rc
