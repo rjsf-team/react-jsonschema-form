@@ -1,4 +1,5 @@
 import { REF_KEY } from '../constants.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import { isSchemaObject } from '../isObject.ts';
@@ -34,16 +35,22 @@ function constantOptions<S extends StrictRJSFSchema>(schema: S, reader: () => Op
   const resolved = xxxOf.options.map((option, index) =>
     isSchemaObject<S>(option) ? resolve(option, xxxOf.key, index) : option,
   );
-  const result: S = isConstantOptionList<S>(resolved) ? { ...schema, [xxxOf.key]: resolved } : schema;
+  // A `$data` option is no constant, see `isConstant()`, but leaves the choice to the user as one does
+  const result: S = isConstantOptionList<S>(
+    resolved.filter((option) => !(isSchemaObject<S>(option) && constIsDataReference<S>(option))),
+    schema,
+  )
+    ? { ...schema, [xxxOf.key]: resolved }
+    : schema;
   resolvedSelects.set(memoKeys, result);
   return result;
 }
 
 /** Returns `schema` with the own `$ref` of each of its `anyOf`/`oneOf` options resolved, read from the keyword
- * `getXxxOfOptions()` picks, when that makes every option a constant: the options of a select, as `retrieveSchema()`
- * resolves them in the schemas it hands out, read here from a schema that did not come from it. Otherwise `schema`
- * itself is returned, its options left for the field that renders each to retrieve. The result is made once per schema
- * and shared, so that a memo keyed on it hits across calls.
+ * `getXxxOfOptions()` picks, when that makes every option a constant or a `$data` option, see `constIsDataReference()`:
+ * the options of a select, as `retrieveSchema()` resolves them in the schemas it hands out, read here from a schema that
+ * did not come from it. Otherwise `schema` itself is returned, its options left for the field that renders each to
+ * retrieve. The result is made once per schema and shared, so that a memo keyed on it hits across calls.
  *
  * @param schema - The schema that may offer options written as `$ref`s
  * @param rootSchema - The root schema the references name definitions of

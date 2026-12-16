@@ -2594,11 +2594,34 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
           schemaUtils.sanitizeDataForNewSchema(objectWith(constObject(2)), objectWith(old), { o: { a: 1 } }),
         ).toStrictEqual({ o: { a: 1 } });
       });
-      it('reads a $data-shaped const of an object schema as the value, as constIsAjvDataReference() does', () => {
+      it('reads a $data-shaped const of an object schema as the value, as constIsDataReference() does', () => {
         const dataConst: RJSFSchema = { ...constObject(2), const: { $data: '1/other' } };
         expect(
           schemaUtils.sanitizeDataForNewSchema(objectWith(dataConst), objectWith(constObject(1)), { o: { a: 1 } }),
         ).toStrictEqual({ o: { $data: '1/other' } });
+      });
+      // A `$data` option names a value of the data around it, so the list rules no value out
+      it.each([
+        ['inline', { const: { $data: '1/email' } }],
+        ['through a $ref', { $ref: '#/definitions/same' }],
+      ] as const)('keeps a value a list holding a $data option %s may name', (_, option) => {
+        const definitions = { same: { const: { $data: '1/email' } } };
+        const confirmation: RJSFSchema = { type: 'string', oneOf: [{ const: 'none' }, option] };
+        const listed: RJSFSchema = {
+          type: 'object',
+          definitions,
+          properties: { email: { type: 'string' }, confirmation },
+        };
+        const plain: RJSFSchema = {
+          type: 'object',
+          properties: { email: { type: 'string' }, confirmation: { type: 'string' } },
+        };
+        const data = { email: 'a@b.com', confirmation: 'a@b.com' };
+        expect(sanitizeDataForNewSchema({ validator: testValidator }, listed, listed, plain, data)).toStrictEqual(data);
+        const root: RJSFSchema = { ...confirmation, definitions };
+        expect(sanitizeDataForNewSchema({ validator: testValidator }, root, root, { type: 'string' }, 'a@b.com')).toBe(
+          'a@b.com',
+        );
       });
     });
     describe('a value the new schema rejects under a property', () => {

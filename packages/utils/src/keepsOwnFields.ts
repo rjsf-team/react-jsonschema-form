@@ -12,7 +12,7 @@ import type { FormContextType, RJSFSchema, SchemaUtilsType, StrictRJSFSchema } f
 /** Returns `schema` without the constants a select over it offers, but with the `anyOf`/`oneOf` of options beside an `enum` */
 export function withoutConstants<S extends StrictRJSFSchema>(schema: S): S {
   const { key, options } = getXxxOfOptions<S>(schema) ?? {};
-  return { ...schema, enum: undefined, ...(key && isConstantOptionList<S>(options) && { [key]: undefined }) };
+  return { ...schema, enum: undefined, ...(key && isConstantOptionList<S>(options, schema) && { [key]: undefined }) };
 }
 
 /** Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it
@@ -47,14 +47,14 @@ export default function keepsOwnFields<
   // The branches are checked first, so the field's own `oneOf` is resolved only where one gives such a list
   const oneOf =
     Array.isArray(schema.anyOf) &&
-    !isConstantOptionList<S>(schema.anyOf) &&
+    !isConstantOptionList<S>(schema.anyOf, schema) &&
     Array.isArray(schema.oneOf) &&
     getConditionBranches<S>(schema).some((branch) =>
-      isConstantOptionList<S>(resolved(schemaUtils.retrieveSchema(branch).oneOf)),
+      isConstantOptionList<S>(resolved(schemaUtils.retrieveSchema(branch).oneOf), schema),
     )
       ? resolved(schema.oneOf)
       : undefined;
-  const listed = isConstantOptionList<S>(oneOf) ? { ...schema, anyOf: undefined, oneOf } : schema;
+  const listed = isConstantOptionList<S>(oneOf, schema) ? { ...schema, anyOf: undefined, oneOf } : schema;
   if (!isConstantSelect<S>(listed)) {
     return false;
   }

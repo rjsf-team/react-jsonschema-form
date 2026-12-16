@@ -6,7 +6,7 @@ import {
   PROPERTIES_KEY,
   REF_KEY,
 } from '../constants.ts';
-import constIsAjvDataReference from '../constIsAjvDataReference.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import deepEquals from '../deepEquals.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
@@ -81,7 +81,14 @@ type ItemPosition<S> =
     }
   | false;
 
-function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S): unknown[] | undefined {
+/** Returns the values the `enum` or constant options of `schema` list, or undefined where it lists none. A list holding a
+ * `$data` option lists none, since the value it names may be any, unless `asWritten`, which lists it as the object it is
+ * written as, to compare two lists by what they declare
+ */
+function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(
+  schema: S,
+  asWritten = false,
+): unknown[] | undefined {
   // An empty `enum` lists no value to check against, which is how the `anyOf`/`oneOf` below and `isConstantSelect()`
   // both read one, so it offers no constraint rather than rejecting everything
   if (Array.isArray(schema.enum) && schema.enum.length > 0) {
@@ -94,8 +101,18 @@ function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S)
   }
   const options = schema[xxxOfKey] as (S | boolean)[];
   // An option with neither a `const` nor an `enum` accepts values beyond the listed ones, so a value outside them may
-  // still be valid and there is no list to check it by
-  if (!options.every((option) => isObject(option) && (CONST_KEY in option || Array.isArray(option.enum)))) {
+  // still be valid and there is no list to check it by. Nor does a `$data` `const`, which names a value of the data
+  // around it, read with the field's type where it states none, as `isConstantOptionList()` reads it
+  const type = getSchemaType<S>(schema);
+  const isDataReference = (option: S) =>
+    constIsDataReference<S>(option.type === undefined && type !== undefined ? { ...option, type } : option);
+  if (
+    !options.every(
+      (option) =>
+        isObject(option) &&
+        ((CONST_KEY in option && (asWritten || !isDataReference(option as S))) || Array.isArray(option.enum)),
+    )
+  ) {
     return undefined;
   }
 
@@ -122,7 +139,7 @@ function oldListedValues<S extends StrictRJSFSchema = RJSFSchema>(oldSchema: S, 
 
 /** What `data` is replaced with where `newSchema` declares a `const` that `sanitized`, the data once sanitized, isn't,
  * and `oldSchema` didn't declare the same one, or `NO_VALUE` where the `const` doesn't reject it. An object `const` is
- * read as `constIsAjvDataReference()` reads it, as the defaults do. An array is compared with an object `const` only
+ * read as `constIsDataReference()` reads it, as the defaults do. An array is compared with an object `const` only
  * where the schema declares `type: 'object'`, since an ajv `$data` reference is an object. A `const` the old schema
  * already declared was rejecting the data before the switch too, so the data is kept for validation to report rather
  * than dropped.
@@ -143,7 +160,7 @@ function constReplacement<S extends StrictRJSFSchema = RJSFSchema>(
     Array.isArray(newConst) ||
     ((!Array.isArray(sanitized) || newSchema.type === 'object') &&
       isPlainObject(newConst) &&
-      !constIsAjvDataReference<S>(newSchema));
+      !constIsDataReference<S>(newSchema));
   if (!isValueConst || deepEquals(newConst, sanitized) || deepEquals(oldSchema?.const, newConst)) {
     return NO_VALUE;
   }
@@ -221,7 +238,7 @@ export function constrainsAlikeAsideDefault<S extends StrictRJSFSchema = RJSFSch
     isSameType(declaredType(oldSchema), declaredType(newSchema)) &&
     deepEquals(oldSchema.const, newSchema.const) &&
     oldSchema.maxItems === newSchema.maxItems &&
-    deepEquals(enumValuesForSchema<S>(oldSchema), enumValuesForSchema<S>(newSchema))
+    deepEquals(enumValuesForSchema<S>(oldSchema, true), enumValuesForSchema<S>(newSchema, true))
   );
 }
 

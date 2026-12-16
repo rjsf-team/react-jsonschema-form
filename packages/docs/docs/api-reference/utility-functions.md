@@ -289,10 +289,10 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 - FieldFill: What the defaults hand the child
 
-### constIsAjvDataReference\<S extends StrictRJSFSchema = RJSFSchema>()
+### constIsDataReference\<S extends StrictRJSFSchema = RJSFSchema>()
 
-Returns whether a schema's `const` has a string `$data` pointer and `getSchemaType()` resolves the schema's type to a scalar. Ajv resolves the pointer during validation.
-With only a `const` reference object, `getSchemaType()` infers `object` and the helper returns `false`. Callers with a scalar field value can pass its inferred type explicitly.
+Returns whether a schema's `const` is an Ajv `$data` reference: an object with a string `$data` pointer, on a schema that `getSchemaType()` doesn't resolve to `object` or `array`. A schema with no type counts, since `getSchemaType()` guesses no type from the reference. Ajv resolves the pointer during validation. The helper only reads the schema's shape, so it answers the same whichever validator the form uses.
+`isConstant()` doesn't count such a `const`, so an `anyOf`/`oneOf` holding an option with one isn't a list of constants, unless the option states no `type` and the field offering it is an `object` or `array`, see `isConstantOptionList()`.
 
 #### Parameters
 
@@ -300,7 +300,7 @@ With only a `const` reference object, `getSchemaType()` infers `object` and the 
 
 #### Returns
 
-- boolean: Whether RJSF treats the `const` as an Ajv `$data` reference
+- boolean: Whether RJSF treats the `const` as a `$data` reference
 
 ### constrainsAlike\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
@@ -1842,7 +1842,7 @@ Such a value is free to become anything, so `FallbackField` offers every type fo
 Gets the type of a given `schema`.
 If the type is not explicitly defined, then an attempt is made to infer it from other elements of the schema as follows:
 
-- schema.const: Returns the `guessType()` of that value
+- schema.const: Returns the `guessType()` of that value, unless it is an Ajv `$data` reference, which names another value of the data rather than being one, see [constIsDataReference()](#constisdatareferences-extends-strictrjsfschema--rjsfschema)
 - schema.enum: Returns `string`
 - schema.properties: Returns `object`
 - schema.additionalProperties: Returns `object`
@@ -2340,7 +2340,7 @@ A component's props can't be checked at runtime, so `P` names the props the call
 ### isConstant\<S extends StrictRJSFSchema = RJSFSchema>()
 
 This function checks if the given `schema` matches a single constant value.
-This happens when either the schema has an `enum` array with a single value or there is a `const` defined.
+This happens when either the schema has an `enum` array with a single value or there is a `const` defined, other than an Ajv `$data` reference, which names another value of the data, see [constIsDataReference()](#constisdatareferences-extends-strictrjsfschema--rjsfschema).
 
 #### Parameters
 
@@ -2355,10 +2355,12 @@ This happens when either the schema has an `enum` array with a single value or t
 Checks whether `options` is a list of constant schemas (see `isConstant()`), the shape of an `anyOf` or `oneOf` rendered
 as a select. An empty list passes, since every one of its options is vacuously a constant; a list read through
 `getXxxOfKey()` is never empty.
+An option stating no `type` is read with the type `getSchemaType()` gives `schema`, the field offering the list, as it renders with it, so a `const` shaped as an Ajv `$data` reference on an `object` field is a constant, see `constIsDataReference()`.
 
 #### Parameters
 
 - options: unknown - The `anyOf` or `oneOf` list, or anything else
+- [schema]: S | undefined - The schema offering the list
 
 #### Returns
 
@@ -2993,7 +2995,7 @@ If the schema has a `oneOf` or `anyOf` (`anyOf` wins when it has both, as it doe
 - The `const` values from the schema when its options are all constants, including an option that declares the property a selector names. When the options aren't all constants and there is no selector, there is no list and `undefined` is returned
 - If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`) and its options aren't all constants, the value of that property in each option: its `default`, else its `const`, else the only entry of its `enum`
 
-Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, and leave out an option whose `const` is an ajv `$data` reference, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`.
+Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`. An option whose `const` is an ajv `$data` reference is no constant, see `isConstantOptionList()`.
 An ajv `$data` `enum` lists nothing, so its `anyOf`/`oneOf` is read instead.
 
 An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option read through a selector is labelled with the value of its selector property instead, when that has one:
@@ -4140,7 +4142,7 @@ With no discriminator, it is the option [`getClosestMatchingOption()`](#getclose
 
 Determines which of the given `options` provided most closely matches the `formData`.
 Deprecated, and kept through v7: call `getClosestMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
-An option whose discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too; where several do, such as the options a merge of lists builds from one option, only those are matched, each as a whole. Otherwise the one option the data matches is returned when exactly one does.
+An option whose discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too; where several do, such as the options a merge of lists builds from one option, only those are matched, each as a whole. Otherwise the one option the data matches is returned when exactly one does, and where the data matches none, the first option whose `const` is an Ajv `$data` reference, written in the option, through its `$ref`s or in its `allOf`, and whose `type` allows the data, where that is no object or array, or the `selectedOption` where it is such an option, since which of two or more names the value depends on the data around it. Such an option takes only a value every other option rejects by its `type`, `const` or `enum`, as a value another keyword rejects may be one half typed into that option, and is never handed to the validator on its own. An option is read by its own keywords, so one with no `type` whose `const` is shaped as `{ $data }` counts as a reference even on an `object` field.
 Otherwise the options the data matches, or all of them (all those holding the discriminator value, where several do) when it matches none, are the candidates, and the one scoring best is returned.
 A tie among options the data matches goes to the one holding each key its scope requires and taking the most keys the data holds, whether its `properties` name them or its `patternProperties`, `additionalProperties` or `unevaluatedProperties` allow them. Only the option's unconditional `properties` name a key: one that only an applying `then`, `else` or `dependencies` schema's `properties` declare counts for nothing, while the extra keys such a schema's `patternProperties`, `additionalProperties` or `unevaluatedProperties` take count. A tied `selectedOption` written in the list keeps the tie, and one a merge of lists built, as a `then` list merged with the field's own builds its pairs or a `customMergeAllOf` merges two or more lists an `allOf` brings together, keeps it only where it ranks as well. Any other tie goes to the `selectedOption` when it is a candidate and to the first candidate otherwise, so an option the data does not match is never returned while another matches it.
 
@@ -4216,7 +4218,9 @@ An `object` or `array` schema whose `anyOf`/`oneOf` is a list of constants rende
 
 Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
 Deprecated, and kept through v7: call `getFirstMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
-Always returns the first option if there is nothing that matches.
+Where no option matches, returns the first option whose `const` is an Ajv `$data` reference, written in the option, through its `$ref`s or in its `allOf`, and whose `type` allows the data, which is no object or array, see [constIsDataReference()](#constisdatareferences-extends-strictrjsfschema--rjsfschema), where every other option rejects the data by its `type`, `const` or `enum`, and otherwise the first option.
+Such an option is never handed to the validator on its own, since its pointer reads the data around the value.
+An option is read by its own keywords, so one with no `type` whose `const` is shaped as `{ $data }` counts as a reference even on an `object` field, where `isConstantOptionList()` reads it as a constant.
 Each option is matched as the subschema of the root it stands for — the option itself, or the one [`retrieveSchema()`](#retrieveschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) handed it out for — and as JSON Schema reads it, so the validator is handed a `{ $ref }` naming where the option sits in the root.
 An object option is matched more strictly than it describes itself: the data has to hold a key the option declares, a key named by the `properties` or `patternProperties` of the option, of its `$ref` target, its `allOf` entries, its `then`/`else` or its `dependencies` or `dependentSchemas` schemas, which is checked without the validator.
 An option whose `properties` name nothing matches only where it takes keys they don't name, such as one describing a map.

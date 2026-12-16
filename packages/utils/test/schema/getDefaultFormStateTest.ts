@@ -9397,6 +9397,42 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
     });
     describe('AJV $data reference in const property in schema should not be treated as default/const value', () => {
       let schema: RJSFSchema;
+      it.each(['always', 'skipOneOf'] as const)(
+        'fills nothing from a $data const on a field with no type, under constAsDefaults %s',
+        (constAsDefaults) => {
+          const untyped: RJSFSchema = {
+            type: 'object',
+            properties: { email: { type: 'string' }, confirmation: { title: 'Confirm', const: { $data: '1/email' } } },
+          };
+          expect(
+            getDefaultFormState(
+              { validator: testValidator, defaultFormStateBehavior: { constAsDefaults } },
+              { schema: untyped, formData: {} },
+            ),
+          ).toEqual({});
+        },
+      );
+      // A $data option leaves the choice to the user, as a constant does, in either order and however it is written
+      it.each([
+        ['last', [{ const: 'none' }, { const: { $data: '1/email' } }]],
+        ['first', [{ const: { $data: '1/email' } }, { const: 'none' }]],
+        ['through a $ref', [{ const: 'none' }, { $ref: '#/definitions/same' }]],
+        ['beside a constant through a $ref', [{ $ref: '#/definitions/none' }, { $ref: '#/definitions/same' }]],
+        ['through a $ref with a type beside it', [{ const: 'none' }, { type: 'string', $ref: '#/definitions/same' }]],
+      ] as const)('fills nothing from a list of constants holding a $data option %s', (_, oneOf) => {
+        const listed: RJSFSchema = {
+          type: 'object',
+          definitions: { same: { const: { $data: '1/email' } }, none: { const: 'none' } },
+          properties: { email: { type: 'string' }, confirmation: { type: 'string', oneOf: [...oneOf] } },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema: listed, formData: {} })).toEqual({});
+        // An `allOf` beside the list reads the options as `retrieveSchema()` hands them out
+        const withAllOf: RJSFSchema = {
+          ...listed,
+          properties: { ...listed.properties, confirmation: { type: 'string', allOf: [{}], oneOf: [...oneOf] } },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema: withAllOf, formData: {} })).toEqual({});
+      });
       it('test nested object with $data in the schema, optional array', () => {
         schema = {
           type: 'object',

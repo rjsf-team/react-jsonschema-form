@@ -28,7 +28,7 @@ import {
   UI_GLOBAL_OPTIONS_KEY,
   REUSES_DEFAULTS_FLAG,
 } from '../constants.ts';
-import constIsAjvDataReference from '../constIsAjvDataReference.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import deepEquals, { deepEqualsUndefinedAsMissing } from '../deepEquals.ts';
 import getOptionUiSchema, { withoutFieldOptions } from '../getOptionUiSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
@@ -1360,7 +1360,7 @@ function constIsDefault<S extends StrictRJSFSchema>(
   return (
     (hasConst || schema[CONST_KEY] !== undefined) &&
     defaultFormStateBehavior?.constAsDefaults !== 'never' &&
-    !constIsAjvDataReference(schema)
+    !constIsDataReference(schema)
   );
 }
 
@@ -1952,6 +1952,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       list === offered
         ? getXxxOfOptions<S>(resolveDeclaredConstantOptions<S>(schema, () => view))?.options
         : list?.options,
+      schema,
     ) &&
     keepsFields<S, F>(context, fieldOfView<S>(view), view.depData)
       ? undefined
@@ -2526,7 +2527,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const select = resolveDeclaredConstantOptions<S>(schema, () => view);
   const isWholeValue = isWholeValueSelect<S>(select);
   const constants = getXxxOfOptions<S>(select)?.options;
-  const offersConstants = isConstantOptionList<S>(constants);
+  const offersConstants = isConstantOptionList<S>(constants, select);
   const wholeOptions = isWholeValue && offersConstants ? constants : undefined;
   const picksWholeOption = wholeOptions !== undefined;
   // The deprecated `skipOneOf` takes no `const` of any option of a `oneOf` on a primitive or untyped field, a list of
@@ -2599,10 +2600,14 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     valueToMatch !== undefined || !rendered || !(ALL_OF_KEY in schema) || (offersConstants && pickedIndex === -1)
       ? constants
       : Reflect.get(rendered(valueToMatch), key);
+  // A `$data` option is no constant, see `isConstant()`, but leaves the choice to the user as one does
   const leavesUnpicked =
     defaultFormStateBehavior?.constAsDefaults !== 'always' &&
-    isConstantOptionList<S>(shownConstants) &&
-    shownConstants.length > 1;
+    Array.isArray(shownConstants) &&
+    shownConstants.length > 1 &&
+    isConstantOptionList<S>(
+      shownConstants.filter((option) => !(isObject(option) && constIsDataReference<S>(option as S))),
+    );
   const optionContext: SchemaContext<S, F> =
     skipsOneOfConstants || leavesUnpicked ? takingNoConstants(context) : context;
   const index = pickedIndex !== -1 ? pickedIndex : Math.max(renderedPick(), 0);
@@ -2633,7 +2638,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     startsNull,
     isWholeValue,
     offersConstants,
-    listedConstants: isConstantOptionList<S>(shownConstants) ? shownConstants : undefined,
+    listedConstants: isConstantOptionList<S>(shownConstants, schema) ? shownConstants : undefined,
     leavesUnpicked,
     rendersAsSelect: rendersOptionsAsSelect<S>(select, shownConstants),
     wholeOptions,
@@ -3066,7 +3071,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     return () => {
       holdsConst ??=
         defaultFormStateBehavior?.constAsDefaults !== 'never' &&
-        !constIsAjvDataReference(readProperty) &&
+        !constIsDataReference(readProperty) &&
         ((isObject(readProperty) && CONST_KEY in readProperty) ||
           (!props.leavesOutObjectConst && getByPath(objectConst, key) !== undefined) ||
           (isSchemaObject<S>(readProperty) &&
@@ -5207,7 +5212,7 @@ function optionsMergedBy<S extends StrictRJSFSchema, F extends FormContextType>(
  * rather than being one
  */
 function constValueOf<S extends StrictRJSFSchema>(schema: S): unknown {
-  return constIsAjvDataReference<S>(schema) ? undefined : schema[CONST_KEY];
+  return constIsDataReference<S>(schema) ? undefined : schema[CONST_KEY];
 }
 
 /** The field `view` stands for: its schema holds the options the fold selected for it, so the field is seeded by them

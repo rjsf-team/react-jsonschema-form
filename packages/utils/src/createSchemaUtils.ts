@@ -353,7 +353,9 @@ class SchemaUtils<
   }
 
   /** Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
-   * Always returns the first option if there is nothing that matches.
+   * Where no option matches, returns the first option whose `const` is an Ajv `$data` reference, see
+   * `constIsDataReference()`, and whose `type` allows the data, which is no object or array, where every other option
+   * rejects the data by its `type`, `const` or `enum`, and otherwise the first option.
    *
    * @param formData - The current formData, if any, used to figure out a match
    * @param options - The list of options to find a matching options from

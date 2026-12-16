@@ -20,4 +20,13 @@ describe('isConstant', () => {
     const schema = { const: 'foo' };
     expect(isConstant(schema)).toBe(true);
   });
+
+  it('should return false when schema const is an Ajv $data reference', () => {
+    expect(isConstant({ const: { $data: '1/email' } })).toBe(false);
+    expect(isConstant({ type: 'string', const: { $data: '1/email' } })).toBe(false);
+  });
+
+  it('should return true for an object const shaped like a $data reference', () => {
+    expect(isConstant({ type: 'object', const: { $data: '1/email' } })).toBe(true);
+  });
 });
