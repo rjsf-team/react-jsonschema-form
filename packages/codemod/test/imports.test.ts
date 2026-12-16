@@ -203,6 +203,31 @@ describe('imports', () => {
       ]);
     });
 
+    it('imports constIsAjvDataReference as constIsDataReference, renaming its uses', () => {
+      const deep = (local: string) =>
+        transformSource(
+          `import ${local} from '@rjsf/utils/lib/constIsAjvDataReference.js';\nconst a = ${local}(schema);\n`,
+          { file: 'App.tsx' },
+        ).output;
+      expect(deep('constIsAjvDataReference')).toBe(
+        "import { constIsDataReference } from '@rjsf/utils';\nconst a = constIsDataReference(schema);\n",
+      );
+      expect(deep('isRef')).toBe(
+        "import { constIsDataReference as isRef } from '@rjsf/utils';\nconst a = isRef(schema);\n",
+      );
+      // It answers an untyped `{ $data }` const differently from v6, so each use is left to check
+      const { entries } = transformSource(
+        "import isRef from '@rjsf/utils/lib/constIsAjvDataReference.js';\nconst a = isRef(schema);\nconst b = isRef(other);\n",
+        { file: 'App.tsx' },
+      );
+      expect(entries.map(({ transform, status, line }) => `${transform} ${status} ${line}`)).toEqual([
+        'imports fixed 1',
+        'renames fixed 1',
+        'renames possible 2',
+        'renames possible 3',
+      ]);
+    });
+
     it('imports Label as FieldLabel, keeping its local name', () => {
       expect(fix("import Label from '@rjsf/core/lib/components/templates/FieldTemplate/Label.js';\n")).toEqual({
         output: "import { FieldLabel as Label } from '@rjsf/core';\n",

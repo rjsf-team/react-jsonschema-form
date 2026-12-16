@@ -28,7 +28,7 @@ import {
   UI_GLOBAL_OPTIONS_KEY,
   REUSES_DEFAULTS_FLAG,
 } from '../constants.ts';
-import constIsAjvDataReference from '../constIsAjvDataReference.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import deepEquals, { deepEqualsUndefinedAsMissing } from '../deepEquals.ts';
 import getOptionUiSchema, { withoutFieldOptions } from '../getOptionUiSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
@@ -1360,7 +1360,7 @@ function constIsDefault<S extends StrictRJSFSchema>(
   return (
     (hasConst || schema[CONST_KEY] !== undefined) &&
     defaultFormStateBehavior?.constAsDefaults !== 'never' &&
-    !constIsAjvDataReference(schema)
+    !constIsDataReference(schema)
   );
 }
 
@@ -3066,7 +3066,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     return () => {
       holdsConst ??=
         defaultFormStateBehavior?.constAsDefaults !== 'never' &&
-        !constIsAjvDataReference(readProperty) &&
+        !constIsDataReference(readProperty) &&
         ((isObject(readProperty) && CONST_KEY in readProperty) ||
           (!props.leavesOutObjectConst && getByPath(objectConst, key) !== undefined) ||
           (isSchemaObject<S>(readProperty) &&
@@ -5207,7 +5207,7 @@ function optionsMergedBy<S extends StrictRJSFSchema, F extends FormContextType>(
  * rather than being one
  */
 function constValueOf<S extends StrictRJSFSchema>(schema: S): unknown {
-  return constIsAjvDataReference<S>(schema) ? undefined : schema[CONST_KEY];
+  return constIsDataReference<S>(schema) ? undefined : schema[CONST_KEY];
 }
 
 /** The field `view` stands for: its schema holds the options the fold selected for it, so the field is seeded by them

@@ -9397,6 +9397,21 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
     });
     describe('AJV $data reference in const property in schema should not be treated as default/const value', () => {
       let schema: RJSFSchema;
+      it.each(['always', 'skipOneOf'] as const)(
+        'fills nothing from a $data const on a field with no type, under constAsDefaults %s',
+        (constAsDefaults) => {
+          const untyped: RJSFSchema = {
+            type: 'object',
+            properties: { email: { type: 'string' }, confirmation: { title: 'Confirm', const: { $data: '1/email' } } },
+          };
+          expect(
+            getDefaultFormState(
+              { validator: testValidator, defaultFormStateBehavior: { constAsDefaults } },
+              { schema: untyped, formData: {} },
+            ),
+          ).toEqual({});
+        },
+      );
       it('test nested object with $data in the schema, optional array', () => {
         schema = {
           type: 'object',

@@ -6,7 +6,7 @@ import {
   PROPERTIES_KEY,
   REF_KEY,
 } from '../constants.ts';
-import constIsAjvDataReference from '../constIsAjvDataReference.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import deepEquals from '../deepEquals.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
@@ -122,7 +122,7 @@ function oldListedValues<S extends StrictRJSFSchema = RJSFSchema>(oldSchema: S, 
 
 /** What `data` is replaced with where `newSchema` declares a `const` that `sanitized`, the data once sanitized, isn't,
  * and `oldSchema` didn't declare the same one, or `NO_VALUE` where the `const` doesn't reject it. An object `const` is
- * read as `constIsAjvDataReference()` reads it, as the defaults do. An array is compared with an object `const` only
+ * read as `constIsDataReference()` reads it, as the defaults do. An array is compared with an object `const` only
  * where the schema declares `type: 'object'`, since an ajv `$data` reference is an object. A `const` the old schema
  * already declared was rejecting the data before the switch too, so the data is kept for validation to report rather
  * than dropped.
@@ -143,7 +143,7 @@ function constReplacement<S extends StrictRJSFSchema = RJSFSchema>(
     Array.isArray(newConst) ||
     ((!Array.isArray(sanitized) || newSchema.type === 'object') &&
       isPlainObject(newConst) &&
-      !constIsAjvDataReference<S>(newSchema));
+      !constIsDataReference<S>(newSchema));
   if (!isValueConst || deepEquals(newConst, sanitized) || deepEquals(oldSchema?.const, newConst)) {
     return NO_VALUE;
   }

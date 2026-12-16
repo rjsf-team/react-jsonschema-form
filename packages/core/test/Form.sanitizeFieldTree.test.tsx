@@ -91,19 +91,90 @@ describe('sanitize as a diff of the field trees before and after a change', () =
       expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
     });
 
-    // The select leaves the $data option out, so the email it can't show would be submitted unseen
-    it.each(['oneOf', 'anyOf'] as const)(
-      'clears a confirmation the select of a %s holding a $data reference cannot show',
-      async (keyword) => {
-        const { container, events } = renderEmailConfirmation(
-          { type: 'string' },
-          { [keyword]: [matchesEmail, { const: 'none' }] },
+    // A list holding a $data option is no select of constants, so the option's input shows the email it refers to
+    it.each([
+      ['oneOf', 'first'],
+      ['anyOf', 'first'],
+      ['oneOf', 'last'],
+      ['anyOf', 'last'],
+    ] as const)('keeps and shows a confirmation a %s activates with its $data option %s', async (keyword, position) => {
+      const options = position === 'first' ? [matchesEmail, { const: 'none' }] : [{ const: 'none' }, matchesEmail];
+      const dataOption = options.indexOf(matchesEmail);
+      // Matching never hands the validator the $data option alone, whose pointer reads above it
+      const warn = vi.spyOn(console, 'warn');
+      const { container, events, onSubmit } = renderEmailConfirmation({ type: 'string' }, { [keyword]: options });
+
+      await user.click(input(container, 'root_contact_verifyEmail'));
+
+      expect(events[events.length - 1].formData).toEqual(confirmedData);
+      const selector = elementOf(
+        container,
+        `#root_contact_confirmation__${keyword.toLowerCase()}_select`,
+        HTMLSelectElement,
+      );
+      expect(selector).toHaveValue(String(dataOption));
+      expect(input(container, 'root_contact_confirmation')).toHaveValue(email);
+      await submitForm(container, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+
+      await user.selectOptions(selector, `Option ${2 - dataOption}`);
+      expect(events[events.length - 1].formData).toEqual({
+        contact: { ...confirmedData.contact, confirmation: 'none' },
+      });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    // Its `properties` type it as an object, so its `const` is the object it holds rather than a reference. With no
+    // const filled as a default, only the sanitize moves the value to the new const
+    it('follows the const of an object typed only by its properties when a conditional changes it', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          toggle: { type: 'boolean' },
+          thing: { properties: { $data: { type: 'string' } }, const: { $data: 'a' } },
+        },
+        if: { properties: { toggle: { const: true } }, required: ['toggle'] },
+        then: { properties: { thing: { const: { $data: 'b' } } } },
+      };
+      const events: IChangeEvent[] = [];
+      const { container } = render(
+        <Form
+          schema={schema}
+          validator={validator}
+          initialFormData={{ toggle: false, thing: { $data: 'a' } }}
+          defaultFormStateBehavior={{ constAsDefaults: 'never' }}
+          onChange={(event) => events.push(event)}
+        />,
+      );
+
+      await user.click(input(container, 'root_toggle'));
+
+      expect(events[events.length - 1].formData).toEqual({ toggle: true, thing: { $data: 'b' } });
+    });
+
+    it.each([false, true])(
+      'renders an untyped field holding only a $data const as an untyped field, with the fallback UI %s',
+      (useFallbackUiForUnsupportedType) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { email: { type: 'string' }, confirmation: { title: 'Confirm', ...matchesEmail } },
+        };
+        const { container } = render(
+          <Form
+            schema={schema}
+            validator={customizeValidator({ ajvOptionsOverrides: { $data: true } })}
+            formData={{ email, confirmation: email }}
+            useFallbackUiForUnsupportedType={useFallbackUiForUnsupportedType}
+          />,
         );
 
-        await user.click(input(container, 'root_contact_verifyEmail'));
-
-        expect(events[events.length - 1].formData).toEqual({ contact: { verifyEmail: true, email } });
-        expect(elementOf(container, '#root_contact_confirmation', HTMLSelectElement)).toHaveValue('');
+        if (useFallbackUiForUnsupportedType) {
+          expect(input(container, 'root_confirmation')).toHaveValue(email);
+        } else {
+          expect(container.querySelector('.rjsf-unsupported-field')).toHaveTextContent('Unknown field type undefined');
+        }
+        expect(container.querySelector('fieldset#root_confirmation')).toBeNull();
       },
     );
   });

@@ -1,10 +1,12 @@
 import { JSON_SCHEMA_TYPES } from './constants.ts';
 import guessType from './guessType.ts';
+import isObject from './isObject.ts';
 import type { RJSFSchema, StrictRJSFSchema } from './types.ts';
 
 /** Gets the type of a given `schema`. If the type is not explicitly defined, then an attempt is made to infer it from
  * other elements of the schema as follows:
- * - schema.const: Returns the `guessType()` of that value
+ * - schema.const: Returns the `guessType()` of that value, unless it is an Ajv `$data` reference, which names another
+ *   value of the data rather than being one, see `constIsDataReference()`
  * - schema.enum: Returns `string`
  * - schema.properties: Returns `object`
  * - schema.additionalProperties: Returns `object`
@@ -18,10 +20,10 @@ import type { RJSFSchema, StrictRJSFSchema } from './types.ts';
  * @returns - The type of the schema
  */
 export default function getSchemaType<S extends StrictRJSFSchema = RJSFSchema>(schema: S): string | undefined {
-  const { type } = schema;
+  const { type, const: constant } = schema;
 
-  if (!type && schema.const !== undefined) {
-    return guessType(schema.const);
+  if (!type && constant !== undefined && !(isObject(constant) && typeof constant.$data === 'string')) {
+    return guessType(constant);
   }
 
   if (!type && schema.enum) {

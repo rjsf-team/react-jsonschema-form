@@ -394,6 +394,7 @@
   "undeclared-ui-options-are-unknown",
   "unregistered-widget-component-takes-theme-default-label",
   "untyped-additional-property-renders-its-constraints",
+  "untyped-const-shaped-as-data-is-a-data-reference",
   "untyped-field-object-default-no-longer-fills-data",
   "use-alt-date-widget-props-returns-buttons-disabled",
   "utils-default-state-internals-not-exported",

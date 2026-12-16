@@ -2594,7 +2594,7 @@ export default function sanitizeDataForNewSchemaTest(testValidator: TestValidato
           schemaUtils.sanitizeDataForNewSchema(objectWith(constObject(2)), objectWith(old), { o: { a: 1 } }),
         ).toStrictEqual({ o: { a: 1 } });
       });
-      it('reads a $data-shaped const of an object schema as the value, as constIsAjvDataReference() does', () => {
+      it('reads a $data-shaped const of an object schema as the value, as constIsDataReference() does', () => {
         const dataConst: RJSFSchema = { ...constObject(2), const: { $data: '1/other' } };
         expect(
           schemaUtils.sanitizeDataForNewSchema(objectWith(dataConst), objectWith(constObject(1)), { o: { a: 1 } }),

@@ -15,6 +15,7 @@ import {
   PET_RESOURCE_DEEP_SCHEMA,
   PET_RESOURCE_SCHEMA,
 } from '../testUtils/testData.ts';
+import { miniValidator } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
 const firstOption = oneOfSchema.definitions!.first_option_def as RJSFSchema;
@@ -198,6 +199,37 @@ export default function getClosestMatchingOptionTest(testValidator: TestValidato
     });
     it('oneOfSchema, oneOfData, no options, selectedOption 2, returns 2', () => {
       expect(schemaUtils.getClosestMatchingOption(oneOfData, [], 2)).toEqual(2);
+    });
+    it('takes a $data option only where no other option matches, even over the selected one', () => {
+      const options: RJSFSchema[] = [{ const: 'none' }, { const: { $data: '1/email' } }];
+      const utils = createSchemaUtils({ validator: miniValidator() }, { type: 'string', oneOf: options });
+      expect(utils.getClosestMatchingOption('reader@example.com', options, 0)).toEqual(1);
+      expect(utils.getClosestMatchingOption('none', options, 1)).toEqual(0);
+    });
+    // Which one's pointer names the value would take the data around it, which matching isn't given
+    it('takes the selected one of two $data options, else the first', () => {
+      const options: RJSFSchema[] = [
+        { const: 'none' },
+        { const: { $data: '1/email' } },
+        { const: { $data: '1/phone' } },
+      ];
+      const utils = createSchemaUtils({ validator: miniValidator() }, { type: 'string', oneOf: options });
+      expect(utils.getClosestMatchingOption('555', options, 2)).toEqual(2);
+      expect(utils.getClosestMatchingOption('555', options, 0)).toEqual(1);
+      expect(utils.getClosestMatchingOption('555', options)).toEqual(1);
+    });
+    // One with no `type` is no object or array either, see `constIsDataReference()`
+    it.each<[string, RJSFSchema]>([
+      ['whose type rejects', { type: 'string', const: { $data: '1/email' } }],
+      ['with no type for', { const: { $data: '1/email' } }],
+    ])('takes no $data option %s object data, scoring the others', (_, dataOption) => {
+      const options: RJSFSchema[] = [
+        { type: 'object', properties: { a: { type: 'number' } }, required: ['a'] },
+        { type: 'object', properties: { b: { type: 'string' }, c: { type: 'number' } } },
+        dataOption,
+      ];
+      const utils = createSchemaUtils({ validator: miniValidator() }, { oneOf: options });
+      expect(utils.getClosestMatchingOption({ b: 'x', c: 'not a number' }, options, 0)).toEqual(1);
     });
     it('oneOfSchema, no data, 2 options, selectedOption 2 past the options, returns the first option', () => {
       expect(schemaUtils.getClosestMatchingOption(undefined, [{ type: 'string' }, { type: 'number' }], 2)).toEqual(0);

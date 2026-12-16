@@ -21,14 +21,22 @@ const CAN_EXPAND = 'object-field-template-calls-schema-utils-can-expand';
 const ADDITIONAL_FLAG = 'additional-property-flag-counts-only-when-truthy';
 const UTILS_EXPORTS = 'utils-exports-only-what-rjsf-packages-use';
 const OPTION_SCORING = 'removed-option-scoring-and-root-schema-utils';
+const DEEP = 'deep-imports-removed';
 
 /** `@rjsf/utils` exports v7 renamed, to the new name, the entry and, for a call, which type arguments it keeps */
 const RENAMED: Record<string, [name: string, slug: string, typeArguments?: number[]]> = {
   Experimental_ArrayMinItems: ['ArrayMinItems', EXPERIMENTAL],
   Experimental_CustomMergeAllOf: ['CustomMergeAllOf', EXPERIMENTAL],
   Experimental_DefaultFormStateBehavior: ['DefaultFormStateBehavior', EXPERIMENTAL],
+  constIsAjvDataReference: ['constIsDataReference', DEEP],
   hashForSchema: ['hashObject', UTILS_EXPORTS, []],
   schemaParser: ['getValidationSchemas', PRECOMPILED, [1]],
+};
+
+/** What to check at each use of a renamed export whose replacement answers some arguments differently */
+const RENAMED_CHANGES: Record<string, string> = {
+  constIsAjvDataReference:
+    'it returns `true` for a `const` shaped as `{ $data }` on a schema with no `type`, where v6 returned `false`',
 };
 
 /** A call's, an instantiation expression's or a `typeof` query's type arguments, which the parser may give under either name */
@@ -399,6 +407,10 @@ export const renames: Transform = {
             }
           }
           report({ slug, status: 'fixed', node: specifier });
+          const note = RENAMED_CHANGES[imported];
+          for (const { node } of note ? usesOf(local) : []) {
+            report({ slug, status: 'possible', node, note });
+          }
         }
       } else if (CALLS[imported]) {
         const { name, arity, rewrite } = CALLS[imported];

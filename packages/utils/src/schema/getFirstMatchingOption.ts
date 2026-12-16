@@ -7,6 +7,7 @@ import {
   PROPERTIES_KEY,
   REF_KEY,
 } from '../constants.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import guessType from '../guessType.ts';
 import { isSchemaObject } from '../isObject.ts';
 import { getByPath } from '../pathUtils.ts';
@@ -193,13 +194,52 @@ function validatedNodes<S extends StrictRJSFSchema>(option: AdoptedSchema<S>): O
   return builtSources(option) ?? [option];
 }
 
+/** Returns the schema whose `const` is the Ajv `$data` reference of `option`, see `constIsDataReference()`: the option
+ * itself, or the schema a chain of `$ref`s alone from it resolves to. Its reference reads the data around the value,
+ * which a validator checking the option on its own can't reach, so such an option is matched only where no other option
+ * matches, as the value another field holds that the other options don't name
+ *
+ * @param option - The option
+ * @returns - The schema holding the reference, if any
+ */
+function dataReferenceOf<S extends StrictRJSFSchema = RJSFSchema>(option: OptionNode<S>): S | undefined {
+  if (typeof option === 'boolean') {
+    return undefined;
+  }
+  let declared = option.graph.node(option.node);
+  // A chain that loops or names nothing ends at an `InvalidNode`
+  while (declared.kind === 'schema' && declared.pureRef && declared.ref !== undefined) {
+    declared = option.graph.node(declared.ref);
+  }
+  return declared.kind === 'schema' && isSchemaObject<S>(declared.raw) && constIsDataReference<S>(declared.raw)
+    ? declared.raw
+    : undefined;
+}
+
+/** Returns whether `option` is a `$data` option, see `dataReferenceOf()`, whose `type` allows `formData`, so that it
+ * takes data no other option matches
+ *
+ * @param option - The option
+ * @param formData - The data being matched
+ * @returns - Whether the option takes the data
+ */
+export function takesOtherValue<S extends StrictRJSFSchema = RJSFSchema>(
+  option: OptionNode<S>,
+  formData: unknown,
+): boolean {
+  const schema = dataReferenceOf(option);
+  // Its schema is no object or array, see `constIsDataReference()`, so it takes neither even where it states no `type`
+  const dataType = guessType(formData);
+  return schema !== undefined && dataType !== 'object' && dataType !== 'array' && typeAllows(schema.type, formData);
+}
+
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose
  * declarations of it can tell it from the others, see `discriminates()`, only that property is checked, against the
  * data's value for it. Otherwise the data has to hold a key the option declares, see `holdsDeclaredKey()`, and
  * validate against the option as scored, see `scoringTarget()`, which reads a property or item recurring along with a
  * recursive choice as the types it takes. An option a merge of lists built is checked against each option it was built
  * from, see `validatedNodes()`, each with its `required`s loosened where the merged option declares `properties`. A
- * boolean option matches whatever it says.
+ * boolean option matches whatever it says, and a `$data` option nothing, see `dataReferenceOf()`.
  *
  * @param context - The `SchemaContext` whose `validator` checks the option
  * @param formData - The data being matched
@@ -215,6 +255,9 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
 ): boolean {
   if (typeof option === 'boolean') {
     return option;
+  }
+  if (dataReferenceOf(option) !== undefined) {
+    return false;
   }
   const { graph, node } = option;
   const validated = validatedNodes(option);
@@ -259,7 +302,8 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
   );
 }
 
-/** Returns the index of the first of `options` that matches `formData`, or 0 when none does or there is no data
+/** Returns the index of the first of `options` that matches `formData`, else of the first `$data` option whose
+ * type allows it, see `takesOtherValue()`, or 0 when there is none or no data
  *
  * @param context - The `SchemaContext` whose `validator` checks the options
  * @param formData - The data being matched
@@ -281,10 +325,8 @@ export function firstMatchingOption<
   }
   const shared = simpleDiscriminatorMatch(options, formData, discriminatorField);
   if (shared === undefined) {
-    return Math.max(
-      options.findIndex((option) => optionMatches<S, F>(context, formData, option, discriminatorField)),
-      0,
-    );
+    const matching = options.findIndex((option) => optionMatches<S, F>(context, formData, option, discriminatorField));
+    return Math.max(matching === -1 ? options.findIndex((option) => takesOtherValue(option, formData)) : matching, 0);
   }
   // Options sharing the data's discriminator value are told apart by validating the data against each as written, since
   // the copy matching scores passes over a missing `required` key; the first of them where none holds the data

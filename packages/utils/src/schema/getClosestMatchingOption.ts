@@ -24,7 +24,7 @@ import isPlainObject from '../isPlainObject.ts';
 import { getByPath } from '../pathUtils.ts';
 import rendersOwnFieldBesideOption from '../rendersOwnFieldBesideOption.ts';
 import type { FormContextType, GenericObjectType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../types.ts';
-import { optionMatches, optionNodeOf, simpleDiscriminatorMatch } from './getFirstMatchingOption.ts';
+import { optionMatches, optionNodeOf, simpleDiscriminatorMatch, takesOtherValue } from './getFirstMatchingOption.ts';
 import type { OptionNode } from './getFirstMatchingOption.ts';
 import { isHandedOut } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
@@ -975,6 +975,15 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
       : pool.filter((index) =>
           optionMatches<S, F>(context, formData, optionNodes[index], shared ? undefined : discriminatorField),
         );
+  if (validIndexes.length === 0 && formData !== undefined) {
+    // A `$data` option takes the value no other option matches, see `takesOtherValue()`. Which of two or more names the
+    // value would take the data around it, so the selected one keeps it
+    const takes = (index: number) => takesOtherValue<S>(optionNodes[index], formData);
+    const otherValue = pool.includes(selectedOption) && takes(selectedOption) ? selectedOption : pool.find(takes);
+    if (otherValue !== undefined) {
+      return { index: otherValue, score: scoreOfMatch(otherValue) };
+    }
+  }
   if (validIndexes.length === 1) {
     return { index: validIndexes[0], score: scoreOfMatch(validIndexes[0]) };
   }
@@ -1058,7 +1067,9 @@ export function closestOption<S extends StrictRJSFSchema = RJSFSchema, F extends
  * discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too;
  * where several do, such as the options a merge of lists builds from one option, only those are matched, each as a
  * whole. Otherwise the index of the one option that matches the data, as `getFirstMatchingOption()` matches an option,
- * is returned when exactly one does.
+ * is returned when exactly one does. Where none does, an option whose `const` is an Ajv `$data` reference takes data
+ * its `type` allows that is no object or array, see `takesOtherValue()`: the `selectedOption` where it is one, else the
+ * first.
  *
  * Otherwise the options that match, or all of them (all those holding the discriminator value, where several do) when
  * none does, are the candidates: each is scored by how closely

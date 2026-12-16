@@ -10,6 +10,9 @@ describe('isConstantOptionList()', () => {
   it('rejects a list with a non-constant option', () => {
     expect(isConstantOptionList([{ const: 'a' }, { type: 'string' }])).toBe(false);
   });
+  it('rejects a list with an option whose const is an Ajv $data reference', () => {
+    expect(isConstantOptionList([{ const: { $data: '1/email' } }, { const: 'none' }])).toBe(false);
+  });
   it('rejects a list with a boolean schema', () => {
     expect(isConstantOptionList([{ const: 'a' }, true])).toBe(false);
   });

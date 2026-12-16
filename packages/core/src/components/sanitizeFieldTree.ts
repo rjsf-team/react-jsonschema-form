@@ -5,7 +5,7 @@ import {
   allowsNoValueUntyped,
   ANY_OF_KEY,
   CONST_KEY,
-  constIsAjvDataReference,
+  constIsDataReference,
   constrainsAlikeAsideDefault,
   deepEquals,
   DEFAULT_KEY,
@@ -613,12 +613,12 @@ function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknow
 }
 
 /** What a field's value is judged by: the keywords whose change can make the value one the field no longer holds */
-function constraintsOf<S extends StrictRJSFSchema>(layers: readonly S[], declaredDefault: unknown, value: unknown) {
+function constraintsOf<S extends StrictRJSFSchema>(layers: readonly S[], declaredDefault: unknown) {
   const constant = keywordOf(layers, CONST_KEY);
-  const type = keywordOf(layers, 'type') ?? guessType(value);
   return {
     type: typeOf(layers),
-    const: constIsAjvDataReference({ const: constant, type }) ? undefined : constant,
+    // Read as one schema, since `properties` and the like type it as `object` where no layer declares a `type`
+    const: constIsDataReference<S>(Object.assign({}, ...layers)) ? undefined : constant,
     values: offeredValues(layers),
     maxItems: keywordOf(layers, 'maxItems'),
     declaredDefault,
@@ -669,8 +669,8 @@ function judge<S extends StrictRJSFSchema>(
   oldFillOut: (value: unknown) => unknown,
   isJudgedByItem: () => boolean,
 ): unknown {
-  const before = constraintsOf(oldLayers, oldDefault, value);
-  const now = constraintsOf(newLayers, newDefault, value);
+  const before = constraintsOf(oldLayers, oldDefault);
+  const now = constraintsOf(newLayers, newDefault);
   // A guessed stub reads as having no constraints, so an old schema that only implies its type, through `items` or
   // `properties`, would compare equal to it and keep a value the stub cannot render
   const becomesGuessed = turnsGuessed(oldLayers, newLayers);

@@ -2,7 +2,7 @@ import { createSchemaUtils, isValidOption, noop } from '../../src/index.ts';
 import type { RJSFSchema, ValidatorType } from '../../src/index.ts';
 import { getFirstMatchingOption } from '../../src/schema/index.ts';
 import { REQUIRED_ONLY_PAIR_FORM_DATA, SCHEMA_REQUIRED_ONLY_PAIR } from '../testUtils/parsedSchemaData.ts';
-import { check } from './graph/miniValidator.ts';
+import { check, miniValidator } from './graph/miniValidator.ts';
 import type { TestValidatorType } from './types.ts';
 
 /** Returns a validator that records every schema it is asked to validate and fails all of them. What the augmentation
@@ -56,6 +56,34 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
         },
       ];
       expect(getFirstMatchingOption({ validator: testValidator }, undefined, options, rootSchema)).toEqual(0);
+    });
+    // Its pointer reads the data around the value, which the option checked on its own can't reach
+    it.each<[string, RJSFSchema]>([
+      ['as written', { const: { $data: '1/email' } }],
+      ['a $ref names', { $ref: '#/definitions/same' }],
+    ])('takes a $data option %s, never validated alone, only where no other option matches', (_, dataOption) => {
+      const { validated, validator } = recordingValidator();
+      const options: RJSFSchema[] = [{ const: 'none' }, dataOption];
+      const root: RJSFSchema = {
+        definitions: { same: { const: { $data: '1/email' } } },
+        type: 'string',
+        oneOf: options,
+      };
+      expect(getFirstMatchingOption({ validator }, 'reader@example.com', options, root)).toEqual(1);
+      expect(validated).toHaveLength(1);
+      expect(getFirstMatchingOption({ validator: miniValidator() }, 'none', options, root)).toEqual(0);
+    });
+    // One with no `type` is no object or array either, see `constIsDataReference()`
+    it.each<[string, RJSFSchema]>([
+      ['whose type rejects', { type: 'string', const: { $data: '1/email' } }],
+      ['with no type for', { const: { $data: '1/email' } }],
+    ])('takes no $data option %s object data', (_, dataOption) => {
+      const options: RJSFSchema[] = [
+        { type: 'number' },
+        { type: 'object', properties: { a: { type: 'number' } }, required: ['a'] },
+        dataOption,
+      ];
+      expect(getFirstMatchingOption({ validator: miniValidator() }, { b: 1 }, options, { oneOf: options })).toEqual(0);
     });
     it('scores an option of the root that states no required by a pointer to it', () => {
       const { validated, validator } = recordingValidator();

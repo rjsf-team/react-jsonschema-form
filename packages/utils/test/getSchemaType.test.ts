@@ -125,6 +125,14 @@ const cases: { schema: object; expected: string | undefined }[] = [
     schema: {},
     expected: undefined,
   },
+  {
+    schema: { const: { $data: '1/email' } },
+    expected: undefined,
+  },
+  {
+    schema: { const: { $data: 1 } },
+    expected: 'object',
+  },
 ];
 
 describe('getSchemaType()', () => {
