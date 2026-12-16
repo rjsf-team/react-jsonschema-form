@@ -8307,6 +8307,73 @@ describe('oneOf with a precompiled validator', () => {
       },
     );
 
+    it("offers every option's values where the shown option pins it through a then met for the data", async () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { size: { type: 'string' }, t2: { type: 'boolean' } },
+          oneOf: [
+            { properties: { size: { enum: ['a1', 'a2'] } } },
+            {
+              properties: { size: { type: 'string' } },
+              if: { properties: { t2: { const: true } }, required: ['t2'] },
+              then: { properties: { size: { enum: ['b1', 'b2'] } } },
+            },
+          ],
+        },
+        uiSchema: { oneOf: [{}, { size: { 'ui:enumNames': ['B one', 'B two'] } }] },
+        formData: { t2: true, size: 'b1' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['a1', 'a2', 'B one', 'B two']);
+      expect(select.selectedOptions[0]).toHaveTextContent('B one');
+      await user.click(elementOf(node, 'input#root_t2'));
+      expect(elementOf(node, '#root_size')).toBeInstanceOf(HTMLInputElement);
+    });
+
+    it.each<[string, RJSFSchema]>([
+      ['a then', { properties: { kind: {}, a: { type: 'string' } }, if: {}, then: { properties: { kind: false } } }],
+      ['an allOf entry', { properties: { kind: {}, a: { type: 'string' } }, allOf: [{ properties: { kind: false } }] }],
+      ['its declaration', { properties: { kind: false, a: { type: 'string' } } }],
+    ])(
+      'keeps the input of a property the only option sets false through %s, so its value can be cleared',
+      async (_, option) => {
+        const { node, onSubmit } = createFormComponent({
+          schema: { type: 'object', properties: { kind: { type: 'string', default: 'k' } }, oneOf: [option] },
+        });
+        const kind = elementOf(node, 'input#root_kind', HTMLInputElement);
+        expect(kind).toHaveValue('k');
+        await user.clear(kind);
+        await user.type(elementOf(node, 'input#root_a'), 'z');
+        await submitForm(node, user);
+        expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: { a: 'z' } }), expect.anything());
+      },
+    );
+
+    it("names an enum of every option's values by the ui:title of the shown option's untitled constants", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { size: { type: 'string' } },
+          oneOf: [
+            { properties: { size: { oneOf: [{ const: 'xs' }, { const: 's' }] } } },
+            { properties: { size: { enum: ['l', 'xl'] } } },
+          ],
+        },
+        uiSchema: {
+          oneOf: [{ size: { oneOf: [{ 'ui:title': 'Extra small' }, { 'ui:options': { title: 'Small one' } }] } }, {}],
+        },
+        formData: { size: 'xs' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual([
+        'Extra small',
+        'Small one',
+        'l',
+        'xl',
+      ]);
+    });
+
     it("names values sharing a string form by the shown option's ui:enumNames in order", () => {
       const { node } = createFormComponent({
         schema: { type: 'object', properties: { size: {} }, oneOf: [{ properties: { size: { enum: [1, '1'] } } }] },
@@ -8314,6 +8381,24 @@ describe('oneOf with a precompiled validator', () => {
       });
       const select = elementOf(node, 'select#root_size', HTMLSelectElement);
       expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['number one', 'string one']);
+    });
+
+    it("names no value of the select of every option's values by a ui:enumNames array of an option listing constants", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { size: { type: 'string' } },
+          oneOf: [
+            { properties: { size: { enum: ['l', 'xl'] } } },
+            { properties: { size: { oneOf: [{ const: 'xs' }, { const: 's' }] } } },
+          ],
+        },
+        uiSchema: { oneOf: [{}, { size: { 'ui:enumNames': ['Extra small', 'Small one'] } }] },
+        formData: { size: 'xs' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      // The option's own list of constants reads no `ui:enumNames`, so the array has no values to name
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['l', 'xl', 'xs', 's']);
     });
 
     it("labels every option's constants with the shown option's ui:enumNames map", () => {

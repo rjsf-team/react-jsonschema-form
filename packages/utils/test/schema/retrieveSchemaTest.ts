@@ -10278,6 +10278,51 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(asWritten(retrieveProperty(testValidator, field, 'a', schema, undefined))).toEqual(expected);
       });
 
+      it.each<[string, RJSFSchema[], unknown, RJSFSchema]>([
+        ['its declaration', [{ properties: { a: false } }], {}, { title: 'A', not: {} }],
+        ['its declaration, while the data holds a value', [{ properties: { a: false } }], { a: 'x' }, { title: 'A' }],
+        [
+          'a then, while the data holds a value',
+          [{ properties: { a: {} }, if: {}, then: { properties: { a: false } } }],
+          { a: 'x' },
+          { title: 'A' },
+        ],
+        [
+          'its declaration, where another option declares it',
+          [{ properties: { a: false } }, { properties: { a: { type: 'string' } } }],
+          {},
+          { title: 'A' },
+        ],
+      ])(
+        'is met with the false the selected option sets it to by %s only as that says',
+        (_, options, data, expected) => {
+          const schema: RJSFSchema = { type: 'object', properties: { a: { title: 'A' } }, oneOf: options };
+          const field = retrieveSchema({ validator: testValidator }, schema, schema, data, false, 0);
+          expect(asWritten(retrieveProperty(testValidator, field, 'a', schema, data))).toEqual(expected);
+        },
+      );
+
+      it('meets the false the selected option sets it to again once the data holds no value for it', () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { a: { title: 'A' } },
+          oneOf: [{ properties: { a: false } }],
+        };
+        const propertyFor = (data: object) =>
+          asWritten(
+            retrieveProperty(
+              testValidator,
+              retrieveSchema({ validator: testValidator }, schema, schema, data, false, 0),
+              'a',
+              schema,
+              data,
+            ),
+          );
+        expect(propertyFor({ a: 'x' })).toEqual({ title: 'A' });
+        expect(propertyFor({})).toEqual({ title: 'A', not: {} });
+        expect(propertyFor({ a: 'x' })).toEqual({ title: 'A' });
+      });
+
       it.each<[string, RJSFSchema, string[] | undefined]>([
         ['a const', { const: 'a' }, undefined],
         ['an enum', { enum: ['a', 'b'] }, ['a', 'b', 'z']],
@@ -10534,7 +10579,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         });
       });
 
-      it("offers no values where only a branch of the selected option pins it for the data and another option's differs", () => {
+      it("offers every option's values where only a branch of the selected option pins it for the data", () => {
         const schema: RJSFSchema = {
           type: 'object',
           properties: { kind: { type: 'string' }, z: { type: 'string' } },
@@ -10550,9 +10595,7 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         testValidator.setReturnValues({ isValid: (subschema, data, root) => check(subschema, data, root) });
         try {
           const field = retrieveSchema({ validator: testValidator }, schema, schema, { z: 'x' }, false, 0);
-          // Read without the data, the selected option doesn't pin it, so the field doesn't turn into a select as `z` is
-          // edited
-          expect(retrieveProperty(testValidator, field, 'kind', schema, undefined).enum).toBeUndefined();
+          expect(retrieveProperty(testValidator, field, 'kind', schema, undefined).enum).toEqual(['k1', 'k2', 'k3']);
         } finally {
           testValidator.reset?.();
         }

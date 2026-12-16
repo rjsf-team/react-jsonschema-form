@@ -869,6 +869,18 @@ function collapsesAsBefore<S extends StrictRJSFSchema, F extends FormContextType
   return (data) => collapses(input.graph, buildPlan({ ...input, data: valueOf(data, key) }), position) === collapsed;
 }
 
+/** The check that a memoized view still holds for data that holds a value at `key`, or none, as the data the view was
+ * built for did, which decides whether the field meets a `false` the shown option sets the property to (see
+ * `optionPropertySeeds()`). Built outside `buildView()` for the reason `collapsesAsBefore()` is.
+ *
+ * @param key - The property's name
+ * @param held - Whether the data the view was built for held a value at `key`
+ * @returns - The check, which takes the object's data
+ */
+function holdsValueAsBefore(key: string, held: boolean): (data: unknown) => boolean {
+  return (data) => (valueOf(data, key) !== undefined) === held;
+}
+
 /** The check that a memoized view still holds for data whose `key` property is built as the property view built for
  * the data the view was built for. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
  *
@@ -1110,7 +1122,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       }
       // A property its patterns are merged into is not the subschema it was declared as, so it is handed out merged
       const { edge, patterned } = found;
-      const shared = optionSeedsAt?.(key);
+      const shared = optionSeedsAt?.(key, (held) => holds.push(holdsValueAsBefore(key, held)));
       const keyGraph = shared?.graph ?? graph;
       const propertySeeds = shared ? [...found.seeds, ...shared.seeds] : found.seeds;
       // One an `additionalProperties` reads, or one below a key a pattern or `additionalProperties` reads, holds the
@@ -1497,7 +1509,9 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
   data: unknown,
   selectedOption: number | undefined,
   policy: PlanPolicy<S>,
-): ((key: string) => { graph: SchemaGraph<S>; seeds: Seed[] } | undefined) | undefined {
+):
+  | ((key: string, readsValue: (held: boolean) => void) => { graph: SchemaGraph<S>; seeds: Seed[] } | undefined)
+  | undefined {
   const xxxOf = selectedOption === undefined ? undefined : getXxxOfOptions<S>(merged);
   const option: unknown = xxxOf?.options[selectedOption!];
   if (!xxxOf || !isSchemaObject<S>(option) || !rendersOwnFieldBesideOption<S>(merged, option)) {
@@ -1505,11 +1519,11 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
   }
   const { graph, node } = optionNode(plan, xxxOf.key, selectedOption!, option);
   const optionPlan = buildPlan({ context, graph, seeds: [{ node, refPath: [] }], data, policy });
-  // The other options are read without the data, so whether they differ in a property's pins is the schema's to say,
-  // and a field doesn't turn from a select to a text input as its data changes. The selected option's pins are read
-  // off the declaration the field is met with, so a pin a branch of it adds for the data stays the option's too
+  // The other options are read without the data, so whether they differ in a property's pins is the schema's to say
+  // whatever other fields hold. The selected option's pins are read off the declaration the field is met with, so a
+  // pin a branch of it adds for the data stays the option's too
   const unread: ({ graph: SchemaGraph<S>; plan: MergePlan<S> } | undefined)[] = [];
-  const pinsAt = (index: number, key: string) => {
+  const declaredAt = (index: number, key: string) => {
     const raw = xxxOf.options[index];
     if (!(index in unread) && isSchemaObject<S>(raw)) {
       const at = optionNode(plan, xxxOf.key, index, raw);
@@ -1520,7 +1534,10 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       };
     }
     const at = unread[index];
-    const seeds = at ? declaredSeeds(at.graph, at.plan, key) : [];
+    return { at, seeds: at ? declaredSeeds(at.graph, at.plan, key) : [] };
+  };
+  const pinsAt = (index: number, key: string) => {
+    const { at, seeds } = declaredAt(index, key);
     return at && seeds.length > 0
       ? pinsOf(buildPlan({ context, graph: at.graph, seeds, data: undefined, policy }).schema)
       : {};
@@ -1531,10 +1548,25 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       ? buildPlan({ context, graph: plan.graph, seeds, data: undefined, policy }).schema
       : undefined;
   };
-  return (key) => {
+  return (key, readsValue) => {
+    // A `false` the option sets it to, by its declaration or as a `then` of it can for the data, leaves the field nothing
+    // to render while the data holds no value for it and no other option declares it. A value the data holds keeps its
+    // input so the user can clear it, and so does another option's declaration, as the value then tells the options
+    // apart and typing it switches to the one accepting it (#5982)
+    const keepsInput = () => {
+      if (xxxOf.options.some((_, index) => index !== selectedOption && declaredAt(index, key).seeds.length > 0)) {
+        return true;
+      }
+      const held = valueOf(data, key) !== undefined;
+      readsValue(held);
+      return held;
+    };
     const seeds = declaredSeeds(graph, optionPlan, key);
     if (seeds.length === 0) {
-      return undefined;
+      const forbidding = keepsInput() ? [] : declaredSeeds(graph, optionPlan, key, true);
+      return forbidding.length === 0
+        ? undefined
+        : { graph, seeds: forbidding.map((seed) => ({ ...seed, scope: [`b${node}`, ...(seed.scope ?? [])] })) };
     }
     const declared =
       xxxOf.options.length > 1 ? buildPlan({ context, graph, seeds, data: undefined, policy }).schema : ({} as S);
@@ -1543,18 +1575,18 @@ function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextTy
       Object.keys(pins).length > 0 &&
       xxxOf.options.some((_, index) => index !== selectedOption && !samePins(pinsAt(index, key), pins));
     const step = `${differ ? OPTION_PROPERTY_STEP : 'b'}${node}`;
-    // A `false` the option sets it to, as a `then` of it can for the data, leaves the field nothing to render, but one
-    // an option of several differing in it writes only rejects that option's value, which stays editable (#5982)
-    const scoped = (differ ? seeds : declaredSeeds(graph, optionPlan, key, true)).map((seed) => ({
+    const scoped = (differ || keepsInput() ? seeds : declaredSeeds(graph, optionPlan, key, true)).map((seed) => ({
       ...seed,
       scope: [step, ...(seed.scope ?? [])],
     }));
     // Where every option pins the property and one of them to several values, the field offers all of them, so the
     // user still picks from a select and picking another option's value switches to it. A single `const` apiece stays
-    // an editable discriminator (#5982). Every option, the selected one too, is read without the data, so the field
-    // doesn't flip between a select and a text input as other fields change, and values of several types, which one
-    // field type can't hold, offer none
-    const allPins = differ ? xxxOf.options.map((_, index) => pinsAt(index, key)) : [];
+    // an editable discriminator (#5982). The other options are read without the data, so their pins don't change as
+    // other fields do, and the selected one as the field meets it, so a pin a branch of it adds for the data counts.
+    // Values of several types, which one field type can't hold, offer none
+    const allPins = differ
+      ? xxxOf.options.map((_, index) => (index === selectedOption ? pins : pinsAt(index, key)))
+      : [];
     const lists = allPins.map(pinnedValues);
     if (!lists.every(Boolean) || !lists.some((values) => values!.length > 1)) {
       return { graph, seeds: scoped };
