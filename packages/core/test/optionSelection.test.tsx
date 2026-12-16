@@ -5013,6 +5013,38 @@ describe('option selection as form state', () => {
       }
     });
 
+    it.each<[string, RJSFSchema, RJSFSchema]>([
+      [
+        'an anyOf of required lists',
+        { properties: { a: string, b: string }, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
+        { properties: { a: { type: 'number' } } },
+      ],
+      [
+        'a closed object under minProperties',
+        { properties: { k: string, a: string }, additionalProperties: false, minProperties: 1 },
+        { properties: { k: { type: 'number' } } },
+      ],
+    ])('offers a pair of $refs disputing a property %s can go without', (_, own, other) => {
+      const { node } = createFormComponent({
+        schema: {
+          definitions: {
+            Own: { title: 'Own', type: 'object', ...own },
+            Other: { title: 'Other', type: 'object', ...other },
+          },
+          type: 'object',
+          properties: {
+            p: {
+              type: 'object',
+              oneOf: [{ $ref: '#/definitions/Own' }],
+              allOf: [{ oneOf: [{ $ref: '#/definitions/Other' }, { title: 'any' }] }],
+            },
+          },
+        },
+      });
+      const select = selectOf(node, 'root_p__oneof_select');
+      expect([...select.options].map(({ text }) => text)).toEqual(['Own, Other', 'Own, any']);
+    });
+
     it("labels an option a then only relabels as it is headed, without the then's ui:definitions entry", () => {
       const option: RJSFSchema = { type: 'object', properties: { a: string } };
       const p: RJSFSchema = { type: 'object', oneOf: [A], if: true, then: { oneOf: [X] } };

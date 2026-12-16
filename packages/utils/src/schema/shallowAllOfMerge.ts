@@ -1247,6 +1247,9 @@ function namesFromRoot(option: JSONSchema7, resolve?: ResolveRef): boolean {
 
 type DefinitionPair = [JSONSchema7Definition, JSONSchema7Definition];
 
+/** The keys each subschema a pair went without took, see `mustHoldIn()` */
+export type GoneWithout = ((name: string) => boolean)[];
+
 const PROPERTY_MAPS = ['properties', 'patternProperties'];
 const ITEM_KEYWORDS = ['prefixItems', 'items', 'additionalItems', 'unevaluatedItems'];
 
@@ -1304,14 +1307,15 @@ function describedAt(paths: readonly UiPath[], keyword: string, key?: string): U
 }
 
 /** Returns whether data meeting `sides` and `beside` has to hold the subschema both sides declare under `keyword`, at
- * `key` of it: a property they require, an item within the least number of items they take, a pattern or the extra keys
- * taking a key they require, or either of those where they take a least number of keys. What an inline `allOf`,
- * `anyOf` or `oneOf` member asks counts, as does a key a `dependencies` or `dependentRequired` array lists, and each
- * property a closed object declares where it takes a least number of keys. shortcut: an `if`/`then`, a `not`, a
- * `propertyNames`, a schema dependency or a member behind a `$ref` forcing a subschema isn't read; upgrade if a pair one
- * of those forces is offered
+ * `key` of it: an item within the least number of items they take, a pattern or the extra keys where they take a least
+ * number of keys, or a key data can't go without along with those the check let go before: one they require, one each
+ * member of an inline `anyOf` or `oneOf` asks for, any inline `allOf` member asks for, or a `dependencies` or
+ * `dependentRequired` array lists, or one a closed object without patterns can't hold its least number of keys without.
+ * The check is asked of each subschema a pair goes without, and keeps the pair to them in `goneWithout`, which every
+ * check of one pair shares. shortcut: an `if`/`then`, a `not`, a `propertyNames`, a schema dependency or a member behind
+ * a `$ref` forcing a subschema isn't read; upgrade if a pair one of those forces is offered
  */
-function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[]) {
+function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[], goneWithout: GoneWithout = []) {
   const withMembers = (schema: JSONSchema7): JSONSchema7[] => [
     schema,
     ...[schema.allOf, schema.anyOf, schema.oneOf].flatMap((members = []) =>
@@ -1319,6 +1323,29 @@ function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[
     ),
   ];
   const held = [...sides, ...beside].flatMap(withMembers);
+  const needs = (schema: JSONSchema7, gone: (name: string) => boolean): boolean => {
+    const named = [
+      schema.required,
+      ...[schema.dependencies, Reflect.get(schema, 'dependentRequired')].flatMap((map) =>
+        isObject(map) ? Object.values(map) : [],
+      ),
+    ]
+      .filter((list): list is string[] => Array.isArray(list))
+      .flat();
+    const neededBy = (member: JSONSchema7Definition) =>
+      member === false || (isSchemaObject(member) && needs(member, gone));
+    return (
+      named.some(gone) ||
+      ((schema.minProperties ?? 0) > 0 &&
+        [schema.additionalProperties, Reflect.get(schema, 'unevaluatedProperties')].includes(false) &&
+        schema.patternProperties === undefined &&
+        Object.keys({ ...schema.properties }).filter((name) => !gone(name)).length < schema.minProperties!) ||
+      (schema.allOf ?? []).some(neededBy) ||
+      [schema.anyOf, schema.oneOf].some(
+        (members) => members !== undefined && members.length > 0 && members.every(neededBy),
+      )
+    );
+  };
   const least = Math.max(
     0,
     ...held.map((schema) =>
@@ -1332,32 +1359,28 @@ function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[
         ['prefixItems', 'items'].map((keyword): unknown => Reflect.get(side, keyword)).find(Array.isArray)?.length ?? 0,
     ),
   );
-  const keys = held.flatMap((schema) =>
-    [
-      schema.required,
-      ...[schema.dependencies, Reflect.get(schema, 'dependentRequired')].flatMap((map) =>
-        isObject(map) ? Object.values(map) : [],
-      ),
-      (schema.minProperties ?? 0) > 0 &&
-        [schema.additionalProperties, Reflect.get(schema, 'unevaluatedProperties')].includes(false) &&
-        Object.keys({ ...schema.properties }),
-    ]
-      .filter((list): list is string[] => Array.isArray(list))
-      .flat(),
-  );
   const takesKeys = held.some(({ minProperties = 0 }) => minProperties > 0);
   return (keyword: string, key?: string): boolean => {
     if (ITEM_KEYWORDS.includes(keyword)) {
       return least > Number(key ?? positions);
     }
-    if (keyword === 'properties') {
-      return keys.includes(key as string);
+    if (keyword !== 'properties' && takesKeys) {
+      return true;
     }
-    const takes = (name: string) =>
-      keyword === 'patternProperties'
+    const takes = (name: string) => {
+      if (keyword === 'properties') {
+        return name === key;
+      }
+      return keyword === 'patternProperties'
         ? patternRegExp(key as string).test(name)
-        : !sides.some((side) => takesKey(side, name));
-    return takesKeys || keys.some(takes);
+        : sides.some((side) => !takesKey(side, name));
+    };
+    const gone = [...goneWithout, takes];
+    if ([...sides, ...beside].some((schema) => needs(schema, (name) => gone.some((was) => was(name))))) {
+      return true;
+    }
+    goneWithout.push(takes);
+    return false;
   };
 }
 
@@ -1372,8 +1395,9 @@ export function withoutConflicts(
   beside: readonly JSONSchema7[] = [],
   disputed: UiPath[] = [],
   paths: readonly UiPath[] = [[]],
+  goneWithout: GoneWithout = [],
 ): JSONSchema7 {
-  const mustHold = mustHoldIn([left, right], beside);
+  const mustHold = mustHoldIn([left, right], beside, goneWithout);
   return withEachShared(left, right, (one, other, keyword, key) => {
     if (canMerge([one, other])) {
       return [one, other];
@@ -1421,6 +1445,7 @@ function withRefRead(
   beside: readonly JSONSchema7[] = [],
   reading: readonly string[] = [],
   nested: UiPath[] = [],
+  goneWithout: GoneWithout = [],
 ): DefinitionPair {
   if (!isSchemaObject(left) || !isSchemaObject(right)) {
     return [left, right];
@@ -1430,9 +1455,9 @@ function withRefRead(
   const pair = `${left.$ref} ${right.$ref}`;
   // A subschema whose conflict sits behind a `$ref` of its own is left out where data can go without it, as
   // `withoutConflicts()` leaves one out
-  const meetSharedIn =
-    (sides: readonly JSONSchema7[]) =>
-    (one: JSONSchema7Definition, another: JSONSchema7Definition, keyword: string, key?: string) => {
+  const meetSharedIn = (sides: readonly JSONSchema7[]) => {
+    const mustHold = mustHoldIn(sides, beside, goneWithout);
+    return (one: JSONSchema7Definition, another: JSONSchema7Definition, keyword: string, key?: string) => {
       try {
         // What is left out below is left out of the entries describing this schema too, under the subschema's path
         const inner: UiPath[] = [];
@@ -1440,13 +1465,14 @@ function withRefRead(
         nested.push(...describedAt([[]], keyword, key).flatMap((at) => inner.map((path) => [...at, ...path])));
         return met;
       } catch (error) {
-        if (isBranch || mustHoldIn(sides, beside)(keyword, key)) {
+        if (isBranch || mustHold(keyword, key)) {
           throw error;
         }
         nested.push(...describedAt([[]], keyword, key));
         return [one, true] as DefinitionPair;
       }
     };
+  };
   const bothNamed = left.$ref !== undefined && right.$ref !== undefined;
   // A branch's option naming a `$ref` the field's doesn't leaves the pair that `$ref`
   if (left.$ref !== right.$ref && (bothNamed || !isBranch) && !reading.includes(pair)) {
@@ -1467,7 +1493,7 @@ function withRefRead(
       const disputes = [...disputesOf(keepsLeft ? right : left)];
       let read = keepsLeft ? rightRead : leftRead;
       if (!meets) {
-        read = isBranch ? read : withoutConflicts(leftRead, rightRead, beside, nested);
+        read = isBranch ? read : withoutConflicts(leftRead, rightRead, beside, nested, [[]], goneWithout);
         if (!canMerge([leftRead, read])) {
           throw new Error('The definitions of the two options conflict');
         }
@@ -1615,7 +1641,8 @@ function withAnnotationsOf(merged: JSONSchema7Definition, branch: unknown): JSON
  * never opens one; the merge that later meets one of `unchecked`, those of them not reached through a `$ref`, holding a
  * `$ref` sees the property as the pair left it. `nested` merges the pairs of a list both hold, by default as this does.
  * With `isBranch`, `right` is a `then`, `else` or `dependencies` option, whose annotations win, its definition's and
- * those of the options inside it too, and whose lists keep a pair equal to another
+ * those of the options inside it too, and whose lists keep a pair equal to another. `goneWithout` is shared with the
+ * other checks of the pair, see `mustHoldIn()`
  */
 export function mergedPair(
   left: JSONSchema7Definition,
@@ -1625,9 +1652,10 @@ export function mergedPair(
   resolve?: ResolveRef,
   nested: Parameters<typeof mergeOptionLists>[3] = mergedPair,
   isBranch = false,
+  goneWithout: GoneWithout = [],
 ): JSONSchema7Definition | undefined {
   try {
-    const read = withRefRead(left, right, resolve, isBranch, outside);
+    const read = withRefRead(left, right, resolve, isBranch, outside, [], [], goneWithout);
     const objects = read.filter((entry) => typeof entry !== 'boolean');
     const merged = withoutClosedAdditionalProperties(
       mergeArrayOfSchemaDefinitions(read),

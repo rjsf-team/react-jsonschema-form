@@ -54,7 +54,7 @@ import shallowAllOfMerge, {
   takesKey,
   withoutInPlaceKeys,
 } from '../shallowAllOfMerge.ts';
-import type { KeepsOpen, ResolveRef } from '../shallowAllOfMerge.ts';
+import type { GoneWithout, KeepsOpen, ResolveRef } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
@@ -1437,13 +1437,15 @@ function conjoinedPair(
   if (meetsNothing(left, right, resolve, [])) {
     return undefined;
   }
-  const pair = mergedPair(left, right, outside, unchecked, resolve, conjoinedPair);
+  // What one merge of the pair goes without the others are checked against too
+  const gone: GoneWithout = [];
+  const pair = mergedPair(left, right, outside, unchecked, resolve, conjoinedPair, false, gone);
   if (pair !== undefined || !isObject(left) || !isObject(right)) {
     return pair;
   }
   // The merge rejects a conflict over a property data can leave out too, so the pair is merged again without those
-  const rest = withoutConflicts(left, right, outside);
-  return rest === right ? undefined : mergedPair(left, rest, outside, unchecked, resolve, conjoinedPair);
+  const rest = withoutConflicts(left, right, outside, [], [[]], gone);
+  return rest === right ? undefined : mergedPair(left, rest, outside, unchecked, resolve, conjoinedPair, false, gone);
 }
 
 /** Returns the schemas beside the `keyword` lists of `schemas` that can close a property of a pair of their options:

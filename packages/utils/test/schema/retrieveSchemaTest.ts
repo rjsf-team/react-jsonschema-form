@@ -2363,6 +2363,51 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { properties: { k: { type: 'number' } } },
         false,
       ],
+      [
+        'a property an anyOf of required lists can go without',
+        { properties: { a: string, b: string }, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
+        { properties: { a: { type: 'number' } } },
+        true,
+      ],
+      [
+        'a property every member of an anyOf requires',
+        { properties: { k: string, a: string }, anyOf: [{ required: ['k'] }, { required: ['k', 'a'] }] },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property of a closed object left another to hold',
+        { properties: { k: string, a: string }, additionalProperties: false, minProperties: 1 },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
+        'the properties of a closed object that has to hold two keys',
+        { properties: { k: string, a: string }, additionalProperties: false, minProperties: 2 },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
+        'the properties an anyOf of required lists names, one behind a $ref',
+        {
+          properties: { a: { $ref: '#/definitions/Text' }, b: string },
+          anyOf: [{ required: ['a'] }, { required: ['b'] }],
+        },
+        { properties: { a: { $ref: '#/definitions/Num' }, b: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property an anyOf beside a false member requires',
+        { properties: { a: string }, anyOf: [false, { required: ['a'] }] },
+        { properties: { a: { type: 'number' } } },
+        false,
+      ],
+      [
+        'extra keys taking a required property the other option declares',
+        { properties: { x: string }, additionalProperties: string },
+        { additionalProperties: { type: 'number' }, required: ['x'] },
+        false,
+      ],
     ])("keeps an allOf entry's pair conflicting over %s only where data can go without", (_, own, other, isKept) => {
       const any: RJSFSchema = { title: 'any' };
       expect(optionsOf(under.allOf([own], [other, any]))).toHaveLength(isKept ? 2 : 1);
