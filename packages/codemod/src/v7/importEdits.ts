@@ -1,6 +1,6 @@
 import type { ASTPath, Collection, ImportDeclaration, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, nameOf } from './ast.ts';
+import { bindingOf, nameOf, referencesOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import type { Edits } from './edits.ts';
 
@@ -111,17 +111,35 @@ export function typeImportOf(j: JSCodeshift, path: ASTPath, typeName: unknown) {
   return undefined;
 }
 
-/** How many times a file names each identifier outside its imports, types and JSX included */
-function nameCounts(j: JSCodeshift, root: Collection): Map<string, number> {
-  const imports = root.find(j.ImportDeclaration).nodes().map(rangeOf);
-  const counts = new Map<string, number>();
-  for (const node of [...root.find(j.Identifier).nodes(), ...root.find(j.JSXIdentifier).nodes()]) {
-    const [at] = rangeOf(node);
-    if (!imports.some(([start, end]) => start <= at && at < end)) {
-      counts.set(node.name, (counts.get(node.name) ?? 0) + 1);
+/** Whether an identifier names a type, which no value binding `bindingOf` finds can shadow */
+const isTypeName = (j: JSCodeshift, path: ASTPath): boolean =>
+  j.TSTypeReference.check(path.parent?.node) ||
+  j.TSExpressionWithTypeArguments.check(path.parent?.node) ||
+  (j.TSQualifiedName.check(path.parent?.node) && path.parent.node.left === path.node);
+
+/**
+ * The local names of the `@rjsf` imports a file reads, in types and JSX too. Keyed by name alone, since a transform may
+ * move an import to another path, as `@rjsf/utils/lib/types` to `@rjsf/utils`
+ */
+function readImports(j: JSCodeshift, root: Collection): Set<string> {
+  const read = new Set<string>();
+  root.find(j.ImportDeclaration).forEach((declaration) => {
+    if (!String(declaration.node.source.value).startsWith('@rjsf/')) {
+      return;
     }
-  }
-  return counts;
+    j(declaration)
+      .find(j.Identifier)
+      .filter((path) => path.name === 'local')
+      .forEach((local) => {
+        const { name } = local.node;
+        // A reference `bindingOf` can't resolve may be the import's, so it counts, and the import stays
+        const uses = referencesOf(j, local, true).filter(({ parent }) => !j.ImportSpecifier.check(parent?.node));
+        if (uses.length > 0 || root.find(j.Identifier, { name }).some((path) => isTypeName(j, path))) {
+          read.add(name);
+        }
+      });
+  });
+  return read;
 }
 
 /**
@@ -129,8 +147,8 @@ function nameCounts(j: JSCodeshift, root: Collection): Map<string, number> {
  * `Form` once `Ref<Form<T, RJSFSchema>>` is `Ref<FormRef<T>>`. A name the file already left unused stays.
  */
 export function removeOrphanedImports(j: JSCodeshift, before: Collection, after: Collection, edits: Edits) {
-  const usedBefore = nameCounts(j, before);
-  const usedAfter = nameCounts(j, after);
+  const readBefore = readImports(j, before);
+  const readAfter = readImports(j, after);
   after.find(j.ImportDeclaration).forEach(({ node: declaration }) => {
     if (!String(declaration.source.value).startsWith('@rjsf/')) {
       return;
@@ -138,8 +156,8 @@ export function removeOrphanedImports(j: JSCodeshift, before: Collection, after:
     const specifiers = declaration.specifiers ?? [];
     const orphaned = new Set(
       specifiers.filter((specifier) => {
-        const local = nameOf(specifier.local);
-        return local !== undefined && usedBefore.has(local) && !usedAfter.has(local);
+        const local = nameOf(specifier.local) ?? '';
+        return readBefore.has(local) && !readAfter.has(local);
       }),
     );
     if (orphaned.size === 0) {
@@ -162,8 +180,9 @@ export function removeOrphanedImports(j: JSCodeshift, before: Collection, after:
         // `import Form, { X }` keeps `import { X }`, up to its brace or the `*` of a namespace
         edits.replace({ start, end: headEnd + rest.search(/[{*]/) }, '');
       } else if (namedOrphaned.length === named.length) {
-        // `import Form, { X }` keeps `import Form`
-        edits.replace({ start: headEnd, end: headEnd + rest.indexOf('}') + 1 }, '');
+        // `import Form, { X }` and `import Form, * as Core` keep `import Form`
+        const end = named.length > 0 ? headEnd + rest.indexOf('}') + 1 : rangeOf(specifiers[1])[1];
+        edits.replace({ start: headEnd, end }, '');
         return;
       }
     }

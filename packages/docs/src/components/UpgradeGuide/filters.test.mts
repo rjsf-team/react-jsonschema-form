@@ -151,6 +151,7 @@ describe('toMarkdownDocument', () => {
     assert.doesNotMatch(markdown, /uses: \[form\]/);
     assert.match(markdown, /Ids change\.\n\n## Detect\n\nIds\.\n$/);
     assert.doesNotMatch(markdown, /codemod/);
+    assert.match(markdown, /^> .* The entries start from the latest 6\.x release, so upgrade to that first/);
   });
 
   it("cites the page and lists each entry's affects, deprecation, packages, warning, codemod and source", () => {

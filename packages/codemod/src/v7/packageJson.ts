@@ -96,9 +96,6 @@ function allowsNoV7(alternative: string) {
   );
 }
 
-/** A v6 prerelease in a range, such as `6.0.0-beta.10`, which the guide doesn't cover the changes since */
-const V6_PRERELEASE = /(?<![\d.])6\.\d+\.\d+-[\w.]+/;
-
 /** What a patch of a v6 `@rjsf` package is reported with, since it has to be made again for v7 to install */
 const PATCH_NOTE = `make the patch again against \`${RAISED_TO}\``;
 
@@ -171,6 +168,20 @@ const NODE_MINORS: Record<number, number> = { 22: 18, 24: 11 };
 export const nodeSupports = ([major, minor]: Version) =>
   major >= 26 || (major in NODE_MINORS && minor >= NODE_MINORS[major]);
 const printed = (version: Version) => version.join('.');
+
+/** An exact pin on a 6.x, such as `6.3.0` or `=6.0.0-beta.10`, which holds it there where a caret range may install a later one */
+const V6_PIN = /^\s*=?\s*v?(6\.(\d+)\.(\d+)(-[\w.]+)?)\s*$/;
+/** The last v6, which the guide starts from */
+const LAST_V6: Version = [6, 11, 1];
+/** The pinned 6.x before the last, whose changes since the guide doesn't cover */
+function oldV6Pin(spec: string) {
+  const [, pinned, minor, patch, prerelease] = V6_PIN.exec(spec) ?? [];
+  if (pinned === undefined) {
+    return undefined;
+  }
+  const version: Version = [6, Number(minor), Number(patch)];
+  return isBelow(version, LAST_V6) || (prerelease !== undefined && !isBelow(LAST_V6, version)) ? pinned : undefined;
+}
 
 /** Runs `package-json` over one of the files `PROJECT_FILE` matches */
 function run(source: string, file: string): TransformResult {
@@ -296,13 +307,15 @@ function run(source: string, file: string): TransformResult {
   );
   const names = new Set(dependencies.map(keyOf));
   const edits: Edit[] = [];
+  let oldPinReported = false;
   // Only a range that allows no v7 is raised, so a second run, a tag or a `workspace:` spec changes nothing
   const raise = (property: ObjectProperty & { value: StringLiteral }) => {
     const spec = property.value.value;
     const wrapper = WRAPPER.exec(spec);
-    const prerelease = V6_PRERELEASE.exec(spec)?.[0];
-    if (prerelease) {
-      const note = `\`${prerelease}\` is a v6 prerelease, and the guide covers the latest 6.x to 7; upgrade to the latest 6.x first and run your tests, or read v6's changelog for what changed since it`;
+    const pinned = oldV6Pin(spec);
+    if (pinned && !oldPinReported) {
+      oldPinReported = true;
+      const note = `this file pinned \`${pinned}\`, and the guide starts from ${printed(LAST_V6)}: before installing v7, put the \`@rjsf\` ranges back to \`^${printed(LAST_V6)}\`, install and run your tests, or read v6's changelog for what changed since \`${pinned}\``;
       report(VERSIONS, 'possible', lineOf(property), note);
     }
     if (spec.startsWith('catalog:')) {

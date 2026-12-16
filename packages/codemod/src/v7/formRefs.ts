@@ -375,9 +375,14 @@ function refTypes(context: TransformContext) {
   if (!existing && root.find(j.Identifier, { name: 'FormRef' }).length > 0) {
     flag('`FormRef` is already a name in this file');
   } else {
-    if (!existing && !addNamedImport(edits, declaration, 'FormRef', true)) {
+    const others = root
+      .find(j.ImportDeclaration, { source: { value: declaration.source.value } })
+      .nodes()
+      .filter((other) => other !== declaration);
+    if (!existing && ![declaration, ...others].some((target) => addNamedImport(edits, target, 'FormRef', true))) {
       // Such as `import type Form` or `import Form, * as Core`, which can't take a named import
-      edits.insertAfter(declaration, `\nimport type { FormRef } from ${edits.text(declaration.source)};`);
+      const semicolon = edits.text(declaration).endsWith(';') ? ';' : '';
+      edits.insertAfter(declaration, `\nimport type { FormRef } from ${edits.text(declaration.source)}${semicolon}`);
     }
     references.forEach((reference) => {
       const { node, name, typeParameters } = reference;

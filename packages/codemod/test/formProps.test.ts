@@ -1,4 +1,9 @@
+import jscodeshift from 'jscodeshift';
+
+import { applyEdits, createEdits } from '../src/v7/edits.ts';
+import { removeOrphanedImports } from '../src/v7/importEdits.ts';
 import { transformSource } from '../src/v7/index.ts';
+import { parse } from '../src/v7/parse.ts';
 
 const CORE = "import Form from '@rjsf/core';\n";
 /** Core's import with `ref` passed to a Form, which traces it to one */
@@ -311,6 +316,52 @@ describe('form-props', () => {
           .output,
       ).toBe(
         "import { type FormRef, withTheme } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\nwithTheme({});\n",
+      );
+    });
+
+    it('removes an import whose name only a shadowing parameter, an object key or a member still uses', () => {
+      const source =
+        "import Form from '@rjsf/core';\nimport { RJSFSchema } from '@rjsf/utils';\nconst r: Ref<Form<T, RJSFSchema>> = x;\nfunction f(RJSFSchema: number) { return RJSFSchema; }\nconst o = { Form: 1, a: o.Form };\n";
+      expect(fix(source).output).toBe(
+        "import { type FormRef } from '@rjsf/core';\nconst r: Ref<FormRef<T>> = x;\nfunction f(RJSFSchema: number) { return RJSFSchema; }\nconst o = { Form: 1, a: o.Form };\n",
+      );
+    });
+
+    it('keeps an import a type still names where a value of the same name shadows it', () => {
+      const source =
+        "import Form from '@rjsf/core';\nimport { UiSchema } from '@rjsf/utils';\nconst r: Ref<Form<T, UiSchema>> = x;\nfunction f() { const UiSchema = 1; const u: UiSchema = {}; }\n";
+      expect(fix(source).output).toBe(
+        "import { type FormRef } from '@rjsf/core';\nimport { UiSchema } from '@rjsf/utils';\nconst r: Ref<FormRef<T>> = x;\nfunction f() { const UiSchema = 1; const u: UiSchema = {}; }\n",
+      );
+    });
+
+    it('removes an import the run left unused after moving it off a v6 deep path', () => {
+      const { output } = transformSource(
+        "import Form from '@rjsf/core';\nimport { RJSFSchema } from '@rjsf/utils/lib/types';\nconst r: Ref<Form<T, RJSFSchema>> = x;\n",
+        { file: 'App.tsx' },
+      );
+      expect(output).toBe("import { type FormRef } from '@rjsf/core';\nconst r: Ref<FormRef<T>> = x;\n");
+    });
+
+    it('removes a namespace import the run left unused beside a default import it keeps', () => {
+      const before = "import Form, * as Core from '@rjsf/core';\nCore.x;\n<Form />;\n";
+      const after = "import Form, * as Core from '@rjsf/core';\n<Form />;\n";
+      const edits = createEdits(after);
+      removeOrphanedImports(jscodeshift, parse(before, 'App.tsx'), parse(after, 'App.tsx'), edits);
+      expect(applyEdits(after, edits.edits)).toBe("import Form from '@rjsf/core';\n<Form />;\n");
+    });
+
+    it('adds FormRef to another import of @rjsf/core before giving it a line of its own', () => {
+      expect(
+        fix(
+          "import type Form from '@rjsf/core';\nimport { withTheme } from '@rjsf/core';\nconst a = useRef<Form>(null);\n",
+        ).output,
+      ).toBe("import { type FormRef, withTheme } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\n");
+    });
+
+    it('gives FormRef’s own import line no semicolon in a file written without them', () => {
+      expect(fix("import type Form from '@rjsf/core'\nconst a = useRef<Form>(null)\n").output).toBe(
+        "import type { FormRef } from '@rjsf/core'\nconst a = useRef<FormRef<any>>(null)\n",
       );
     });
 
