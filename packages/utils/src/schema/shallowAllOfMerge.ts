@@ -1558,6 +1558,41 @@ function keywordsOf(parts: readonly JSONSchema7[]): JSONSchema7 {
   return { ...(mergeArrayOfSchemaDefinitions(keywords.length > 0 ? keywords : [{}]) as JSONSchema7) };
 }
 
+/** What reading a pair below another gave, see `withRefRead()`: the pair read, or the error the read threw, where the
+ * uiSchema describes each subschema it left out, and how many paths to it and the pairs below it it read
+ */
+interface PairRead {
+  met?: DefinitionPair;
+  error?: unknown;
+  inner: UiPath[];
+  paths: number;
+}
+
+/** How many paths to the pairs below a pair `withRefRead()` reads: each path's read is merged into the pair apart */
+const READ_PATHS = 1000;
+
+/** The pairs `withRefRead()` read below the pair `mergedPair()` is reading, by the place each is read in */
+const pairReads = new Map<string, PairRead>();
+/** How many more paths to a pair below it `withRefRead()` reads */
+let pathsLeft = READ_PATHS;
+
+const objectIds = new WeakMap<object, number>();
+let idCount = 0;
+
+/** Returns a number naming `value` where it is an object, whose place a relative `$ref` in it resolves against, and
+ * else `value`
+ */
+function idOf(value: unknown): unknown {
+  if (!isObject(value)) {
+    return value;
+  }
+  if (!objectIds.has(value)) {
+    idCount += 1;
+    objectIds.set(value, idCount);
+  }
+  return objectIds.get(value);
+}
+
 /** Returns `left` and `right`, where they name different `$ref`s, with the one whose annotations win, `right` where
  * `isBranch` and else `left`, read as the keywords of the definition it names, since a schema holds one `$ref` and the
  * keywords beside it win over its definition's; and so for each subschema both declare, see `withEachShared()`. Where
@@ -1587,28 +1622,49 @@ function withRefRead(
   // `withoutConflicts()` leaves one out
   const meetSharedIn = (sides: readonly JSONSchema7[]) => {
     const mustHold = mustHoldIn(sides, beside, goneWithout, resolve);
-    return (one: JSONSchema7Definition, another: JSONSchema7Definition, keyword: string, key?: string) => {
-      try {
-        // What is left out below is left out of the entries describing this schema too, under the subschema's path
-        const inner: UiPath[] = [];
-        const met = withRefRead(
-          one,
-          another,
-          resolve,
-          isBranch,
-          besideAt(beside, keyword, key),
-          [...reading, pair],
-          inner,
-        );
-        nested.push(...describedAt([[]], keyword, key, sides).flatMap((at) => inner.map((path) => [...at, ...path])));
-        return met;
-      } catch (error) {
+    return (
+      one: JSONSchema7Definition,
+      another: JSONSchema7Definition,
+      keyword: string,
+      key?: string,
+    ): DefinitionPair => {
+      const inside = besideAt(beside, keyword, key);
+      const below = [...reading, pair];
+      // A definition the pair's subschemas name in many places is read once for each place it is read the same in,
+      // rather than once for each path to it
+      const place = JSON.stringify([[one, another, ...inside].map(idOf), below]);
+      let read = pairReads.get(place);
+      // shortcut: past `READ_PATHS`, both sides hold the pair as their `allOf`, which retrieval merges where the form
+      // renders it; upgrade if a schema that wide and deep has to offer each option it lists before then
+      if ((read?.paths ?? 1) > pathsLeft) {
+        const both: JSONSchema7 = { allOf: [one, another] };
+        return [both, both];
+      }
+      if (read === undefined) {
+        const before = pathsLeft;
+        pathsLeft -= 1;
+        read = { inner: [], paths: 0 };
+        try {
+          read.met = withRefRead(one, another, resolve, isBranch, inside, below, read.inner);
+        } catch (error) {
+          read.error = error;
+        }
+        read.paths = before - pathsLeft;
+        pairReads.set(place, read);
+      } else {
+        pathsLeft -= read.paths;
+      }
+      if (read.met === undefined) {
         if (isBranch || mustHold(keyword, key)) {
-          throw error;
+          throw read.error;
         }
         nested.push(...describedAt([[]], keyword, key, sides));
-        return [one, true] as DefinitionPair;
+        return [one, true];
       }
+      // What is left out below is left out of the entries describing this schema too, under the subschema's path
+      const { inner } = read;
+      nested.push(...describedAt([[]], keyword, key, sides).flatMap((at) => inner.map((path) => [...at, ...path])));
+      return read.met;
     };
   };
   const bothNamed = left.$ref !== undefined && right.$ref !== undefined;
@@ -1804,6 +1860,8 @@ export function mergedPair(
   goneWithout: GoneWithout = [],
 ): JSONSchema7Definition | undefined {
   try {
+    pairReads.clear();
+    pathsLeft = READ_PATHS;
     const read = withRefRead(left, right, resolve, isBranch, outside, [], [], goneWithout);
     const objects = read.filter((entry) => typeof entry !== 'boolean');
     const merged = withoutClosedAdditionalProperties(

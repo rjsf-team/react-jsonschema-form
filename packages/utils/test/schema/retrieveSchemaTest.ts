@@ -3053,6 +3053,24 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const root: RJSFSchema = { definitions: { L: naming('L'), R: naming('R') }, properties: { p: field } };
       expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(1);
     });
+    it('leaves the pairs below past a budget of paths where two definitions name others under many properties', () => {
+      const definitions: Record<string, RJSFSchema> = { S0: string, N0: { type: 'number' } };
+      for (let level = 1; level <= 8; level++) {
+        for (const name of ['S', 'N']) {
+          const below = (): RJSFSchema => ({ $ref: `#/definitions/${name}${level - 1}` });
+          definitions[`${name}${level}`] = {
+            type: 'object',
+            properties: { a: below(), b: below(), c: below(), d: below() },
+            additionalProperties: below(),
+          };
+        }
+      }
+      const field: RJSFSchema = under.allOf(named('S8'), named('N8'));
+      const { oneOf } = retrieveSchema({ validator: testValidator }, field, { definitions });
+      expect(oneOf).toHaveLength(1);
+      // Each of the 5 ** 8 paths read would be merged into the option apart
+      expect(JSON.stringify(oneOf).length).toBeLessThan(100_000);
+    });
   });
   describe('the constants two lists an allOf conjoins hold (#6033)', () => {
     const retrieved = (schema: RJSFSchema, formData?: unknown) =>
