@@ -96,10 +96,10 @@ const KEY_HANDLERS = ['onKeyRename', 'onKeyRenameBlur', 'onRemoveProperty'];
 /** Whether a function or class name is capitalised, as React requires of a component */
 const isCapitalised = (name: string | undefined) => name !== undefined && /^[A-Z]/.test(name);
 
-/** Reports the uses of custom fields, widgets and templates v7 reads differently */
 /** The themes whose plan leaves every widget's label to the widget, so a `FieldTemplate` of your own draws none */
 const WIDGETS_DRAW_LABEL = new Set(['mui', 'fluentui-rc', 'chakra-ui', 'mantine']);
 
+/** Reports the uses of custom fields, widgets and templates v7 reads differently */
 export function flagComponents({ j, root, forms, theme, report }: TransformContext) {
   const { registrations, roleOf } = componentRoles(j, root);
 
@@ -708,7 +708,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     readsOf(component, 'displayLabel', (read) => {
       let note = 'read what to draw from the presentation plan, as `templateDrawsLabel()` does';
       if (theme !== null && WIDGETS_DRAW_LABEL.has(theme)) {
-        note += `; \`@rjsf/${theme}\`'s plan leaves the label to the widget, so where your widgets draw none, pass \`presentation={{ default: { label: 'template', description: 'template' } }}\` to the Form`;
+        note += `; \`@rjsf/${theme}\`'s plan leaves the label to the widget, so where your widgets draw none, declare \`{ label: 'template', description: 'template' }\` under each of their keys in the Form's \`presentation.widgets\`, not its \`default\`, which takes the theme's own widgets' labels too`;
       }
       report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
       return true;

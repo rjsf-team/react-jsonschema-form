@@ -29,11 +29,33 @@ Each field now reaches its template with a `presentation` plan that says who dra
 
 `displayLabel` is now true only where the template draws the label. In a theme whose widgets draw their own label, as `@rjsf/mui`'s, `@rjsf/fluentui-rc`'s, `@rjsf/chakra-ui`'s and `@rjsf/mantine`'s do, it is false for nearly every field, so a custom `FieldTemplate` there should no longer gate the description on it. Decide whether to draw the label through [`templateDrawsLabel()`](../../api-reference/utility-functions.md#templatedrawslabel), which reads the plan and falls back to `displayLabel` only for a template rendered without one.
 
-Those themes' plans leave the label to the widget, and some leave the description to it too, as `@rjsf/mui`'s does for its checkbox and `@rjsf/mantine`'s for every widget, so a template of yours that draws every label, beside a `BaseInputTemplate` or widgets of your own that draw none, shows no label at all. Hand the labels and descriptions to your template for the whole form instead:
+Those themes' plans leave the label to the widget, and some leave the description to it too, as `@rjsf/mui`'s does for its checkbox and `@rjsf/mantine`'s for every widget, so a template of yours that draws every label, beside a `BaseInputTemplate` or widgets of your own that draw none, shows no label for them. Hand their labels and descriptions to your template under the key of each widget that renders your component. For a `BaseInputTemplate` of yours, those are the `@rjsf/core` widgets the theme doesn't replace, and `@rjsf/mui`'s `TextareaWidget`, which renders through it. Under `@rjsf/mui` that is:
 
 ```tsx skip-check
-<Form presentation={{ default: { label: 'template', description: 'template' } }} />
+const mine = { label: 'template', description: 'template' } as const;
+
+<Form
+  presentation={{
+    widgets: {
+      TextWidget: mine,
+      PasswordWidget: mine,
+      EmailWidget: mine,
+      URLWidget: mine,
+      UpDownWidget: mine,
+      DateWidget: mine,
+      DateTimeWidget: mine,
+      TimeWidget: mine,
+      ColorWidget: mine,
+      FileWidget: mine,
+      TextareaWidget: mine,
+    },
+  }}
+/>
 ```
+
+Leave out `TextareaWidget` under `@rjsf/fluentui-rc`, and `UpDownWidget` too under `@rjsf/chakra-ui`, whose own widgets those are. Under `@rjsf/mantine` declare only `TextWidget`, `EmailWidget`, `URLWidget` and `UpDownWidget`.
+
+A `default` would hand them over for every widget, the theme's own included, so its checkbox would lose the label it draws beside the box. Declare `default` only where every widget the form renders is yours.
 
 `description` and `rawDescription`, `help` and `rawHelp`, and `errors` are handed to the template only where it draws them. Render them when they are present instead of deciding again from `displayLabel` or the `uiSchema`. `@rjsf/core`'s template checks [`templateDrawsDescription()`](../../api-reference/utility-functions.md#templatedrawsdescription) before the description, which reads the plan and falls back to `displayLabel` without one.
 

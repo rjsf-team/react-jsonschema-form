@@ -541,8 +541,8 @@ describe('flag: custom components', () => {
           ].join('\n'),
           { file: 'components.tsx', only: ['flag'], theme },
         ).entries.map(({ note }) => note);
-      expect(notes('mui')).toEqual([expect.stringContaining("presentation={{ default: { label: 'template'")]);
-      expect(notes('core')).toEqual([expect.not.stringContaining('presentation={{')]);
+      expect(notes('mui')).toEqual([expect.stringContaining('`presentation.widgets`')]);
+      expect(notes('core')).toEqual([expect.not.stringContaining('presentation.widgets')]);
     });
 
     it('reports a FieldTemplate’s rawErrors list as deprecated, and a * drawn from required', () => {
