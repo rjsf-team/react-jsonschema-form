@@ -1,7 +1,8 @@
-import { ADDITIONAL_PROPERTY_FLAG } from '@rjsf/utils';
-import type { RJSFSchema } from '@rjsf/utils';
+import { ADDITIONAL_PROPERTY_FLAG, createSchemaUtils, getUiOptions } from '@rjsf/utils';
+import type { RJSFSchema, UiSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
 
-import { withoutAdditionalFlag } from '../src/components/fields/fieldWidgetUtils.ts';
+import { sharedOptionProperties, withoutAdditionalFlag } from '../src/components/fields/fieldWidgetUtils.ts';
 
 describe('withoutAdditionalFlag()', () => {
   it('returns a boolean subschema as it is', () => {
@@ -23,5 +24,34 @@ describe('withoutAdditionalFlag()', () => {
     Reflect.set(unflagged, ADDITIONAL_PROPERTY_FLAG, false);
 
     expect(withoutAdditionalFlag(unflagged)).toBe(unflagged);
+  });
+});
+
+describe('sharedOptionProperties()', () => {
+  it("relabels by value an enum the object's data changes, with the entries unchanged", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { kind: { type: 'string' }, mode: { type: 'boolean' } },
+      if: { properties: { mode: { const: true } }, required: ['mode'] },
+      then: { properties: { kind: { enum: ['x', 'y'] } } },
+      oneOf: [{ properties: { kind: { enum: ['y', 'x'] } } }],
+    };
+    const uiSchema: UiSchema = { oneOf: [{ kind: { 'ui:enumNames': ['Y', 'X'] } }] };
+    const schemaUtils = createSchemaUtils({ validator }, schema);
+    const registry = { rootSchema: schema, uiSchemaDefinitions: undefined, schemaUtils };
+    const option = schemaUtils.retrieveSchema(schema.oneOf![0] as RJSFSchema);
+    const namesFor = (data: object) => {
+      const shared = sharedOptionProperties(
+        schemaUtils.retrieveSchema(schema, data, false, 0),
+        uiSchema,
+        option,
+        0,
+        registry,
+      );
+      return getUiOptions(shared?.get('kind')?.uiSchema).enumNames;
+    };
+
+    expect(namesFor({ mode: true })).toEqual(['X', 'Y']);
+    expect(namesFor({})).toEqual(['Y', 'X']);
   });
 });

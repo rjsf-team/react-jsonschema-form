@@ -1067,10 +1067,14 @@ export interface SharedOptionProperty<T, S extends StrictRJSFSchema, F extends F
   readonly required: boolean;
 }
 
-/** The uiSchemas `sharedOptionProperties()` merged, by the option's entry, with the object's entry and the option's
- * declaration each was built for, since one entry object can serve properties declaring different lists
+/** The uiSchemas `sharedOptionProperties()` merged, by the option's entry, with the object's entry, the option's
+ * declaration and the field each was built for, since one entry object can serve properties declaring different lists,
+ * and the field's values, which the labels are laid out on, can change with the data while the rest stay
  */
-const mergedEntries = new WeakMap<object, { own: unknown; declaration: unknown; resolver: unknown; merged: object }>();
+const mergedEntries = new WeakMap<
+  object,
+  { own: unknown; declaration: unknown; resolver: unknown; field: unknown; merged: object }
+>();
 
 /** Returns what the `anyOf`/`oneOf` `option` shown beside an object's own field says of each property both declare,
  * which the object's field renders, met with the option's declaration of it (see `retrieveSchema()`), while
@@ -1137,7 +1141,13 @@ function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
   field: unknown,
 ): UiSchema<T, S, F> {
   const kept = mergedEntries.get(optionEntry);
-  if (kept && kept.own === own && kept.declaration === declaration && kept.resolver === resolver) {
+  if (
+    kept &&
+    kept.own === own &&
+    kept.declaration === declaration &&
+    kept.resolver === resolver &&
+    kept.field === field
+  ) {
     return kept.merged as UiSchema<T, S, F>;
   }
   const [labelled, laidOut] = withValueKeyedLabels<T, S, F>(
@@ -1154,7 +1164,7 @@ function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
     laidOut ? { ...optionEntry, [ANY_OF_KEY]: undefined, [ONE_OF_KEY]: undefined } : optionEntry,
     declaration,
   );
-  mergedEntries.set(optionEntry, { own, declaration, resolver, merged });
+  mergedEntries.set(optionEntry, { own, declaration, resolver, field, merged });
   return merged;
 }
 
