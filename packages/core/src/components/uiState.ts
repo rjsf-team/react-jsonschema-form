@@ -454,7 +454,7 @@ export function retrievedOptionsOf<T, S extends StrictRJSFSchema, F extends Form
   formData: T | undefined,
 ): S[] | undefined {
   const options = getXxxOfOptions<S>(view)?.options;
-  return !options || isConstantOptionList<S>(options)
+  return !options || isConstantOptionList<S>(options, view)
     ? undefined
     : retrieveEach<T, S, F>(schemaUtils, options, formData);
 }

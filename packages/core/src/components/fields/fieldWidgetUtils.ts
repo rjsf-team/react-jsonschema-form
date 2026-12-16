@@ -270,7 +270,7 @@ export const ARRAY_MODE_DEFAULT_WIDGETS: Readonly<Record<'multiSelect' | 'files'
 /** Returns `schema` without the constants a select over it offers */
 function withoutConstants<S extends StrictRJSFSchema>(schema: S): S {
   const { key, options } = getXxxOfOptions<S>(schema) ?? {};
-  return { ...schema, enum: undefined, ...(key && isConstantOptionList<S>(options) && { [key]: undefined }) };
+  return { ...schema, enum: undefined, ...(key && isConstantOptionList<S>(options, schema) && { [key]: undefined }) };
 }
 
 // Stands in for the data, whose identity would rebuild the field's schema on every keystroke, where only its being a
@@ -453,7 +453,7 @@ export function getBooleanFieldWidget<
  */
 export function booleanListsConstantOptions<S extends StrictRJSFSchema = RJSFSchema>(schema: S) {
   const keyword = getXxxOfKey<S>(schema);
-  return keyword !== undefined && isConstantOptionList<S>(schema[keyword]);
+  return keyword !== undefined && isConstantOptionList<S>(schema[keyword], schema);
 }
 
 /** Gets the single widget `ArrayField` renders an array with, or `undefined` when it renders a list of items or the
@@ -905,7 +905,7 @@ export interface SelectSchemaInfo<S extends StrictRJSFSchema> {
 export function getSelectSchemaInfo<S extends StrictRJSFSchema = RJSFSchema>(retrievedSchema: S): SelectSchemaInfo<S> {
   const xxxOfKey = getXxxOfKey<S>(retrievedSchema);
   const options = xxxOfKey && retrievedSchema[xxxOfKey];
-  const constantOptions = isConstantOptionList<S>(options) ? options : undefined;
+  const constantOptions = isConstantOptionList<S>(options, retrievedSchema) ? options : undefined;
   let schema = retrievedSchema;
   if (constantOptions && getSchemaType<S>(retrievedSchema) === undefined) {
     // `toConstant()` throws for an option that isn't a constant, which is why only a list of them is mapped

@@ -278,7 +278,7 @@ function warnOfUnshownOptionLabels<
       const showsOverEnum = listsOptions && Boolean(schema.enum?.length);
       // Dropping the keyword shows the `enum` only when the other keyword wouldn't take its place with constants
       const nextKey = getXxxOfKey<S>({ ...schema, [keyword]: undefined });
-      const enumBehind = !nextKey || !isConstantOptionList<S>(schema[nextKey]);
+      const enumBehind = !nextKey || !isConstantOptionList<S>(schema[nextKey], schema);
       const source = showsOverEnum
         ? `it shows its constant \`${keyword}\` options rather than its \`enum\``
         : `its options come from its constant \`${keyword}\``;
@@ -768,7 +768,7 @@ function getFieldComponent<
   const { widget } = uiOptions;
   const { fields, globalFormOptions } = registry;
   const isUnion = getUnionTypes<S>(schema) !== undefined;
-  const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey]);
+  const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey], schema);
   // A list only the branch the data takes holds comes and goes as the field is typed into, so the field is picked, and an
   // option selector rendered, as without it: another field or no selector would take the focus from the input
   const withoutList = isSelectSchema

@@ -8,12 +8,15 @@ import {
   REF_KEY,
 } from '../constants.ts';
 import constIsDataReference from '../constIsDataReference.ts';
+import deepEquals from '../deepEquals.ts';
+import getSchemaType from '../getSchemaType.ts';
 import guessType from '../guessType.ts';
 import { isSchemaObject } from '../isObject.ts';
 import { getByPath } from '../pathUtils.ts';
 import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../types.ts';
+import { asTarget } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
-import type { AdoptedSchema, SchemaNode } from './graph/parseSchemaGraph.ts';
+import type { AdoptedSchema, NodeId, SchemaNode } from './graph/parseSchemaGraph.ts';
 import {
   declaredProperties,
   declaredPropertyTarget,
@@ -194,43 +197,97 @@ function validatedNodes<S extends StrictRJSFSchema>(option: AdoptedSchema<S>): O
   return builtSources(option) ?? [option];
 }
 
-/** Returns the schema whose `const` is the Ajv `$data` reference of `option`, see `constIsDataReference()`: the option
- * itself, or the schema a chain of `$ref`s alone from it resolves to. Its reference reads the data around the value,
- * which a validator checking the option on its own can't reach, so such an option is matched only where no other option
- * matches, as the value another field holds that the other options don't name
+/** Returns the schemas `option` declares, each of which the data has to satisfy: the option, what its `$ref`s resolve
+ * to, its `allOf` entries, and both sides of a `$ref` with keywords beside it, see `asTarget()`. A chain that loops or
+ * names nothing adds nothing
  *
  * @param option - The option
- * @returns - The schema holding the reference, if any
+ * @returns - The schemas, none for a boolean option
  */
-function dataReferenceOf<S extends StrictRJSFSchema = RJSFSchema>(option: OptionNode<S>): S | undefined {
+function declaredSchemasOf<S extends StrictRJSFSchema = RJSFSchema>(option: OptionNode<S>): S[] {
   if (typeof option === 'boolean') {
-    return undefined;
+    return [];
   }
-  let declared = option.graph.node(option.node);
-  // A chain that loops or names nothing ends at an `InvalidNode`
-  while (declared.kind === 'schema' && declared.pureRef && declared.ref !== undefined) {
-    declared = option.graph.node(declared.ref);
-  }
-  return declared.kind === 'schema' && isSchemaObject<S>(declared.raw) && constIsDataReference<S>(declared.raw)
-    ? declared.raw
-    : undefined;
+  const { graph } = option;
+  const schemas: S[] = [];
+  const seen = new Set<NodeId>();
+  const visit = (id: NodeId) => {
+    const node = graph.node(id);
+    if (node.kind !== 'schema' || seen.has(id)) {
+      return;
+    }
+    seen.add(id);
+    const target = asTarget(graph, node);
+    const members = graph.subschemas(target.id, ALL_OF_KEY).map(([, member]) => member);
+    if (target === node) {
+      schemas.push(node.raw);
+      members.push(...(node.ref === undefined ? [] : [node.ref]));
+    }
+    members.forEach(visit);
+  };
+  visit(option.node);
+  return schemas;
 }
 
-/** Returns whether `option` is a `$data` option, see `dataReferenceOf()`, whose `type` allows `formData`, so that it
- * takes data no other option matches
+/** Returns the schemas `option` declares, see `declaredSchemasOf()`, where the `const` of one is an Ajv `$data`
+ * reference, see `constIsDataReference()`. Its reference reads the data around the value, which a validator checking the
+ * option on its own can't reach, so such an option is matched only where every other option rejects the value, see
+ * `takesOtherValue()`
  *
  * @param option - The option
+ * @returns - The schemas, if one holds a reference
+ */
+function dataReferenceOf<S extends StrictRJSFSchema = RJSFSchema>(option: OptionNode<S>): S[] | undefined {
+  const schemas = declaredSchemasOf(option);
+  // A `const` an `object` or `array` type declared beside it applies to is that value, as it is once merged
+  const isContainer = (schema: S) => ['object', 'array'].includes(getSchemaType<S>(schema) ?? '');
+  return schemas.some((schema) => constIsDataReference<S>(schema)) && !schemas.some(isContainer) ? schemas : undefined;
+}
+
+/** Returns whether `option` rejects `formData` by the `type`, `const` or `enum` of a schema it declares, see
+ * `declaredSchemasOf()`, read without the validator, or is a `$data` option, see `dataReferenceOf()`
+ *
+ * @param option - The option
+ * @param formData - The data being matched
+ * @returns - Whether the option rejects the data
+ */
+function rejectsValue<S extends StrictRJSFSchema = RJSFSchema>(option: OptionNode<S>, formData: unknown): boolean {
+  if (typeof option === 'boolean') {
+    return !option;
+  }
+  return declaredSchemasOf(option).some(
+    (schema) =>
+      constIsDataReference<S>(schema) ||
+      !typeAllows(schema.type, formData) ||
+      (CONST_KEY in schema && !deepEquals(schema[CONST_KEY], formData)) ||
+      (Array.isArray(schema[ENUM_KEY]) && !schema[ENUM_KEY].some((value) => deepEquals(value, formData))),
+  );
+}
+
+/** Returns whether the option at `index` of `options` is a `$data` option, see `dataReferenceOf()`, whose `type`s allow
+ * `formData`, where every other option rejects it, see `rejectsValue()`. A value an option's `type` allows and only its
+ * other keywords reject, such as a half-typed email, may be that option's, so it is left to the scoring
+ *
+ * @param options - The options
+ * @param index - The index of the option
  * @param formData - The data being matched
  * @returns - Whether the option takes the data
  */
 export function takesOtherValue<S extends StrictRJSFSchema = RJSFSchema>(
-  option: OptionNode<S>,
+  options: readonly OptionNode<S>[],
+  index: number,
   formData: unknown,
 ): boolean {
-  const schema = dataReferenceOf(option);
+  const schemas = dataReferenceOf(options[index]);
   // Its schema is no object or array, see `constIsDataReference()`, so it takes neither even where it states no `type`
   const dataType = guessType(formData);
-  return schema !== undefined && dataType !== 'object' && dataType !== 'array' && typeAllows(schema.type, formData);
+  return (
+    schemas !== undefined &&
+    dataType !== 'object' &&
+    dataType !== 'array' &&
+    schemas.every((schema) => typeAllows(schema.type, formData)) &&
+    options.every((option, other) => other === index || rejectsValue(option, formData))
+  );
 }
 
 /** Returns whether `option` matches `formData`. With a `discriminatorField` the option names a property for, and whose
@@ -302,8 +359,8 @@ export function optionMatches<S extends StrictRJSFSchema = RJSFSchema, F extends
   );
 }
 
-/** Returns the index of the first of `options` that matches `formData`, else of the first `$data` option whose
- * type allows it, see `takesOtherValue()`, or 0 when there is none or no data
+/** Returns the index of the first of `options` that matches `formData`, else of the first `$data` option that takes it,
+ * see `takesOtherValue()`, or 0 when there is none or no data
  *
  * @param context - The `SchemaContext` whose `validator` checks the options
  * @param formData - The data being matched
@@ -326,7 +383,10 @@ export function firstMatchingOption<
   const shared = simpleDiscriminatorMatch(options, formData, discriminatorField);
   if (shared === undefined) {
     const matching = options.findIndex((option) => optionMatches<S, F>(context, formData, option, discriminatorField));
-    return Math.max(matching === -1 ? options.findIndex((option) => takesOtherValue(option, formData)) : matching, 0);
+    return Math.max(
+      matching === -1 ? options.findIndex((_, index) => takesOtherValue(options, index, formData)) : matching,
+      0,
+    );
   }
   // Options sharing the data's discriminator value are told apart by validating the data against each as written, since
   // the copy matching scores passes over a missing `required` key; the first of them where none holds the data

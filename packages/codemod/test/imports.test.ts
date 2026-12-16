@@ -220,11 +220,11 @@ describe('imports', () => {
         "import isRef from '@rjsf/utils/lib/constIsAjvDataReference.js';\nconst a = isRef(schema);\nconst b = isRef(other);\n",
         { file: 'App.tsx' },
       );
-      expect(entries.map(({ transform, status, line }) => `${transform} ${status} ${line}`)).toEqual([
-        'imports fixed 1',
-        'renames fixed 1',
-        'renames possible 2',
-        'renames possible 3',
+      expect(entries.map(({ transform, status, slug, line }) => `${transform} ${status} ${slug} ${line}`)).toEqual([
+        'imports fixed deep-imports-removed 1',
+        'renames fixed deep-imports-removed 1',
+        'renames possible untyped-const-shaped-as-data-is-a-data-reference 2',
+        'renames possible untyped-const-shaped-as-data-is-a-data-reference 3',
       ]);
     });
 

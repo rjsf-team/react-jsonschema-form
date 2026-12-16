@@ -87,7 +87,7 @@ export default function optionsList<
   // pull one from the uiSchema
   const discriminatorField = getDiscriminatorFieldFromSchema<S>(schema);
   const { optionsSchemaSelector: selectorField = discriminatorField, enumOrder } = uiOptions;
-  const isConstantList = isConstantOptionList<S>(altSchemas);
+  const isConstantList = isConstantOptionList<S>(altSchemas, schema);
   // Without a selector, each option's value is its constant, which `toConstant()` throws for when there isn't one, so a
   // list that isn't made of constants has no options to offer rather than taking down the render
   if (!isConstantList && !selectorField && altSchemas) {

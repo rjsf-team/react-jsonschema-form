@@ -9412,6 +9412,17 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           ).toEqual({});
         },
       );
+      // A $data option leaves the choice to the user, as a constant does, in either order
+      it.each([
+        ['last', [{ const: 'none' }, { const: { $data: '1/email' } }]],
+        ['first', [{ const: { $data: '1/email' } }, { const: 'none' }]],
+      ] as const)('fills nothing from a list of constants holding a $data option %s', (_, oneOf) => {
+        const listed: RJSFSchema = {
+          type: 'object',
+          properties: { email: { type: 'string' }, confirmation: { type: 'string', oneOf: [...oneOf] } },
+        };
+        expect(getDefaultFormState({ validator: testValidator }, { schema: listed, formData: {} })).toEqual({});
+      });
       it('test nested object with $data in the schema, optional array', () => {
         schema = {
           type: 'object',

@@ -46,7 +46,7 @@ import {
  * @returns - True when the field renders as a select
  */
 export function rendersOptionsAsSelect<S extends StrictRJSFSchema = RJSFSchema>(schema: S, options: unknown): boolean {
-  return Array.isArray(schema.enum) || isConstantOptionList<S>(options);
+  return Array.isArray(schema.enum) || isConstantOptionList<S>(options, schema);
 }
 
 /** A merge of lists taking an option: its place among the merge's sources, and whether it came from a branch's list

@@ -73,6 +73,25 @@ export default function getFirstMatchingOptionTest(testValidator: TestValidatorT
       expect(validated).toHaveLength(1);
       expect(getFirstMatchingOption({ validator: miniValidator() }, 'none', options, root)).toEqual(0);
     });
+    // Only data every other option rejects by its `type`, `const` or `enum` is told apart from data the validator
+    // rejects for another keyword, such as one half typed
+    it.each<[string, unknown, number]>([
+      ['every other option rejects', 'x', 2],
+      ['an enum allows', 'a', 0],
+    ])('takes a $data option for data %s only where every other rejects it', (_, data, expected) => {
+      const { validator } = recordingValidator();
+      const options = [{ enum: ['a', 'b'] }, false, { const: { $data: '1/email' } }] as RJSFSchema[];
+      expect(getFirstMatchingOption({ validator }, data, options, { oneOf: options })).toEqual(expected);
+    });
+    // Merged, the `type` beside it makes the `const` the object it holds
+    it.each<[string, RJSFSchema]>([
+      ['an allOf', { type: 'object', allOf: [{ const: { $data: '1/email' } }] }],
+      ['a $ref', { type: 'object', $ref: '#/definitions/literal' }],
+    ])('matches an object option whose const %s holds shaped as a $data reference', (_, objectOption) => {
+      const options: RJSFSchema[] = [{ type: 'string' }, objectOption];
+      const root: RJSFSchema = { definitions: { literal: { const: { $data: '1/email' } } }, oneOf: options };
+      expect(getFirstMatchingOption({ validator: miniValidator() }, { $data: '1/email' }, options, root)).toEqual(1);
+    });
     // One with no `type` is no object or array either, see `constIsDataReference()`
     it.each<[string, RJSFSchema]>([
       ['whose type rejects', { type: 'string', const: { $data: '1/email' } }],

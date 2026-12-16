@@ -606,7 +606,7 @@ function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknow
   }
   const last = layers[layers.length - 1];
   const options = last && getXxxOfOptions<S>(last)?.options;
-  if (!isConstantOptionList<S>(options)) {
+  if (!isConstantOptionList<S>(options, Object.assign({}, ...layers))) {
     return undefined;
   }
   return options.map((option) => toConstant<S>(option));

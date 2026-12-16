@@ -177,6 +177,66 @@ describe('sanitize as a diff of the field trees before and after a change', () =
         expect(container.querySelector('fieldset#root_confirmation')).toBeNull();
       },
     );
+
+    function renderConfirmationOptions(options: RJSFSchema[], confirmation: unknown) {
+      const schema: RJSFSchema = {
+        definitions: { same: matchesEmail },
+        type: 'object',
+        properties: { email: { type: 'string' }, confirmation: { type: 'string', oneOf: options } },
+      };
+      const { container } = render(
+        <Form
+          schema={schema}
+          validator={customizeValidator({ ajvOptionsOverrides: { $data: true } })}
+          formData={{ email, confirmation }}
+        />,
+      );
+      return elementOf(container, '#root_confirmation__oneof_select', HTMLSelectElement);
+    }
+
+    // The value may be one half typed into the option, so only one every other option rejects by its `type`, `const` or
+    // `enum` is the email the $data option names
+    it.each<[RJSFSchema, string]>([
+      [{ title: 'Other email', type: 'string', format: 'email' }, 'someone@'],
+      [{ title: 'Code', type: 'string', pattern: '^[A-Z]+$' }, 'ab'],
+      [{ title: 'Long', type: 'string', minLength: 5 }, 'ab'],
+    ])('loads a value %j allows by its type, though not by its other keywords, under it', (other, value) => {
+      const options = [{ title: 'None', const: 'none' }, other, { title: 'Same', ...matchesEmail }];
+      expect(renderConfirmationOptions(options, value)).toHaveValue('1');
+    });
+
+    it.each<[string, RJSFSchema]>([
+      ['a $ref with a type beside it', { title: 'Same', type: 'string', $ref: '#/definitions/same' }],
+      ['an allOf', { title: 'Same', allOf: [matchesEmail] }],
+    ])('loads the email under a $data option written as %s, never validated alone', (_, dataOption) => {
+      const warn = vi.spyOn(console, 'warn');
+      expect(renderConfirmationOptions([{ title: 'None', const: 'none' }, dataOption], email)).toHaveValue('1');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    // The option renders with the field's `type`, so its `const` is the object it holds, as one it declares itself is
+    it('offers an option with no type whose const is shaped as a $data reference as that object on an object field', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          email: { type: 'string' },
+          confirmation: {
+            type: 'object',
+            oneOf: [
+              { title: 'Ref', ...matchesEmail },
+              { title: 'A', const: { a: 1 } },
+            ],
+          },
+        },
+      };
+      const onChange = vi.fn();
+      const { container } = render(<Form schema={schema} validator={validator} onChange={onChange} />);
+
+      await user.selectOptions(elementOf(container, 'select#root_confirmation', HTMLSelectElement), 'Ref');
+
+      expectToHaveBeenCalledWithFormData(onChange, { confirmation: matchesEmail.const }, 'root_confirmation');
+    });
   });
 
   it('judges a value an array write flips the constraints of (#5250)', async () => {

@@ -22,5 +22,5 @@ export default function isConstantSelect<S extends StrictRJSFSchema = RJSFSchema
     return true;
   }
   const xxxOfKey = getXxxOfKey<S>(schema);
-  return xxxOfKey !== undefined && isConstantOptionList<S>(schema[xxxOfKey]);
+  return xxxOfKey !== undefined && isConstantOptionList<S>(schema[xxxOfKey], schema);
 }

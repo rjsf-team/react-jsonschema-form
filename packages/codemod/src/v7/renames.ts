@@ -22,6 +22,7 @@ const ADDITIONAL_FLAG = 'additional-property-flag-counts-only-when-truthy';
 const UTILS_EXPORTS = 'utils-exports-only-what-rjsf-packages-use';
 const OPTION_SCORING = 'removed-option-scoring-and-root-schema-utils';
 const DEEP = 'deep-imports-removed';
+const DATA_REFERENCE = 'untyped-const-shaped-as-data-is-a-data-reference';
 
 /** `@rjsf/utils` exports v7 renamed, to the new name, the entry and, for a call, which type arguments it keeps */
 const RENAMED: Record<string, [name: string, slug: string, typeArguments?: number[]]> = {
@@ -33,10 +34,12 @@ const RENAMED: Record<string, [name: string, slug: string, typeArguments?: numbe
   schemaParser: ['getValidationSchemas', PRECOMPILED, [1]],
 };
 
-/** What to check at each use of a renamed export whose replacement answers some arguments differently */
-const RENAMED_CHANGES: Record<string, string> = {
-  constIsAjvDataReference:
+/** The entry and what to check at each use of a renamed export whose replacement answers some arguments differently */
+const RENAMED_CHANGES: Record<string, [slug: string, note: string]> = {
+  constIsAjvDataReference: [
+    DATA_REFERENCE,
     'it returns `true` for a `const` shaped as `{ $data }` on a schema with no `type`, where v6 returned `false`',
+  ],
 };
 
 /** A call's, an instantiation expression's or a `typeof` query's type arguments, which the parser may give under either name */
@@ -407,9 +410,9 @@ export const renames: Transform = {
             }
           }
           report({ slug, status: 'fixed', node: specifier });
-          const note = RENAMED_CHANGES[imported];
-          for (const { node } of note ? usesOf(local) : []) {
-            report({ slug, status: 'possible', node, note });
+          const change = RENAMED_CHANGES[imported];
+          for (const { node } of change ? usesOf(local) : []) {
+            report({ slug: change[0], status: 'possible', node, note: change[1] });
           }
         }
       } else if (CALLS[imported]) {

@@ -976,9 +976,9 @@ function scoreOptions<T, S extends StrictRJSFSchema, F extends FormContextType>(
           optionMatches<S, F>(context, formData, optionNodes[index], shared ? undefined : discriminatorField),
         );
   if (validIndexes.length === 0 && formData !== undefined) {
-    // A `$data` option takes the value no other option matches, see `takesOtherValue()`. Which of two or more names the
-    // value would take the data around it, so the selected one keeps it
-    const takes = (index: number) => takesOtherValue<S>(optionNodes[index], formData);
+    // A `$data` option takes the value every other option rejects, see `takesOtherValue()`. Which of two or more names
+    // the value would take the data around it, so the selected one keeps it
+    const takes = (index: number) => takesOtherValue<S>(optionNodes, index, formData);
     const otherValue = pool.includes(selectedOption) && takes(selectedOption) ? selectedOption : pool.find(takes);
     if (otherValue !== undefined) {
       return { index: otherValue, score: scoreOfMatch(otherValue) };
@@ -1068,8 +1068,8 @@ export function closestOption<S extends StrictRJSFSchema = RJSFSchema, F extends
  * where several do, such as the options a merge of lists builds from one option, only those are matched, each as a
  * whole. Otherwise the index of the one option that matches the data, as `getFirstMatchingOption()` matches an option,
  * is returned when exactly one does. Where none does, an option whose `const` is an Ajv `$data` reference takes data
- * its `type` allows that is no object or array, see `takesOtherValue()`: the `selectedOption` where it is one, else the
- * first.
+ * every other option rejects by its `type`, `const` or `enum`, see `takesOtherValue()`: the `selectedOption` where it
+ * is one, else the first.
  *
  * Otherwise the options that match, or all of them (all those holding the discriminator value, where several do) when
  * none does, are the candidates: each is scored by how closely

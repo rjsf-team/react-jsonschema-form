@@ -940,7 +940,7 @@ function resolvedConstantOptions<S extends StrictRJSFSchema>(
   const options = xxxOf.options.map((option) =>
     isSchemaObject<S>(option) ? resolveOwnRef<S>(option, rootSchema) : option,
   );
-  return isConstantOptionList<S>(options) ? { key: xxxOf.key, options } : undefined;
+  return isConstantOptionList<S>(options, schema) ? { key: xxxOf.key, options } : undefined;
 }
 
 /** The check that a memoized view still holds for data whether it holds an extra key as the data the view was built for

@@ -283,7 +283,9 @@ export function readListedOptions<T, S extends StrictRJSFSchema, F extends FormC
       ...(names && { 'ui:enumNames': names.enumNames, 'ui:options': { ...resolvedUiSchema['ui:options'], ...names } }),
       ...(key &&
         Array.isArray(entries) &&
-        isConstantOptionList<S>(options) && { [key]: inPlace(entries, options.map(toConstant<S>), numbered[key]) }),
+        isConstantOptionList<S>(options, each) && {
+          [key]: inPlace(entries, options.map(toConstant<S>), numbered[key]),
+        }),
     } as UiSchema<T, S, F>;
     return withOptionDefinitions<T, S, F>(byPosition, each, registry);
   };
