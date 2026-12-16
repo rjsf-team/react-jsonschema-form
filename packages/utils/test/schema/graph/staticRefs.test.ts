@@ -804,7 +804,43 @@ describe('a root whose copies double with each anchor name two schemas on a path
       `Reading $dynamicRef and $recursiveRef as $ref takes over ${MAX_STATIC_COPIES} copies of subschemas`,
     );
     expect(() => readRootSchema(doubling(14))).toThrow(
-      /doubling with each anchor two schemas on one path bind: "t0", .*"t13"$/,
+      /one for each combination of schemas the anchors bind on a path: "t0", .*"t13"$/,
+    );
+  });
+});
+
+/** A root naming `count` wrappers that each bind the anchor and reach one schema `base` reading it, so `base` reads
+ * another way under each wrapper, though no path binds two anchors
+ */
+function binders(count: number, recursive: boolean) {
+  const anchor = recursive ? { $recursiveAnchor: true } : { $dynamicAnchor: 'node' };
+  const wrappers = Array.from({ length: count }, (_, j) => `w${j}`);
+  return looseSchema({
+    $schema: recursive ? JSON_SCHEMA_DRAFT_2019_09 : JSON_SCHEMA_DRAFT_2020_12,
+    $id: 'https://x/root',
+    properties: Object.fromEntries(wrappers.map((w) => [w, { $ref: `https://x/${w}` }])),
+    $defs: {
+      base: {
+        $id: 'https://x/base',
+        ...anchor,
+        type: 'object',
+        properties: { kid: recursive ? { $recursiveRef: '#' } : { $dynamicRef: '#node' } },
+      },
+      ...Object.fromEntries(wrappers.map((w) => [w, { $id: `https://x/${w}`, ...anchor, $ref: 'https://x/base' }])),
+    },
+  });
+}
+
+describe('a root whose copies grow by one with each schema binding one anchor', () => {
+  it('names the $dynamicAnchor once its binders take the copies past the cap', () => {
+    expect(() => readRootSchema(binders(MAX_STATIC_COPIES + 1, false))).toThrow(
+      /one for each combination of schemas the anchors bind on a path: "node"$/,
+    );
+  });
+
+  it('names $recursiveAnchor once its binders take the copies past the cap', () => {
+    expect(() => readRootSchema(binders(MAX_STATIC_COPIES + 1, true))).toThrow(
+      /one for each combination of schemas the anchors bind on a path: \$recursiveAnchor$/,
     );
   });
 });

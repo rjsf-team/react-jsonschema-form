@@ -96,8 +96,8 @@ interface Reach {
 const UNBOUND: Bindings = new Map();
 const UNREAD: ReadonlySet<string> = new Set();
 
-/** The most copies a rewrite makes before it throws. Each anchor name that two schemas on one path bind doubles the
- * copies, so a schema past it fails fast where it would otherwise freeze the page.
+/** The most copies a rewrite makes before it throws. A subschema is copied once for each combination of schemas the
+ * anchors it reads bind on a path, so a schema past it fails fast where it would otherwise freeze the page.
  * @testSeam Exported for utils' own tests, which check the error names it
  */
 export const MAX_STATIC_COPIES = 10_000;
@@ -431,12 +431,8 @@ class StaticRefs {
 
   private tooManyCopies(): string {
     const names = new Set(this.copies.flatMap(({ state }) => [...state.keys()]));
-    // One `$recursiveAnchor` doubles them once at most, so only a `$dynamicAnchor` can take them past the cap
-    const named = [...names]
-      .filter((name) => name !== RECURSIVE)
-      .map((name) => `"${name}"`)
-      .join(', ');
-    return `Reading $dynamicRef and $recursiveRef as $ref takes over ${MAX_STATIC_COPIES} copies of subschemas, doubling with each anchor two schemas on one path bind: ${named}`;
+    const named = [...names].map((name) => (name === RECURSIVE ? RECURSIVE_ANCHOR_KEY : `"${name}"`)).join(', ');
+    return `Reading $dynamicRef and $recursiveRef as $ref takes over ${MAX_STATIC_COPIES} copies of subschemas, one for each combination of schemas the anchors bind on a path: ${named}`;
   }
 
   private copy(pointer: string, state: Bindings, hoisted: boolean, value?: unknown): unknown {
