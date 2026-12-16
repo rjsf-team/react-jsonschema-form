@@ -11,6 +11,7 @@ import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { copiedFieldOf, readProvenance } from './graph/provenance.ts';
+import { writtenRef } from './graph/staticRefs.ts';
 import {
   equalButForAnnotations,
   isHandedBack,
@@ -64,9 +65,7 @@ export function writtenIndices<S extends StrictRJSFSchema>(
   const relabels = (option: unknown, source: unknown) => equalButForAnnotations(option, source, resolve);
   // A select of constants hands out each `$ref` option as a copy of the definition it names, marked with that `$ref`,
   // so a copy of one the field's own list writes stands for it, as the option handed back does
-  const refs = new Set(
-    options.flatMap((option) => (isSchemaObject<S>(option) && option[REF_KEY] ? [option[REF_KEY]] : [])),
-  );
+  const refs = new Set(options.flatMap((option) => writtenRef(option) || []));
   const resolvesOwnRef = (source: unknown) =>
     isSchemaObject<S>(source) && refs.has(Reflect.get(source, RJSF_REF_KEY) as string);
   const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [

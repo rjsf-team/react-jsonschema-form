@@ -16,6 +16,7 @@ import isObject, { isSchemaObject } from '../isObject.ts';
 import mergeObjects from '../mergeObjects.ts';
 import { getByPath } from '../pathUtils.ts';
 import { MERGED_REFS_KEY, REF_PAIR_KEY } from '../schemaMarkers.ts';
+import { writtenRef } from './graph/staticRefs.ts';
 import { UNSTUBBABLE_KEYWORDS } from './schemaKeywords.ts';
 
 const { compareSchemaDefinitions, compareSchemaValues } = createComparator();
@@ -1217,7 +1218,8 @@ export function alongRefs(option: JSONSchema7Definition, resolve?: ResolveRef): 
 /** Returns the `$ref`s whose `ui:definitions` entries describe `schema`: those a merge recorded, else its own */
 function refsOf(schema: JSONSchema7): readonly string[] {
   const merged = Reflect.get(schema, MERGED_REFS_KEY) as readonly string[] | undefined;
-  return merged ?? (schema.$ref === undefined ? [] : [schema.$ref]);
+  const own = writtenRef(schema);
+  return merged ?? (own === undefined ? [] : [own]);
 }
 
 /** Returns whether a merge of `schemas` finds no conflict among them */
