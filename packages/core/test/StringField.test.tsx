@@ -2013,6 +2013,26 @@ describe('StringField', () => {
           expect(input).toHaveFocus();
           expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'xz' } }, 'root_p_k');
         });
+        const withDefault: RJSFSchema = { properties: { ...ownK.properties, m: { type: 'string', default: 'dm' } } };
+        const listsOneOfA: RJSFSchema = { ...thenLists(), then: { oneOf: [titled({ k: 'a' }, 'A')] } };
+        it.each<[string, RJSFSchema]>([
+          ['its own fields', { type: 'object', ...withDefault, anyOf: [{ title: 'x' }, { required: ['z'] }] }],
+          ['fields only its options have', { type: 'object', anyOf: [withDefault, { required: ['z'] }] }],
+        ])(
+          'fills the defaults of an object with an anyOf beside %s, loaded with a value its branch lists in a oneOf (#6206)',
+          async (_, rest) => {
+            const { onChange } = formOf({ ...rest, ...listsOneOfA }, { k: 'a' });
+            expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+            const input = screen.getByRole('textbox', { name: 'k' });
+            await user.type(input, 'b');
+            expect(input).toHaveFocus();
+            expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'ab', m: 'dm' } }, 'root_p_k');
+          },
+        );
+        it('fills the defaults of an object that is an option, loaded with a value its branch lists in a oneOf (#6206)', () => {
+          formOf({ anyOf: [{ type: 'object', ...withDefault, ...listsOneOfA }, { type: 'number' }] }, { k: 'a' });
+          expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+        });
         it('offers the add button of an ObjectField holding an object while its branch lists only strings (#6213)', () => {
           createFormComponent({
             schema: { type: 'object', properties: { p: { type: 'object', ...ownK, ...thenStrings } } },

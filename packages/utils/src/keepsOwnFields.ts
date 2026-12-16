@@ -1,3 +1,4 @@
+import getConditionBranches from './getConditionBranches.ts';
 import getSchemaType from './getSchemaType.ts';
 import getXxxOfOptions from './getXxxOfOptions.ts';
 import isConstantOptionList from './isConstantOptionList.ts';
@@ -30,8 +31,19 @@ export default function keepsOwnFields<
   F extends FormContextType = FormContextType,
 >(schema: S, schemaUtils: Pick<SchemaUtilsType<T, S, F>, 'isSelect' | 'retrieveSchema'>, value?: unknown): boolean {
   // A declared primitive type rules the schema out before its options are scanned
-  const isPrimitive = typeof schema.type === 'string' && schema.type !== 'object' && schema.type !== 'array';
-  if (isPrimitive || !isConstantSelect<S>(schema)) {
+  if (typeof schema.type === 'string' && schema.type !== 'object' && schema.type !== 'array') {
+    return false;
+  }
+  // A `oneOf` of constants an `if` branch gives beside an `anyOf` of options is the field's select too, whose option is
+  // chosen apart from it. Each branch is retrieved, as one can give it through a `$ref` or an `allOf`
+  const listed =
+    Array.isArray(schema.anyOf) &&
+    !isConstantOptionList<S>(schema.anyOf) &&
+    isConstantOptionList<S>(schema.oneOf) &&
+    getConditionBranches<S>(schema).some((branch) => isConstantOptionList<S>(schemaUtils.retrieveSchema(branch).oneOf))
+      ? { ...schema, anyOf: undefined }
+      : schema;
+  if (!isConstantSelect<S>(listed)) {
     return false;
   }
   const unlisted = withoutConstants<S>(schema);
@@ -45,7 +57,7 @@ export default function keepsOwnFields<
   return (
     (hasFields(schema) ||
       options.some((option) => isSchemaObject<S>(option) && hasFields(schemaUtils.retrieveSchema(option)))) &&
-    (isContainerValue(value) || optionsList<T, S, F>(schema)!.some((option) => isContainerValue(option.value))) &&
+    (isContainerValue(value) || optionsList<T, S, F>(listed)!.some((option) => isContainerValue(option.value))) &&
     !schemaUtils.isSelect(schema)
   );
 }
