@@ -1,6 +1,6 @@
 ---
 title: Retrieved schemas carry a provenance Symbol key, and retrieving one again gives it back unchanged
-description: 'Every subschema `retrieveSchema()` hands out now carries the enumerable Symbol key `RJSF_PROVENANCE_KEY`, and retrieving one again returns it unchanged. Drop that key before a `toEqual()` comparison, and call `expandRefCycle()` to unroll a recursion further.'
+description: 'Every subschema `retrieveSchema()` hands out carries the enumerable Symbol key `RJSF_PROVENANCE_KEY`, some `RJSF_PLAN_KEY` too, and retrieving one again returns it unchanged. Drop both before `toEqual()`; call `expandRefCycle()` to unroll a recursion further.'
 packages: ['@rjsf/utils']
 uses: [utils-api]
 schema: []
@@ -10,26 +10,27 @@ related: [retrieve-schema-leaves-nested-refs-unresolved, ref-cycle-expansion-use
 
 ## Detect
 
-- In your tests: `expect(retrieveSchema(…)).toEqual({ … })`, or `toEqual()` on any subschema taken from a `retrieveSchema()` result, now fails on an extra Symbol-keyed property.
+- In your tests: `expect(retrieveSchema(…)).toEqual({ … })`, or `toEqual()` on any subschema taken from a `retrieveSchema()` result, now fails on an extra Symbol-keyed property, or two.
 - In your code: the result of `retrieveSchema()`, or a spread copy of it, passed back into `retrieveSchema()` to unroll one more level of a recursive `$ref`.
 
 ## Change
 
-Every subschema `retrieveSchema()` hands out carries a Symbol-keyed property, `RJSF_PROVENANCE_KEY`, recording where it came from. A spread copy keeps it. It is enumerable, so `toEqual()` sees it. Delete it from a copy before comparing:
+Every subschema `retrieveSchema()` hands out carries a Symbol-keyed property, `RJSF_PROVENANCE_KEY`, recording where it came from. One where it merged an `anyOf`/`oneOf` option into it also carries `RJSF_PLAN_KEY`, recording what it merged: an option offered beside draft-07 `dependencies`, with or without data, or by a `dependencies` or `dependentSchemas` entry. A spread copy keeps both. They are enumerable, so `toEqual()` sees them. Delete them from a copy before comparing:
 
 ```diff
-+import { RJSF_PROVENANCE_KEY } from '@rjsf/utils';
++import { RJSF_PLAN_KEY, RJSF_PROVENANCE_KEY } from '@rjsf/utils';
 +
 -expect(createSchemaUtils(context, rootSchema).retrieveSchema(schema)).toEqual(expected);
 +const retrieved = { ...createSchemaUtils(context, rootSchema).retrieveSchema(schema) };
 +Reflect.deleteProperty(retrieved, RJSF_PROVENANCE_KEY);
++Reflect.deleteProperty(retrieved, RJSF_PLAN_KEY);
 +expect(retrieved).toEqual(expected);
 ```
 
-Or register an equality tester that compares a stamped schema as the schema without the key, as RJSF's own test setup does:
+Or register an equality tester that compares a stamped schema as the schema without the keys, as RJSF's own test setup does:
 
 ```ts skip-check
-import { RJSF_PROVENANCE_KEY } from '@rjsf/utils';
+import { RJSF_PLAN_KEY, RJSF_PROVENANCE_KEY } from '@rjsf/utils';
 
 function withoutProvenance(value: unknown): unknown {
   if (typeof value !== 'object' || value === null || !Object.hasOwn(value, RJSF_PROVENANCE_KEY)) {
@@ -37,6 +38,7 @@ function withoutProvenance(value: unknown): unknown {
   }
   const copy = { ...value };
   Reflect.deleteProperty(copy, RJSF_PROVENANCE_KEY);
+  Reflect.deleteProperty(copy, RJSF_PLAN_KEY);
   return copy;
 }
 
@@ -63,5 +65,5 @@ Code that retrieved a result again to unroll one more level of a recursion gets 
 
 ## Verify
 
-- The `toEqual()` assertion passes once `RJSF_PROVENANCE_KEY` is left out of the comparison.
+- The `toEqual()` assertion passes once `RJSF_PROVENANCE_KEY` and `RJSF_PLAN_KEY` are left out of the comparison.
 - Retrieving a retrieved schema returns a schema equal to it.
