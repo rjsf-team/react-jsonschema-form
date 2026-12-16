@@ -1904,6 +1904,29 @@ describe('StringField', () => {
           expect(input).toHaveFocus();
           expectToHaveBeenCalledWithFormData(onChange, { p: 'ab' }, 'root_p');
         });
+        it.each<[string, unknown[]]>([
+          ['an object', ['string', 'object']],
+          ['an array', ['string', 'array']],
+          ['a number', ['string', 'number']],
+        ])(
+          'keeps the date input of a type list with %s as a date one branch lists is entered (#6213)',
+          async (_, type) => {
+            const { onChange } = formOf({
+              type,
+              format: 'date',
+              if: { const: '2020-01-01' },
+              then: lists('2020-01-01'),
+            } as RJSFSchema);
+            const input = screen.getByLabelText('p');
+            expect(input).toHaveAttribute('type', 'date');
+            await user.click(input);
+            await user.paste('2020-01-01');
+            expectToHaveBeenCalledWithFormData(onChange, { p: '2020-01-01' }, 'root_p');
+            expect(screen.getByLabelText('p')).toBe(input);
+            expect(input).toHaveAttribute('type', 'date');
+            expect(input).toHaveFocus();
+          },
+        );
         it('is a text input while a field that can be an object holds a string one branch lists', () => {
           formOf({ type: ['object', 'string'], if: { type: 'object' }, else: lists('a') }, 'a');
           expect(screen.getByRole('textbox')).toHaveValue('a');

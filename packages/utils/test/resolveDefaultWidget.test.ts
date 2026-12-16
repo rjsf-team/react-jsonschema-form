@@ -178,6 +178,27 @@ describe('resolveDefaultWidget()', () => {
       expect(resolved(schema, { k: 'a' })).toEqual(['select', [{ k: 'a' }]]);
       expect(resolved(schema, 'a')).toEqual(['text', undefined]);
     });
+    it.each<[string, RJSFSchema['type']]>([
+      ['an object', ['string', 'object']],
+      ['an array', ['string', 'array']],
+      ['a number', ['string', 'number']],
+    ])(
+      'keeps the widget of a format on a type list with %s while it holds a value its branch lists (#6213)',
+      (_, type) => {
+        const schema: RJSFSchema = {
+          type,
+          format: 'date',
+          if: { const: '2020-01-01' },
+          then: { enum: ['2020-01-01'] },
+        };
+        const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+        const registeredWidgets = { DateWidget: (() => null) as unknown as Widget };
+        for (const value of ['2020-01-02', '2020-01-01']) {
+          const retrieved = schemaUtils.retrieveSchema(schema, value);
+          expect(resolveDefaultWidget(retrieved, {}, schemaUtils, registeredWidgets).defaultWidget).toBe('date');
+        }
+      },
+    );
     it('is a select of the values the data’s branch lists for a field left with no type', () => {
       expect(resolved({ ...both, then: {} }, 'x')).toEqual(['select', ['x', 'y']]);
       expect(resolved({ ...both, then: {}, else: { type: 'string', enum: ['x'] } }, 'x')).toEqual(['text', undefined]);
