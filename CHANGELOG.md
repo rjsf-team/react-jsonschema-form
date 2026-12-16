@@ -10,9 +10,9 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## @rjsf/codemod
 
 - Rewrite v6's `@rjsf/utils/lib/constIsAjvDataReference` import to `constIsDataReference()`, reporting each call as `possible`, since it answers a `$data` `const` on a schema with no `type` differently ([#6233](https://github.com/rjsf-team/react-jsonschema-form/pull/6233), [#6166](https://github.com/rjsf-team/react-jsonschema-form/issues/6166))
-- Fix the rewrite of a bare v6 `Form` type, such as `useRef<Form>`, to `FormRef`, which read the form data as `unknown` and failed to type-check where v6 read it as `any`: it is now `FormRef<any>`. Where the import of `Form` can't take a named import, such as `import type Form`, `FormRef` gets an import of its own, where the type was flagged ([#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
-- Remove the `@rjsf` imports a rewrite leaves unused, such as `Form` once `Ref<Form<T, RJSFSchema>>` is `Ref<FormRef<T>>`, which failed a type check under `noUnusedLocals` ([#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
-- Report an `@rjsf` range on a v6 prerelease, such as `6.0.0-beta.10`, as `possible` beside raising it, since the guide starts from the latest 6.x, and have the upgrade skill check the installed version first ([#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
+- Fix the rewrite of a bare v6 `Form` type, such as `useRef<Form>`, to `FormRef`, which read the form data as `unknown` and failed to type-check where v6 read it as `any`: it is now `FormRef<any>`. Where the import of `Form` can't take a named import, such as `import type Form`, `FormRef` gets an import of its own, where the type was flagged ([#6236](https://github.com/rjsf-team/react-jsonschema-form/pull/6236), [#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
+- Remove the `@rjsf` imports a rewrite leaves unused, such as `Form` once `Ref<Form<T, RJSFSchema>>` is `Ref<FormRef<T>>`, which failed a type check under `noUnusedLocals` ([#6236](https://github.com/rjsf-team/react-jsonschema-form/pull/6236), [#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
+- Report an `@rjsf` range on a v6 prerelease, such as `6.0.0-beta.10`, as `possible` beside raising it, since the guide starts from the latest 6.x, and have the upgrade skill check the installed version first ([#6236](https://github.com/rjsf-team/react-jsonschema-form/pull/6236), [#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
 
 ## @rjsf/core
 
@@ -65,7 +65,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 ## Dev / docs / playground
 
 - Add the codemod's command to the v7 upgrade guide, and name each entry's transform on its row, its page and in "Copy as Markdown" ([#6227](https://github.com/rjsf-team/react-jsonschema-form/pull/6227))
-- Say in the v7 upgrade guide that it starts from the latest 6.x ([#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
+- Say in the v7 upgrade guide that it starts from the latest 6.x ([#6236](https://github.com/rjsf-team/react-jsonschema-form/pull/6236), [#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
 
 # 7.0.0-beta.4 (2026-12-15)
 
