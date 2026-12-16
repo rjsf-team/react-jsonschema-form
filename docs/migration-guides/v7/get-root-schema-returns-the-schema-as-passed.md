@@ -5,7 +5,7 @@ packages: ['@rjsf/utils']
 uses: [utils-api, custom-fields, custom-templates]
 schema: [refs]
 affects: [code]
-related: [ui-definitions-keyed-by-ref-as-written, make-all-references-absolute-removed]
+related: [ui-definitions-keyed-by-ref-as-written, make-all-references-absolute-removed, recursive-and-dynamic-refs-read-as-refs]
 ---
 
 ## Detect
@@ -43,5 +43,5 @@ A `$ref` the rewrite left as written, because a validator would resolve the rewr
 
 ## Verify
 
-- `getRootSchema()` is `===` the schema you passed.
+- `getRootSchema()` is `===` the schema you passed, unless the schema holds a `$recursiveRef` or `$dynamicRef`; see [A schema holding $recursiveRef or $dynamicRef is read as one holding $refs](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs.md).
 - A nested resource's `$ref` retrieves that resource's definition.

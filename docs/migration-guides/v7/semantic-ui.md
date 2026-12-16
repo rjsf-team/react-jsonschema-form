@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/semantic-ui
 
-> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 323 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/semantic-ui`: the entries for `@rjsf/semantic-ui` and for `*`, `@rjsf/core` and `@rjsf/utils`. 324 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it. Run it with `npx @rjsf/codemod@next v7 src/`, adding `--css` with your stylesheets, such as `--css src/styles`, for the `css-classes` entries. `flag` only lists the code it finds in `rjsf-v7-report.json`, so make those changes yourself. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -3857,7 +3857,7 @@ To reuse a single component, import it directly, as in `import { StringField } f
 - uses: `utils-api`, `custom-fields`, `custom-templates`
 - schema: `refs`
 - affects: `code`
-- related: [ui-definitions-keyed-by-ref-as-written](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-definitions-keyed-by-ref-as-written.md), [make-all-references-absolute-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/make-all-references-absolute-removed.md)
+- related: [ui-definitions-keyed-by-ref-as-written](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/ui-definitions-keyed-by-ref-as-written.md), [make-all-references-absolute-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/make-all-references-absolute-removed.md), [recursive-and-dynamic-refs-read-as-refs](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs.md)
 - source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-root-schema-returns-the-schema-as-passed.md
 
 `createSchemaUtils()` used to rewrite every `$ref` of a 2020-12 root against its `$id`, and now keeps the root as passed. Read each `$ref` as written, and retrieve it with `schemaUtils.retrieveSchema()` to get the schema it names.
@@ -3897,7 +3897,7 @@ A `$ref` the rewrite left as written, because a validator would resolve the rewr
 
 #### Verify
 
-- `getRootSchema()` is `===` the schema you passed.
+- `getRootSchema()` is `===` the schema you passed, unless the schema holds a `$recursiveRef` or `$dynamicRef`; see [A schema holding $recursiveRef or $dynamicRef is read as one holding $refs](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs.md).
 - A nested resource's `$ref` retrieves that resource's definition.
 
 ### getUiOptions no longer returns a global required or the root's definitions and globalOptions
@@ -4919,6 +4919,53 @@ A custom validator that hands back another validator's `rawValidation()` drops i
 
 - The type checker accepts your `rawValidation()` calls and stored results.
 - Nothing changes at runtime.
+
+### A schema holding $recursiveRef or $dynamicRef is read as one holding $refs
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `custom-fields`, `custom-templates`, `utils-api`
+- schema: `refs`
+- affects: `code`, `data`
+- related: [get-root-schema-returns-the-schema-as-passed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/get-root-schema-returns-the-schema-as-passed.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/recursive-and-dynamic-refs-read-as-refs.md
+
+`$recursiveRef` and `$dynamicRef` used to be ignored, so the field behind one rendered as unsupported. The form now resolves them and reads the root as a schema of `$ref`s. Remove code that resolved them itself, and read `$ref` where it read either keyword.
+
+#### Detect
+
+- In your schema: `$recursiveRef` under a root declaring draft 2019-09, `$dynamicRef` under one declaring draft 2020-12, or either under a root declaring no `$schema`.
+- On the rendered page: the field behind the reference showed `Unsupported field schema`, and now renders the fields of the schema it resolves to.
+- In your code: a custom field, widget or template that reads `schema.$recursiveRef`, `schema.$dynamicRef`, `$recursiveAnchor` or `$dynamicAnchor`, or that looks a nested `$id` or `$anchor` up in `registry.rootSchema`.
+- In your code or tests: `schemaUtils.getRootSchema()` or `registry.rootSchema` compared by identity with such a schema.
+- In your schema: such a reference whose anchor no subschema declares, such as `$dynamicRef: '#missing'`, which rendered as an unsupported field.
+- In your schema: an anchor that thousands of schemas bind, or many anchor names that two schemas on one path each bind, such as a generic with a dozen type parameters, which the form copies subschemas for, once for each combination of schemas binding them.
+- In your validator's options: a schema handed to it on its own, such as one in Ajv's `schemas` option, with a `$ref` to a nested `$id` or anchor of such a root.
+
+#### Change
+
+`createSchemaUtils()`, and so the form, resolves both keywords ([#5988](https://github.com/rjsf-team/react-jsonschema-form/issues/5988)). It reads a root holding one as a schema that means the same with `$ref`s alone, which [References resolved by the path](https://rjsf-team.github.io/react-jsonschema-form/docs/json-schema/definitions#references-resolved-by-the-path-recursiveref-and-dynamicref) describes. That schema is what `getRootSchema()` returns, what `registry.rootSchema` holds and what a field's `schema` prop is taken from.
+
+Remove a `ui:field` or custom field whose only job was to render the schema behind the reference. Where your code still reads the reference, read `$ref`, and leave resolving it to `registry.schemaUtils.retrieveSchema()`:
+
+```diff
+ function NodeField(props: FieldProps) {
+   const { schema, formData, registry } = props;
+-  const target = '$recursiveRef' in schema ? registry.rootSchema : schema;
++  const target = registry.schemaUtils.retrieveSchema(schema, formData);
+```
+
+A nested `$id`, `$anchor`, `$recursiveAnchor` or `$dynamicAnchor` is absent from the schema read, since every reference in it is a JSON pointer from the root. A JSON pointer into the schema you passed names the same subschema in it. A schema the validator is handed on its own can't name a nested `$id` or anchor of the root any more, so its `$ref` resolves to nothing and the validator reports it. Name the subschema by a pointer from the root's `$id` instead, such as `https://example.com/form#/$defs/tree`.
+
+A reference whose anchor no subschema declares throws `Could not find a definition for #missing.`, as a `$ref` naming nothing does, since the draft resolves it as a `$ref`. Fix the anchor, or remove the reference.
+
+A root whose anchors combine into more than 10,000 copies of its subschemas throws an error naming those anchors, where it used to render the fields behind them as unsupported. Bind each of them in fewer schemas, bind fewer of them two ways on one path, or spell the references as `$ref`s.
+
+#### Verify
+
+- The field behind the reference renders the fields of the schema it resolves to, with their defaults filled and their errors reported on submit.
+- `getRootSchema()` is `===` the schema you passed for every other root.
+- Data that such a field holds and that was submitted unchecked is now validated, so a form that submitted can report errors.
+- A schema the validator is handed on its own reports no `can't resolve reference` error.
 
 ### Expanding a $ref cycle in a custom field uses expandRefCycle
 
