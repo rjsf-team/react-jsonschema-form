@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/validator-ata
 
-> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 338 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/validator-ata`: the entries for `@rjsf/validator-ata` and for `*`, `@rjsf/core` and `@rjsf/utils`. 339 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it. Run it with `npx @rjsf/codemod@next v7 src/`, adding `--css` with your stylesheets, such as `--css src/styles`, for the `css-classes` entries. `flag` only lists the code it finds in `rjsf-v7-report.json`, so make those changes yourself. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -186,7 +186,7 @@ Most deep imports name something the package root exports too, so import it from
 +import { getUiOptions } from '@rjsf/utils';
 ```
 
-`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md). The root exports some other `@rjsf/core` components under their template or field names: `DescriptionField` as `DescriptionFieldTemplate`, `ErrorList` as `ErrorListTemplate`, `TitleField` as `TitleFieldTemplate`, `UnsupportedField` as `UnsupportedFieldTemplate`, and `AnyOfField` from `lib/components/fields/MultiSchemaField.js` as `MultiSchemaField`.
+`@rjsf/core` now exports `GridType`, `Operators`, `LAYOUT_GRID_OPTION`, `LAYOUT_GRID_UI_OPTION` and the `GridProps`, `GridSchemaType`, `LayoutGridSchemaType` and `LayoutGridFieldProps` types, which only `lib/components/fields/LayoutGridField.js` used to export. `@rjsf/utils` now exports `getMatchingPatternProperties()`, which only `lib/schema/retrieveSchema.js` used to export, and exports the default of `lib/constIsAjvDataReference.js` as `constIsDataReference()`, which returns `true` for a `const` shaped as `{ $data: '…' }` on a schema with no `type`, where v6 returned `false`. `Label` from `lib/components/templates/FieldTemplate/Label.js` is exported as `FieldLabel`, see [core's Label is exported as FieldLabel](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/label-is-exported-as-fieldlabel.md). The root exports some other `@rjsf/core` components under their template or field names: `DescriptionField` as `DescriptionFieldTemplate`, `ErrorList` as `ErrorListTemplate`, `TitleField` as `TitleFieldTemplate`, `UnsupportedField` as `UnsupportedFieldTemplate`, and `AnyOfField` from `lib/components/fields/MultiSchemaField.js` as `MultiSchemaField`.
 
 These have no import path any more:
 
@@ -11459,6 +11459,53 @@ No code has to change. Update tests; "before" is what 6.11.0 gives:
 - A `ui:required` field in the option on screen blocks submit; one in a hidden option or a collapsed cycle doesn't.
 - With `omitExtraData`, submitted data holds the keys of the option on screen.
 - Omitting still prunes an optional object whose filtered content is all empty, and an `anyOf` over empty data still applies every branch, as before.
+
+### A const shaped as a $data reference is read as one
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `utils-api`
+- schema: `enums`
+- affects: `data`, `code`
+- codemod: `renames`
+- related: [deep-imports-removed](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/deep-imports-removed.md)
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/untyped-const-shaped-as-data-is-a-data-reference.md
+
+A `const` shaped as `{ $data }` is now read as an Ajv `$data` reference, not as an object value or a constant. Declare `type: 'object'` where it means that object, and handle `optionsList()` returning `undefined` for a list holding one.
+
+#### Detect
+
+- In your schema, a `const` that is an object holding a string `$data`, on a schema with no `type`: a field's own schema, or an `anyOf`/`oneOf` option of a field that isn't an `object` or `array`. An option with no `type` takes its field's, so on an `object` field its `const` is still that object.
+- In your code, `getSchemaType()` returns `undefined` for such a schema, where it returned `'object'`. `isConstant()` returns `false` for it, and `constIsDataReference()` returns `true`.
+- In your code, on a schema typed as anything but `object` or `array`, `isConstant()` returns `false` for a `const` shaped as `{ $data }`, where it returned `true`. So for a field whose `anyOf`/`oneOf` holds such an option, `isConstantSelect()` returns `false` and `optionsList()` returns `undefined`, where they returned `true` and a list offering the `{ $data }` object as a value.
+
+#### Change
+
+Where the `const` is meant as a reference, and your validator runs with Ajv's `$data` option, the form reads it as one. A field with no `type` of its own then renders the `Unsupported field schema` message in place of an input, so declare the type of the value the reference names on the field:
+
+```diff
+-{ "title": "Confirm", "oneOf": [{ "const": "none" }, { "const": { "$data": "1/email" } }] }
++{ "title": "Confirm", "type": "string", "oneOf": [{ "const": "none" }, { "const": { "$data": "1/email" } }] }
+```
+
+Where the `const` is meant as the object itself, declare the schema's type:
+
+```diff
+-{ "const": { "$data": "1/email" } }
++{ "type": "object", "const": { "$data": "1/email" } }
+```
+
+Where your code reads `optionsList()` for a field that can offer such an option, handle the `undefined` it returns for a list that isn't all constants:
+
+```diff
+-optionsList(schema).map(({ label }) => label);
++(optionsList(schema) ?? []).map(({ label }) => label);
+```
+
+#### Verify
+
+- A field whose `const` is a reference renders an input for the type it declares, and the defaults leave it empty.
+- An `anyOf`/`oneOf` holding an option whose `const` is a reference renders its option selector. Loaded with a value, that option is picked only where every other option rejects the value by its `type`, `const` or `enum`, since the form can't read the value the reference names.
+- A field whose `const` is meant as the object fills that object once it declares `type: 'object'`.
 
 ### An untyped field's object default no longer fills in keys its data lacks
 
