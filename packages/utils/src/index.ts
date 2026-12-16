@@ -632,7 +632,8 @@ export { RJSFWarningError, setWarningOptions } from './logOnce.ts';
  * schema written by hand
  */
 export { RJSF_PROVENANCE_KEY } from './constants.ts';
-/** @public The record `retrieveSchema()` leaves on a subschema it merged an option into beside `dependencies`, which
+/** @public The record `retrieveSchema()` leaves on a subschema it merged an `anyOf`/`oneOf` option into, one offered
+ * beside draft-07 `dependencies`, with or without data, or by a `dependencies` or `dependentSchemas` entry, which
  * consumers' tests strip as they strip `RJSF_PROVENANCE_KEY`
  */
 export { RJSF_PLAN_KEY } from './constants.ts';

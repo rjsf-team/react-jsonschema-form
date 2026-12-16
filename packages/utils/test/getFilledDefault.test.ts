@@ -937,7 +937,7 @@ describe('getFilledDefault() reads what the fill writes', () => {
     expect(read({ ...e })).toBe('a');
   });
 
-  it('carries RJSF_PLAN_KEY only on a schema it merged an option into beside dependencies (#6155)', () => {
+  it('carries RJSF_PLAN_KEY only on a schema it merged an anyOf/oneOf option into (#6155)', () => {
     const root: RJSFSchema = {
       type: 'object',
       properties: { d: { type: 'string' } },

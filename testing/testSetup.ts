@@ -20,8 +20,9 @@ beforeEach(resetLogOnce);
 beforeEach(() => setWarningOptions());
 
 // `retrieveSchema()` stamps every subschema it hands out with `RJSF_PROVENANCE_KEY`, recording where it came from, and
-// one it merged an option into beside `dependencies` with `RJSF_PLAN_KEY` too. A schema a test writes out by hand holds
-// no such stamp, so equality compares a stamped schema as the schema without them.
+// one it merged an `anyOf`/`oneOf` option into, one offered beside draft-07 `dependencies`, with or without data, or by
+// a `dependencies` or `dependentSchemas` entry, with `RJSF_PLAN_KEY` too. A schema a test writes out by hand holds no
+// such stamp, so equality compares a stamped schema as the schema without them.
 function withoutProvenance(value: unknown): unknown {
   if (typeof value !== 'object' || value === null || !Object.hasOwn(value, RJSF_PROVENANCE_KEY)) {
     return value;
