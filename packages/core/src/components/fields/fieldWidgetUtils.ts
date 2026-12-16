@@ -1119,10 +1119,12 @@ export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends 
   const written =
     selectOptionUiSchema<T, S, F>(renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema), undefined, index) ??
     {};
-  const [entry] = mergeOptionDefinitions<T, S, F>([optionDefinitionRefs<S>(option, uiSchemaDefinitions)], [written], {
-    rootSchema,
-    uiSchemaDefinitions,
-  });
+  const [entry] = mergeOptionDefinitions<T, S, F>(
+    [optionDefinitionRefs<S>(option, uiSchemaDefinitions)],
+    [written],
+    { rootSchema, uiSchemaDefinitions },
+    [definitionDisputes(option)],
+  );
   const shared = new Map<string, SharedOptionProperty<T, S, F>>();
   for (const key of Object.keys(option.properties ?? {})) {
     if (declaresProperty<S>(schema.properties ?? {}, key)) {

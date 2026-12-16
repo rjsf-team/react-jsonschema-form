@@ -2612,6 +2612,127 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         true,
       ],
       [
+        "a pattern beside properties only an anyOf member each closes leaves to the other's data",
+        {
+          properties: { a: string, y: string },
+          patternProperties: { '^x': string },
+          minProperties: 1,
+          anyOf: [
+            { properties: { a: {} }, additionalProperties: false },
+            { properties: { y: {} }, additionalProperties: false },
+          ],
+        },
+        { patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ],
+      [
+        "a pattern beside properties only a oneOf member each closes and requires leaves to the other's data",
+        {
+          properties: { a: string, y: string },
+          patternProperties: { '^x': string },
+          minProperties: 1,
+          oneOf: [
+            { properties: { a: {} }, required: ['a'], additionalProperties: false },
+            { properties: { y: {} }, required: ['y'], additionalProperties: false },
+          ],
+        },
+        { patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ],
+      [
+        'a property beside others only an anyOf member each closes under unevaluatedProperties: false and minProperties',
+        {
+          properties: { k: string, a: string, b: string },
+          unevaluatedProperties: false,
+          minProperties: 1,
+          anyOf: [
+            { properties: { a: {}, k: {} }, additionalProperties: false },
+            { properties: { b: {}, k: {} }, additionalProperties: false },
+          ],
+        },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
+        'a property only both anyOf members each closing the rest let data hold its minProperties with',
+        {
+          properties: { k: string, a: string, b: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          anyOf: [
+            { properties: { a: {}, k: {} }, additionalProperties: false },
+            { properties: { b: {}, k: {} }, additionalProperties: false },
+          ],
+        },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property both anyOf members closing the rest let data go without beside a true member',
+        {
+          properties: { k: string, a: string, b: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          anyOf: [
+            { properties: { a: {}, k: {} }, additionalProperties: false },
+            { properties: { b: {}, k: {} }, additionalProperties: false },
+            false,
+            true,
+          ],
+        },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
+        'a property both anyOf members closing the rest need, past 64 choices of anyOf members',
+        {
+          properties: { k: string, a: string, b: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          anyOf: [
+            { properties: { a: {}, k: {} }, additionalProperties: false },
+            { properties: { b: {}, k: {} }, additionalProperties: false },
+          ],
+          allOf: [1, 2, 3].map(() => ({ anyOf: [{}, {}, {}, {}, {}] })),
+        },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
+        "the extra keys of an option taking a property its allOf member declares beside the option's own extra keys",
+        { allOf: [{ properties: { a: {} } }], additionalProperties: { type: 'number' }, minProperties: 1 },
+        { additionalProperties: string },
+        false,
+      ],
+      [
+        'a property under unevaluatedProperties: false and minProperties beside extra keys of its own',
+        { properties: { k: string }, additionalProperties: string, unevaluatedProperties: false, minProperties: 2 },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
+        "a property under unevaluatedProperties: false and minProperties beside an allOf member's extra keys",
+        {
+          properties: { k: string },
+          allOf: [{ additionalProperties: string }],
+          unevaluatedProperties: false,
+          minProperties: 2,
+        },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
+        "a property under unevaluatedProperties: false and minProperties beside an allOf member's unevaluatedProperties",
+        {
+          properties: { k: string },
+          allOf: [{ unevaluatedProperties: {} }],
+          unevaluatedProperties: false,
+          minProperties: 2,
+        },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
         'a pattern beside a property each option declares under minProperties',
         { properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
         { properties: { b: string }, patternProperties: { '^x': { type: 'number' } } },

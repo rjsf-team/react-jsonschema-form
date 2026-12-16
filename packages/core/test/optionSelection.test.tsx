@@ -4910,6 +4910,23 @@ describe('option selection as form state', () => {
       },
     );
 
+    it("doesn't apply the allOf entry's ui:definitions entry to a disputed key the object also declares", () => {
+      const typed = (title: string, type: 'string' | 'number', name: string): RJSFSchema => ({
+        title,
+        type: 'object',
+        properties: { k: { type }, [name]: string },
+      });
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { A: typed('A', 'string', 'a'), X: typed('X', 'number', 'x') },
+          type: 'object',
+          properties: { p: { type: 'object', properties: { k: {} }, oneOf: [A], allOf: [{ oneOf: [X] }] } },
+        },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { k: { 'ui:widget': 'updown' } } } },
+      });
+      expect(node.querySelector('#root_p_k')).toHaveAttribute('type', 'text');
+    });
+
     it("doesn't require a property two definitions dispute by the allOf entry's ui:definitions entry", async () => {
       const typed = (title: string, type: 'string' | 'number'): RJSFSchema => ({
         title,

@@ -1254,6 +1254,8 @@ export type GoneWithout = ((name: string) => boolean)[];
 
 const PROPERTY_MAPS = ['properties', 'patternProperties'];
 const ITEM_KEYWORDS = ['prefixItems', 'items', 'additionalItems', 'unevaluatedItems'];
+/** The most choices of `anyOf` and `oneOf` members `mustHoldIn()` reads one by one */
+const MOST_CHOICES = 64;
 
 /** The `$ref`s of the declarations and extra keys `mustHoldIn()` is reading against each other, see `extrasTake` */
 const takingExtras = new Set<string | symbol>();
@@ -1375,6 +1377,35 @@ function mustHoldIn(
     subschemas
       .flatMap(propertySlot(name))
       .every((subschema) => alongRefs(subschema as JSONSchema7Definition, resolve) !== false);
+  // Each choice data meeting all of `entries` makes of one member of every `anyOf` and `oneOf`, as the subschemas it
+  // then always meets, `allOf` members and followed `$ref`s included. shortcut: past `MOST_CHOICES` data is read as
+  // meeting only `entries`, which offers the pair; upgrade if such a pair is reported
+  const choicesOf = (entries: readonly JSONSchema7[]): JSONSchema7[][] => {
+    const seen = new Set<JSONSchema7>();
+    let tooMany = false;
+    const times = (left: JSONSchema7[][], right: JSONSchema7[][]) => {
+      tooMany ||= left.length * right.length > MOST_CHOICES;
+      return tooMany ? [] : left.flatMap((one) => right.map((other) => [...one, ...other]));
+    };
+    const of = (entry: JSONSchema7Definition): JSONSchema7[][] => {
+      if (!isSchemaObject(entry)) {
+        return entry ? [[]] : [];
+      }
+      const target = entry.$ref === undefined ? undefined : resolve?.(entry);
+      const followed = isSchemaObject(target) && !seen.has(target) ? [target] : [];
+      followed.forEach((definition) => seen.add(definition));
+      const lists = [entry.anyOf, entry.oneOf].filter((members) => members !== undefined && members.length > 0);
+      return [...[...(entry.allOf ?? []), ...followed].map(of), ...lists.map((members) => members!.flatMap(of))].reduce(
+        times,
+        [[entry]],
+      );
+    };
+    const choices = entries.map(of).reduce(times, [[]]);
+    return tooMany ? [[...entries]] : choices;
+  };
+  // The most of `names` data making one of `choices` can hold
+  const mostHeld = (names: readonly string[], choices: readonly JSONSchema7[][]) =>
+    Math.max(...choices.map((choice) => names.filter((name) => canHold(choice, name)).length));
   const keysOf = (subschemas: readonly JSONSchema7[]) =>
     Object.keys(Object.assign({}, ...subschemas.map(({ properties }) => properties)));
   const needs = (schema: JSONSchema7, gone: (name: string) => boolean): boolean => {
@@ -1388,14 +1419,20 @@ function mustHoldIn(
       .flat();
     const neededBy = (member: JSONSchema7Definition) =>
       member === false || (isSchemaObject(member) && needs(member, gone));
-    // An `unevaluatedProperties` sees the keys its subschemas declare, an `additionalProperties` only its own schema's
-    const holding = schema.additionalProperties === false ? [schema] : inPlaceResolved([schema], resolve);
+    // An `unevaluatedProperties` sees the keys its subschemas declare, an `additionalProperties` only its own schema's.
+    // Data has to meet only the subschemas of the choice it makes, where a subschema seeing every key (see `seenBy()`)
+    // evaluates any
+    const closed = schema.additionalProperties === false;
+    const holding = closed ? [schema] : inPlaceResolved([schema], resolve);
     return (
       named.some(gone) ||
       ((schema.minProperties ?? 0) > 0 &&
-        [schema.additionalProperties, Reflect.get(schema, 'unevaluatedProperties')].includes(false) &&
+        (closed || (Reflect.get(schema, 'unevaluatedProperties') === false && seenBy(schema, resolve) !== undefined)) &&
         holding.every(({ patternProperties }) => patternProperties === undefined) &&
-        keysOf(holding).filter((name) => !gone(name) && canHold(holding, name)).length < schema.minProperties!) ||
+        mostHeld(
+          keysOf(holding).filter((name) => !gone(name)),
+          closed ? [holding] : choicesOf([schema]),
+        ) < schema.minProperties!) ||
       (schema.allOf ?? []).some(neededBy) ||
       [schema.anyOf, schema.oneOf].some(
         (members) => members !== undefined && members.length > 0 && members.every(neededBy),
@@ -1454,8 +1491,10 @@ function mustHoldIn(
       const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name), resolve)
         ? Reflect.get(extras, 'unevaluatedProperties')
         : undefined;
+      // A key only the declaring side's subschemas declare is one its own `additionalProperties` takes too
+      const ownExtras = takesKey(sides[declaring], name) ? undefined : sides[declaring].additionalProperties;
       const slots = [
-        declarers(declaring, name).flatMap(propertySlot(name)),
+        [...declarers(declaring, name).flatMap(propertySlot(name)), ...(ownExtras === undefined ? [] : [ownExtras])],
         [Reflect.get(extras, extrasKeyword) ?? unevaluated],
       ];
       const [declared, extra] = slots.map((slot) =>
@@ -1502,10 +1541,11 @@ function mustHoldIn(
     const isGone = (name: string) => gone.some((was) => was(name));
     // Data holds its least number of keys outside a pattern or the extra keys where the options declare enough
     const declaredKeys = () =>
-      keysOf(seen.flat()).filter(
-        (name) => !isGone(name) && !extrasTake(name, 'additionalProperties') && canHold(seen.flat(), name),
+      mostHeld(
+        keysOf(seen.flat()).filter((name) => !isGone(name) && !extrasTake(name, 'additionalProperties')),
+        choicesOf(sides),
       );
-    if (keyword !== 'properties' && leastKeys > 0 && declaredKeys().length < leastKeys) {
+    if (keyword !== 'properties' && leastKeys > 0 && declaredKeys() < leastKeys) {
       return true;
     }
     if ([...sides, ...beside].some((schema) => needs(schema, isGone))) {
