@@ -29,6 +29,7 @@ import {
   UNEVALUATED_ITEMS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../constants.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import deepEquals from '../deepEquals.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
 import getSchemaType from '../getSchemaType.ts';
@@ -940,7 +941,14 @@ function resolvedConstantOptions<S extends StrictRJSFSchema>(
   const options = xxxOf.options.map((option) =>
     isSchemaObject<S>(option) ? resolveOwnRef<S>(option, rootSchema) : option,
   );
-  return isConstantOptionList<S>(options, schema) ? { key: xxxOf.key, options } : undefined;
+  // A `$data` option is no constant, see `isConstant()`, but leaves the choice to the user as one does, as
+  // `resolveConstantOptions()` reads it
+  return isConstantOptionList<S>(
+    options.filter((option) => !(isSchemaObject<S>(option) && constIsDataReference<S>(option))),
+    schema,
+  )
+    ? { key: xxxOf.key, options }
+    : undefined;
 }
 
 /** The check that a memoized view still holds for data whether it holds an extra key as the data the view was built for

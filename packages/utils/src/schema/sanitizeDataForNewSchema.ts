@@ -94,8 +94,17 @@ function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S)
   }
   const options = schema[xxxOfKey] as (S | boolean)[];
   // An option with neither a `const` nor an `enum` accepts values beyond the listed ones, so a value outside them may
-  // still be valid and there is no list to check it by
-  if (!options.every((option) => isObject(option) && (CONST_KEY in option || Array.isArray(option.enum)))) {
+  // still be valid and there is no list to check it by. Nor does a `$data` `const`, which names a value of the data
+  // around it, read with the field's type where it states none, as `isConstantOptionList()` reads it
+  const type = getSchemaType<S>(schema);
+  const isDataReference = (option: S) =>
+    constIsDataReference<S>(option.type === undefined && type !== undefined ? { ...option, type } : option);
+  if (
+    !options.every(
+      (option) =>
+        isObject(option) && ((CONST_KEY in option && !isDataReference(option as S)) || Array.isArray(option.enum)),
+    )
+  ) {
     return undefined;
   }
 
