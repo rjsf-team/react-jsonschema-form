@@ -2577,6 +2577,41 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         false,
       ],
       [
+        "a pattern beside a property one option declares that the other's unevaluatedProperties closes beside a $ref to true",
+        { properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
+        { allOf: named('Anything'), patternProperties: { '^x': { type: 'number' } }, unevaluatedProperties: false },
+        false,
+      ],
+      [
+        'a pattern beside a property an allOf member declares under minProperties',
+        { allOf: [{ properties: { a: string } }], patternProperties: { '^x': string }, minProperties: 1 },
+        { patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ],
+      [
+        "a pattern beside a property an allOf member's $ref declares under minProperties",
+        { allOf: named('Size'), patternProperties: { '^x': string }, minProperties: 1 },
+        { patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ],
+      [
+        'the extra keys of an option taking a required property only its allOf member declares',
+        { properties: { a: string }, additionalProperties: string, required: ['a'] },
+        { additionalProperties: { type: 'number' }, allOf: [{ properties: { a: {} } }] },
+        false,
+      ],
+      [
+        'a property beside one an allOf member declares under unevaluatedProperties: false and minProperties',
+        {
+          properties: { k: string },
+          allOf: [{ properties: { b: string } }],
+          unevaluatedProperties: false,
+          minProperties: 1,
+        },
+        { properties: { k: { type: 'number' } } },
+        true,
+      ],
+      [
         'a pattern beside a property each option declares under minProperties',
         { properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
         { properties: { b: string }, patternProperties: { '^x': { type: 'number' } } },

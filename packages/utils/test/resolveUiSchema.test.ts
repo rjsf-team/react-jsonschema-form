@@ -892,6 +892,22 @@ describe('resolveUiSchema() - an option merged from options naming a $ref each (
     });
   });
 
+  it("keeps an allOf entry's items given as a function where two definitions dispute a tuple position", () => {
+    const typed = (last: RJSFSchema): RJSFSchema => ({
+      properties: { l: { type: 'array', items: [string, last] } as RJSFSchema },
+    });
+    const rootSchema: RJSFSchema = {
+      $defs: { A: typed(string), X: typed({ type: 'number' }) },
+      oneOf: [{ $ref: '#/$defs/A' }],
+      allOf: [list],
+    };
+    const context = { validator: getTestValidator({}) };
+    const option = retrieveSchema(context, rootSchema, rootSchema).oneOf?.[0] as RJSFSchema;
+    const items = () => ({ 'ui:title': 'item' });
+    const registry = makeRegistry(rootSchema, { '#/$defs/X': { l: { items } } });
+    expect(resolveUiSchema(retrieveSchema(context, option, rootSchema), {}, registry)).toEqual({ l: { items } });
+  });
+
   it.each<[string, RJSFSchema, string]>([
     ["a then's option", { if: true, then: list }, 'bothX'],
     ["the field's option over an allOf entry's", { allOf: [list] }, 'bothA'],

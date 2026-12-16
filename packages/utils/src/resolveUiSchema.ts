@@ -94,8 +94,9 @@ function withoutPath(entry: unknown, [key, ...rest]: UiPath): unknown {
   }
   const { [key]: held, ...others } = entry;
   if (rest.length === 0) {
-    // An array of entries per tuple position is narrowed by the path holding the position's index
-    return Array.isArray(held) ? entry : others;
+    // An array of entries per tuple position is narrowed by the path holding the position's index, and a function
+    // returning each item's entry isn't narrowed
+    return Array.isArray(held) || typeof held === 'function' ? entry : others;
   }
   return { ...others, [key]: withoutPath(held, rest) };
 }

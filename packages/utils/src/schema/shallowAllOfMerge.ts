@@ -800,7 +800,7 @@ function seenBy(entry: JSONSchema7, resolve?: ResolveRef): JSONSchema7[] | undef
       takesKeys(subschema.additionalProperties) ||
       (subschema !== entry && takesKeys(Reflect.get(subschema, 'unevaluatedProperties'))) ||
       IN_PLACE_KEYS.slice(-3).some(
-        (ref) => Reflect.get(subschema, ref) !== undefined && (ref !== '$ref' || !isSchemaObject(resolve?.(subschema))),
+        (ref) => Reflect.get(subschema, ref) !== undefined && (ref !== '$ref' || resolve?.(subschema) === undefined),
       ),
   )
     ? undefined
@@ -1352,7 +1352,8 @@ function besideAt(schemas: readonly JSONSchema7[], keyword: string, key?: string
 
 /** Returns whether data meeting `sides` and `beside` has to hold the subschema both sides declare under `keyword`, at
  * `key` of it: an item within the least number of items they take, a pattern or the extra keys where the keys either
- * side declares, but for those let go or the other's extra keys take, are fewer than the least number of keys they
+ * side or a subschema it applies in place declares (see `inPlaceResolved()`), but for those let go or the other's extra
+ * keys take, are fewer than the least number of keys they
  * take, or a key data can't go without along with those the check let go before: one they require, one each member of
  * an inline `anyOf` or `oneOf` asks for, any inline `allOf` member asks for, or a `dependencies` or `dependentRequired`
  * array lists, or one a closed object without patterns can't hold its least number of keys without. The least number
@@ -1369,6 +1370,13 @@ function mustHoldIn(
   goneWithout: GoneWithout = [],
   resolve?: ResolveRef,
 ) {
+  // Whether data meeting all of `subschemas` can hold the key `name`
+  const canHold = (subschemas: readonly JSONSchema7[], name: string) =>
+    subschemas
+      .flatMap(propertySlot(name))
+      .every((subschema) => alongRefs(subschema as JSONSchema7Definition, resolve) !== false);
+  const keysOf = (subschemas: readonly JSONSchema7[]) =>
+    Object.keys(Object.assign({}, ...subschemas.map(({ properties }) => properties)));
   const needs = (schema: JSONSchema7, gone: (name: string) => boolean): boolean => {
     const named = [
       schema.required,
@@ -1380,14 +1388,14 @@ function mustHoldIn(
       .flat();
     const neededBy = (member: JSONSchema7Definition) =>
       member === false || (isSchemaObject(member) && needs(member, gone));
+    // An `unevaluatedProperties` sees the keys its subschemas declare, an `additionalProperties` only its own schema's
+    const holding = schema.additionalProperties === false ? [schema] : inPlaceResolved([schema], resolve);
     return (
       named.some(gone) ||
       ((schema.minProperties ?? 0) > 0 &&
         [schema.additionalProperties, Reflect.get(schema, 'unevaluatedProperties')].includes(false) &&
-        schema.patternProperties === undefined &&
-        Object.entries({ ...schema.properties }).filter(
-          ([name, subschema]) => !gone(name) && alongRefs(subschema, resolve) !== false,
-        ).length < schema.minProperties!) ||
+        holding.every(({ patternProperties }) => patternProperties === undefined) &&
+        keysOf(holding).filter((name) => !gone(name) && canHold(holding, name)).length < schema.minProperties!) ||
       (schema.allOf ?? []).some(neededBy) ||
       [schema.anyOf, schema.oneOf].some(
         (members) => members !== undefined && members.length > 0 && members.every(neededBy),
@@ -1421,6 +1429,9 @@ function mustHoldIn(
     ),
   );
   const leastKeys = leastOf(({ minProperties = 0 }) => minProperties);
+  // Each side and the subschemas it applies in place, whose keys data meeting the side can hold too
+  const seen = sides.map((side) => inPlaceResolved([side], resolve));
+  const declarers = (side: number, name: string) => seen[side].filter((subschema) => takesKey(subschema, name));
   return (keyword: string, key?: string): boolean => {
     if (ITEM_KEYWORDS.includes(keyword)) {
       return least > Number(key ?? positions);
@@ -1428,12 +1439,14 @@ function mustHoldIn(
     // The extra keys under `extrasKeyword` of the side not declaring `name` take it where its declaration conflicts with
     // them
     const extrasTake = (name: string, extrasKeyword: string) => {
-      const declaring = sides.findIndex((side) => takesKey(side, name));
-      if (declaring === -1) {
+      const declaring = [0, 1].find((side) => declarers(side, name).length > 0);
+      if (declaring === undefined) {
         return true;
       }
       const extras = sides[1 - declaring];
-      if (takesKey(extras, name)) {
+      // An `additionalProperties` takes every key its own schema doesn't declare, whatever its subschemas declare
+      const seesOwnOnly = extrasKeyword === 'additionalProperties' && Reflect.get(extras, extrasKeyword) !== undefined;
+      if (seesOwnOnly ? takesKey(extras, name) : declarers(1 - declaring, name).length > 0) {
         return false;
       }
       // An object without extra keys closes the key with its `unevaluatedProperties`, if any, where nothing else it sees
@@ -1441,7 +1454,10 @@ function mustHoldIn(
       const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name), resolve)
         ? Reflect.get(extras, 'unevaluatedProperties')
         : undefined;
-      const slots = [propertySlot(name)(sides[declaring]), [Reflect.get(extras, extrasKeyword) ?? unevaluated]];
+      const slots = [
+        declarers(declaring, name).flatMap(propertySlot(name)),
+        [Reflect.get(extras, extrasKeyword) ?? unevaluated],
+      ];
       const [declared, extra] = slots.map((slot) =>
         slot.map((subschema) => alongRefs(subschema as JSONSchema7Definition, resolve)),
       );
@@ -1486,15 +1502,8 @@ function mustHoldIn(
     const isGone = (name: string) => gone.some((was) => was(name));
     // Data holds its least number of keys outside a pattern or the extra keys where the options declare enough
     const declaredKeys = () =>
-      Object.keys({ ...sides[0].properties, ...sides[1].properties }).filter(
-        (name) =>
-          !isGone(name) &&
-          !extrasTake(name, 'additionalProperties') &&
-          sides.every((side) =>
-            propertySlot(name)(side).every(
-              (subschema) => alongRefs(subschema as JSONSchema7Definition, resolve) !== false,
-            ),
-          ),
+      keysOf(seen.flat()).filter(
+        (name) => !isGone(name) && !extrasTake(name, 'additionalProperties') && canHold(seen.flat(), name),
       );
     if (keyword !== 'properties' && leastKeys > 0 && declaredKeys().length < leastKeys) {
       return true;
@@ -1887,6 +1896,8 @@ export function mergedPair(
     return isBranch ? withAnnotationsOf(pair, read[1]) : pair;
   } catch {
     return undefined;
+  } finally {
+    pairReads.clear();
   }
 }
 
