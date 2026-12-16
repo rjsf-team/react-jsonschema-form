@@ -12,7 +12,7 @@ const EXTENDED = 'form-cannot-be-extended-by-a-class';
 /** What v6's `Form` instance had that v7's `FormRef` handle doesn't, by the guide entry about each */
 const INSTANCE_MEMBERS: Record<string, [slug: string, note: string]> = {
   setState: [HANDLE, 'use `setFieldValue(path, value)`'],
-  formElement: [HANDLE, 'the handle doesn’t expose the DOM element'],
+  formElement: [HANDLE, 'call `submit()` or `reset()` on the handle, which doesn’t expose the DOM element'],
   omitExtraData: ['form-omit-extra-data-method-removed', 'use `SchemaUtils.omitExtraData(schema, formData)`'],
 };
 

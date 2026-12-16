@@ -530,6 +530,21 @@ describe('flag: custom components', () => {
       ]);
     });
 
+    it('gives the presentation override for a FieldTemplate reading displayLabel under a theme whose widgets draw the label', () => {
+      const notes = (theme: string) =>
+        transformSource(
+          [
+            UTILS,
+            'function T({ displayLabel, label }: FieldTemplateProps) {',
+            '  return displayLabel && label;',
+            '}',
+          ].join('\n'),
+          { file: 'components.tsx', only: ['flag'], theme },
+        ).entries.map(({ note }) => note);
+      expect(notes('mui')).toEqual([expect.stringContaining("presentation={{ default: { label: 'template'")]);
+      expect(notes('core')).toEqual([expect.not.stringContaining('presentation={{')]);
+    });
+
     it('reports a FieldTemplate’s rawErrors list as deprecated, and a * drawn from required', () => {
       expect(
         reports([

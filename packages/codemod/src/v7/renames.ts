@@ -86,7 +86,10 @@ const GONE: Record<string, Record<string, [slug: string, note: string]>> = {
     dateRangeOptions: [UTILS_EXPORTS, DATE_NOTE],
     findSchemaDefinition: [UTILS_EXPORTS, 'use `registry.schemaUtils.retrieveSchema({ $ref })`'],
     getDateElementProps: [UTILS_EXPORTS, DATE_NOTE],
-    getInputProps: [UTILS_EXPORTS, 'use `getBaseInputProps()`'],
+    getInputProps: [
+      UTILS_EXPORTS,
+      'use `getBaseInputProps()`, passing it `false` to keep a native number input, which then needs `step="any"` to take decimals',
+    ],
     getTemplate: [UTILS_EXPORTS, 'use `getTemplates(registry, uiOptions)`'],
     hashString: [UTILS_EXPORTS, 'copy its 6.x implementation; `hashObject()` hashes differently'],
     isValueEmpty: [UTILS_EXPORTS, 'it served RJSF’s own code'],
