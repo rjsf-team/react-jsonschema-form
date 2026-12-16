@@ -4,6 +4,7 @@ import type {
   FieldPath,
   FieldProps,
   FieldTemplateProps,
+  ObjectFieldTemplateProps,
   RJSFSchema,
   UiSchema,
   WidgetProps,
@@ -2063,6 +2064,22 @@ describe('StringField', () => {
           });
           expect(screen.getByDisplayValue('held')).toBeInTheDocument();
           expect(screen.getByRole('button', { name: 'Add p' })).toBeInTheDocument();
+        });
+        it('hands the ObjectFieldTemplate one schema while an object its branch lists is typed into', async () => {
+          const schemas = new Set<unknown>();
+          const ObjectFieldTemplate = ({ schema, properties }: ObjectFieldTemplateProps) => {
+            if (schema.properties?.m) {
+              schemas.add(schema);
+            }
+            return <div>{properties.map((property) => property.content)}</div>;
+          };
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...ownKM, ...listsA } } },
+            templates: { ObjectFieldTemplate },
+            formData: { p: { k: 'a' } },
+          });
+          await user.type(screen.getByRole('textbox', { name: 'm' }), 'xyz');
+          expect(schemas.size).toBe(1);
         });
         it.each<[string, RJSFSchema, boolean]>([
           ['an enum', lists(true), true],

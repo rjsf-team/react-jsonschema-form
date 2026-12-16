@@ -91,6 +91,7 @@ import getFieldWidget, {
   getFieldErrorProps,
   getSelectSchemaInfo,
   getTemplateParts,
+  HELD_CONTAINER,
   allowsNoValue,
   allowsValueWithoutOwn,
   keepsOwnRejectedValue,
@@ -186,9 +187,6 @@ function hidesLabelledOneOf<
     hasOptionLabels<T, S, F>(schema[ONE_OF_KEY], ONE_OF_KEY, uiSchema)
   );
 }
-
-// Stands in for the data, whose identity would re-plan the field on every keystroke, where only its being a container counts
-const HELD_CONTAINER = {};
 
 /** What a warning says when an `anyOf` hides the labels of a `oneOf`, before its advice */
 const HIDDEN_ONE_OF_WARNING =

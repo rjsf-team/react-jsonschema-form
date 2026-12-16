@@ -268,6 +268,10 @@ function withoutConstants<S extends StrictRJSFSchema>(schema: S): S {
   return { ...schema, enum: undefined, ...(key && isConstantOptionList<S>(options) && { [key]: undefined }) };
 }
 
+// Stands in for the data, whose identity would rebuild the field's schema on every keystroke, where only its being a
+// container counts
+export const HELD_CONTAINER = {};
+
 /** Returns `schema` without the constants the data's branch lists where it is edited through its own fields or items, see
  * `keepsOwnFields()`, which render no select over them
  *
