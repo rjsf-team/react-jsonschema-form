@@ -2995,6 +2995,47 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       const field: RJSFSchema = { type: 'object', ...under.allOf(named('Own'), named('Other', 'any')) };
       expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(2);
     });
+    it("keeps a pair whose key the $ref of an if evaluates for the other's unevaluatedProperties: false", () => {
+      const root: RJSFSchema = {
+        definitions: {
+          ...definitions,
+          Own: { type: 'object', properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
+          Other: {
+            type: 'object',
+            if: named('Base')[0],
+            then: {},
+            patternProperties: { '^x': { type: 'number' } },
+            unevaluatedProperties: false,
+          } as RJSFSchema,
+          Base: { properties: { a: string } },
+        },
+      };
+      const field: RJSFSchema = { type: 'object', ...under.allOf(named('Own'), named('Other', 'any')) };
+      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(2);
+    });
+    it.each<[string, RJSFSchema]>([
+      ['a $ref', named('Empty')[0]],
+      ['an inline member', { type: 'object' }],
+    ])(
+      "leaves out a pair whose key nothing evaluates for the other's unevaluatedProperties: false, beside %s",
+      (_, base) => {
+        const root: RJSFSchema = {
+          definitions: {
+            ...definitions,
+            Own: { type: 'object', properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
+            Other: {
+              type: 'object',
+              allOf: [base],
+              patternProperties: { '^x': { type: 'number' } },
+              unevaluatedProperties: false,
+            } as RJSFSchema,
+            Empty: { type: 'object' },
+          },
+        };
+        const field: RJSFSchema = { type: 'object', ...under.allOf(named('Own'), named('Other', 'any')) };
+        expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(1);
+      },
+    );
     it('reads inline subschemas below a conflicting allOf definition naming itself as their $ref spelling', () => {
       const inner: RJSFSchema = { type: 'object', properties: { v: string } };
       const X: RJSFSchema = {
@@ -3070,6 +3111,24 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       expect(oneOf).toHaveLength(1);
       // Each of the 5 ** 8 paths read would be merged into the option apart
       expect(JSON.stringify(oneOf).length).toBeLessThan(100_000);
+    });
+    it('reads every inline pair below two options sharing more than the budget of paths', () => {
+      const wide = (last: RJSFSchema): RJSFSchema => {
+        const fields = (leaf: RJSFSchema) =>
+          Object.fromEntries(Array.from({ length: 40 }, (_, at) => [`b${at}`, at === 39 ? leaf : string]));
+        return {
+          type: 'object',
+          properties: Object.fromEntries(
+            Array.from({ length: 40 }, (_, at) => [
+              `a${at}`,
+              { type: 'object', properties: fields(at === 39 ? last : string) },
+            ]),
+          ),
+        };
+      };
+      const field: RJSFSchema = { type: 'object', ...under.allOf([wide(string)], [wide({ type: 'number' }), {}]) };
+      const [pair] = retrieveSchema({ validator: testValidator }, field, { definitions }).oneOf as RJSFSchema[];
+      expect(Object.keys((pair.properties!.a39 as RJSFSchema).properties!)).toHaveLength(40);
     });
   });
   describe('the constants two lists an allOf conjoins hold (#6033)', () => {

@@ -786,20 +786,22 @@ function withoutClosedAdditionalProperties(
 
 /** Returns the subschemas `entry` applies to its own value, and those an `if` among them applies to its own, or
  * undefined where one of them sees every key: it holds an `additionalProperties` or, the entry aside, an
- * `unevaluatedProperties` that takes keys, so one other than `false`, or a `$ref`, which isn't resolved here and is read
- * as declaring every key
+ * `unevaluatedProperties` that takes keys, so one other than `false`, or a `$ref` `resolve` doesn't find, which is read
+ * as declaring every key. Each `$ref` it finds is followed, see `inPlaceResolved()`
  */
-function seenBy(entry: JSONSchema7): JSONSchema7[] | undefined {
-  const subschemas = withInPlaceSubschemas(entry).flatMap((subschema) => [
+function seenBy(entry: JSONSchema7, resolve?: ResolveRef): JSONSchema7[] | undefined {
+  const subschemas = inPlaceResolved([entry], resolve).flatMap((subschema) => [
     subschema,
-    ...(isSchemaObject(subschema.if) ? withInPlaceSubschemas(subschema.if) : []),
+    ...(isSchemaObject(subschema.if) ? inPlaceResolved([subschema.if], resolve) : []),
   ]);
   const takesKeys = (value: unknown) => value != null && value !== false;
   return subschemas.some(
     (subschema) =>
       takesKeys(subschema.additionalProperties) ||
       (subschema !== entry && takesKeys(Reflect.get(subschema, 'unevaluatedProperties'))) ||
-      IN_PLACE_KEYS.slice(-3).some((ref) => Reflect.get(subschema, ref) !== undefined),
+      IN_PLACE_KEYS.slice(-3).some(
+        (ref) => Reflect.get(subschema, ref) !== undefined && (ref !== '$ref' || !isSchemaObject(resolve?.(subschema))),
+      ),
   )
     ? undefined
     : subschemas;
@@ -808,8 +810,8 @@ function seenBy(entry: JSONSchema7): JSONSchema7[] | undefined {
 /** Whether an `unevaluatedProperties` of `entry` reaches the keys none of the subschemas the entry sees (see
  * `seenBy()`) `declares`
  */
-function rejects(entry: JSONSchema7, declares: (subschema: JSONSchema7) => boolean): boolean {
-  return seenBy(entry)?.some(declares) === false;
+function rejects(entry: JSONSchema7, declares: (subschema: JSONSchema7) => boolean, resolve?: ResolveRef): boolean {
+  return seenBy(entry, resolve)?.some(declares) === false;
 }
 
 /** Whether `closer` leaves the property `key` in place whatever its `unevaluatedProperties` rejects, as a plan's closers
@@ -1436,7 +1438,7 @@ function mustHoldIn(
       }
       // An object without extra keys closes the key with its `unevaluatedProperties`, if any, where nothing else it sees
       // evaluates the key
-      const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name))
+      const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name), resolve)
         ? Reflect.get(extras, 'unevaluatedProperties')
         : undefined;
       const slots = [propertySlot(name)(sides[declaring]), [Reflect.get(extras, extrasKeyword) ?? unevaluated]];
@@ -1559,7 +1561,8 @@ function keywordsOf(parts: readonly JSONSchema7[]): JSONSchema7 {
 }
 
 /** What reading a pair below another gave, see `withRefRead()`: the pair read, or the error the read threw, where the
- * uiSchema describes each subschema it left out, and how many paths to it and the pairs below it it read
+ * uiSchema describes each subschema it left out, and how many paths to it and the pairs below it naming different
+ * `$ref`s it read
  */
 interface PairRead {
   met?: DefinitionPair;
@@ -1568,12 +1571,14 @@ interface PairRead {
   paths: number;
 }
 
-/** How many paths to the pairs below a pair `withRefRead()` reads: each path's read is merged into the pair apart */
+/** How many paths to the pairs naming different `$ref`s below a pair `withRefRead()` reads: each path's read is merged
+ * into the pair apart
+ */
 const READ_PATHS = 1000;
 
 /** The pairs `withRefRead()` read below the pair `mergedPair()` is reading, by the place each is read in */
 const pairReads = new Map<string, PairRead>();
-/** How many more paths to a pair below it `withRefRead()` reads */
+/** How many more paths to a pair naming different `$ref`s below it `withRefRead()` reads */
 let pathsLeft = READ_PATHS;
 
 const objectIds = new WeakMap<object, number>();
@@ -1633,16 +1638,16 @@ function withRefRead(
       // A definition the pair's subschemas name in many places is read once for each place it is read the same in,
       // rather than once for each path to it
       const place = JSON.stringify([[one, another, ...inside].map(idOf), below]);
+      // Only a pair naming different `$ref`s follows a definition, which many paths can name
+      const cost = isSchemaObject(one) && isSchemaObject(another) && one.$ref !== another.$ref ? 1 : 0;
       let read = pairReads.get(place);
-      // shortcut: past `READ_PATHS`, both sides hold the pair as their `allOf`, which retrieval merges where the form
-      // renders it; upgrade if a schema that wide and deep has to offer each option it lists before then
-      if ((read?.paths ?? 1) > pathsLeft) {
-        const both: JSONSchema7 = { allOf: [one, another] };
-        return [both, both];
-      }
-      if (read === undefined) {
+      if ((read?.paths ?? cost) > pathsLeft) {
+        // shortcut: past `READ_PATHS`, a pair is read as conflicting; upgrade if a schema that wide and deep has to
+        // offer each option it lists before then
+        read = { error: new Error(), inner: [], paths: 0 };
+      } else if (read === undefined) {
         const before = pathsLeft;
-        pathsLeft -= 1;
+        pathsLeft -= cost;
         read = { inner: [], paths: 0 };
         try {
           read.met = withRefRead(one, another, resolve, isBranch, inside, below, read.inner);
