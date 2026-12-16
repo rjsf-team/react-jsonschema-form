@@ -33,6 +33,19 @@ describe('constrainsAlike()', () => {
     expect(constrainsAlikeAsideDefault(withOptionDefault(1), { ...withOptionDefault(1), maxItems: 1 })).toBe(false);
   });
 
+  it('compares a list holding a $data option as written with constrainsAlikeAsideDefault()', () => {
+    const withData: RJSFSchema = { type: 'string', oneOf: [{ const: 'none' }, { const: { $data: '1/email' } }] };
+
+    expect(constrainsAlikeAsideDefault(withData, { type: 'string' })).toBe(false);
+    expect(
+      constrainsAlikeAsideDefault(withData, {
+        type: 'string',
+        oneOf: [{ const: 'later' }, { const: { $data: '1/backup' } }],
+      }),
+    ).toBe(false);
+    expect(constrainsAlikeAsideDefault(withData, structuredClone(withData))).toBe(true);
+  });
+
   it('reads the default the schema holding a field declares for it in place of its own', () => {
     const field: RJSFSchema = { type: 'string' };
 

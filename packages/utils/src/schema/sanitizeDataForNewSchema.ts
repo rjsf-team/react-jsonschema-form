@@ -81,7 +81,14 @@ type ItemPosition<S> =
     }
   | false;
 
-function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S): unknown[] | undefined {
+/** Returns the values the `enum` or constant options of `schema` list, or undefined where it lists none. A list holding a
+ * `$data` option lists none, since the value it names may be any, unless `asWritten`, which lists it as the object it is
+ * written as, to compare two lists by what they declare
+ */
+function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(
+  schema: S,
+  asWritten = false,
+): unknown[] | undefined {
   // An empty `enum` lists no value to check against, which is how the `anyOf`/`oneOf` below and `isConstantSelect()`
   // both read one, so it offers no constraint rather than rejecting everything
   if (Array.isArray(schema.enum) && schema.enum.length > 0) {
@@ -102,7 +109,8 @@ function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S)
   if (
     !options.every(
       (option) =>
-        isObject(option) && ((CONST_KEY in option && !isDataReference(option as S)) || Array.isArray(option.enum)),
+        isObject(option) &&
+        ((CONST_KEY in option && (asWritten || !isDataReference(option as S))) || Array.isArray(option.enum)),
     )
   ) {
     return undefined;
@@ -230,7 +238,7 @@ export function constrainsAlikeAsideDefault<S extends StrictRJSFSchema = RJSFSch
     isSameType(declaredType(oldSchema), declaredType(newSchema)) &&
     deepEquals(oldSchema.const, newSchema.const) &&
     oldSchema.maxItems === newSchema.maxItems &&
-    deepEquals(enumValuesForSchema<S>(oldSchema), enumValuesForSchema<S>(newSchema))
+    deepEquals(enumValuesForSchema<S>(oldSchema, true), enumValuesForSchema<S>(newSchema, true))
   );
 }
 
