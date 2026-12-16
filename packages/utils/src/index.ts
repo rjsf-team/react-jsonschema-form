@@ -253,6 +253,7 @@ export {
   ID_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
+  OPTION_VALUES_FLAG,
   PATTERN_PROPERTIES_KEY,
   PINNED_TYPE_FLAG,
   PROPERTIES_KEY,
@@ -298,6 +299,7 @@ export {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  withOptionListEntries,
   formatChangeClears,
   typeChangeClears,
 } from './schema/index.ts';

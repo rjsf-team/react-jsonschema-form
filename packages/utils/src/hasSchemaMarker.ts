@@ -1,9 +1,16 @@
-import type { ADDITIONAL_PROPERTY_FLAG, GUESSED_TYPE_FLAG, PINNED_TYPE_FLAG, RJSF_REF_CYCLE_KEY } from './constants.ts';
+import type {
+  ADDITIONAL_PROPERTY_FLAG,
+  GUESSED_TYPE_FLAG,
+  OPTION_VALUES_FLAG,
+  PINNED_TYPE_FLAG,
+  RJSF_REF_CYCLE_KEY,
+} from './constants.ts';
 
 /** The markers that hold a flag rather than a value */
 export type SchemaFlagMarker =
   | typeof ADDITIONAL_PROPERTY_FLAG
   | typeof GUESSED_TYPE_FLAG
+  | typeof OPTION_VALUES_FLAG
   | typeof PINNED_TYPE_FLAG
   | typeof RJSF_REF_CYCLE_KEY;
 

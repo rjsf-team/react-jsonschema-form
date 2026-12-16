@@ -5,8 +5,9 @@ import type { JSONSchema7TypeName } from 'json-schema';
  * `GUESSED_TYPE_FLAG`, `RJSF_REF_KEY`, `RJSF_REF_CYCLE_KEY`, `RJSF_PROVENANCE_KEY` and `RJSF_PLAN_KEY` Symbols that are added to a
  * schema under certain conditions by the `retrieveSchema()` utility, the `EXTRA_KEYS_ELSEWHERE_FLAG` Symbol that
  * `getRenderedOptionSchema()` adds, the `EXTRA_KEY_OPTION_KEY` Symbol `retrieveSchema()` adds to the stub of an extra key
- * an option describes, the `UI_DEFINITION_ORIGIN_KEY` Symbol `resolveUiSchema()` adds to a uiSchema entry it merged a
- * definition under, and the `PINNED_TYPE_FLAG` Symbol that the fallback UI adds. Using Symbols keeps
+ * an option describes, the `OPTION_VALUES_FLAG` Symbol `retrieveSchema()` adds to the
+ * list of every option's values it offers a shared property, the `UI_DEFINITION_ORIGIN_KEY` Symbol `resolveUiSchema()`
+ * adds to a uiSchema entry it merged a definition under, and the `PINNED_TYPE_FLAG` Symbol that the fallback UI adds. Using Symbols keeps
  * these internal markers invisible to JSON serialisation and JSON Schema validators (AJV, ATA, etc.), which only
  * enumerate string-keyed properties.
  */
@@ -53,6 +54,11 @@ export const IF_KEY = 'if';
 export const ITEMS_KEY = 'items';
 export const NOT_KEY = 'not';
 export const ONE_OF_KEY = 'oneOf';
+/** Marks the list `retrieveSchema()` offers a property an object and its options declare, where every option pins it
+ * and one to several values: the values of every option, which an option's `uiSchema` entry labels by value rather than
+ * by position
+ */
+export const OPTION_VALUES_FLAG = Symbol('__rjsf_option_values');
 export const PATTERN_PROPERTIES_KEY = 'patternProperties';
 /** Marks a schema whose `type` the fallback UI's type selector pinned to the one it is on, so that an `anyOf`/`oneOf`
  * option of another type still takes the whole field, as it does under the type list the schema was pinned from (see

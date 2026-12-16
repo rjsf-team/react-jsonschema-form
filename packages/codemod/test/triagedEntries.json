@@ -339,6 +339,7 @@
   "shadcn-range-ignores-form-controlled-props",
   "shadcn-renders-core-templates",
   "shadcn-select-names-its-combobox-and-fills-placeholders",
+  "shared-option-property-renders-in-the-objects-field",
   "should-render-optional-field-takes-a-field-path",
   "snapshot-tests-no-longer-requires-jest-dom",
   "standalone-schema-functions-deprecated",

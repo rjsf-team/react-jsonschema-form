@@ -167,14 +167,6 @@ function mergesAny(schema: object): boolean {
   return false;
 }
 
-/** Whether the field of `property` renders no field for a value: a `true` or a schema that merges nothing in and that
- * `getSchemaType()` reads no type from, such as `{}`, a list's `items` alone or only annotations. `SchemaField` renders
- * it as unsupported, or nothing where an option leaves it as `{}`
- */
-function rendersNoValueField(property: unknown): boolean {
-  return property === true || (isObject(property) && !mergesAny(property) && getSchemaType(property) === undefined);
-}
-
 /** Where a field sits in the data: the key it has in its parent, which sits at `parent`; undefined at the root. The walk
  * spells a field's path out only where the option it shows is asked for
  */
@@ -947,7 +939,7 @@ export default function omitExtraData<
    * its field keeps it. Those keywords are the object's joined with those of the `option` shown beside it, as
    * `retrieveSchema()` stubs the extra keys. Where they hold `additionalProperties: false`, a key is kept only where
    * `isDeclared` says the object declares it or a pattern takes it. A key that `rendersBeside` says the field of the
-   * object beside an option renders is left to that field where the option's own renders no field for its value.
+   * object beside an option renders is left to that field, which renders it met with the option's declaration of it.
    * `writtenOption` is the option as written where `own` is the schema of an option the object shows
    */
   function omitProperties(
@@ -974,10 +966,13 @@ export default function omitExtraData<
       patterned && Object.values(getMatchingPatternProperties<S>(keywords, key)).includes(false);
     // A closed option rejects the keys it doesn't declare, whatever the object beside it declares in a branch
     const optionCloses = option !== undefined && additionalPropertiesKeyword<S>(option) === false;
+    // shortcut: the object's field walks a shared key by the object's declaration alone, so a nested key only the
+    // option's declaration adds, which the met field renders, is dropped where the object's closes it; that schema
+    // contradicts itself, so walk the met declaration only if a consistent schema needs it
     const takes = (key: string, property: unknown) =>
       !patternForbids(key) &&
       allows(key) &&
-      !(rendersBeside?.(key) && rendersNoValueField(property)) &&
+      !rendersBeside?.(key) &&
       (hasSchemaMarker(property, ADDITIONAL_PROPERTY_FLAG)
         ? byPattern(key) || (extra !== undefined && extra !== false)
         : (!closed && !optionCloses) || isDeclared(key) || byPattern(key));

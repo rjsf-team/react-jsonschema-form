@@ -2834,11 +2834,8 @@ describe('anyOf', () => {
     const { node, onSubmit } = createFormComponent({ schema });
 
     expect(getSelectedOptionValue(elementOf(node, 'select#root_p__anyof_select', HTMLSelectElement))).toBe('B');
-    // The object's `k` and option B's `k` both render (see #6019)
-    expect([...node.querySelectorAll<HTMLInputElement>('input#root_p_k')].map((input) => input.value)).toEqual([
-      'a',
-      'a',
-    ]);
+    // The object's field renders `k`, which option B redeclares, once (#6019)
+    expect([...node.querySelectorAll<HTMLInputElement>('input#root_p_k')].map((input) => input.value)).toEqual(['a']);
     await submitForm(node, user);
     expectToHaveBeenCalledWithFormData(onSubmit, { p: { k: 'a' } }, true);
   });

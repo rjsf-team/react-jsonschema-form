@@ -19,6 +19,7 @@ import {
   IF_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
+  OPTION_VALUES_FLAG,
   PATTERN_PROPERTIES_KEY,
   PROPERTIES_KEY,
   REF_KEY,
@@ -28,6 +29,7 @@ import {
   UNEVALUATED_ITEMS_KEY,
   UNEVALUATED_PROPERTIES_KEY,
 } from '../constants.ts';
+import deepEquals from '../deepEquals.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
@@ -38,6 +40,7 @@ import isObject, { isSchemaObject } from '../isObject.ts';
 import rendersOwnFieldBesideOption, { rendersOwnFieldBesideOwnOptions } from '../rendersOwnFieldBesideOption.ts';
 import { DECLARED_ABOVE_KEY } from '../schemaMarkers.ts';
 import setOwn from '../setOwn.ts';
+import toConstant from '../toConstant.ts';
 import type {
   CustomMergeAllOf,
   FormContextType,
@@ -56,6 +59,10 @@ import buildPlan, {
   conjoinDefinition,
   extraKeySeeds,
   holdsFor,
+  OPTION_PROPERTY_STEP,
+  samePins,
+  pinnedValues,
+  pinsOf,
   conjunctionOf,
   refDefinition,
   seedsAt,
@@ -862,6 +869,18 @@ function collapsesAsBefore<S extends StrictRJSFSchema, F extends FormContextType
   return (data) => collapses(input.graph, buildPlan({ ...input, data: valueOf(data, key) }), position) === collapsed;
 }
 
+/** The check that a memoized view still holds for data that holds a value at `key`, or none, as the data the view was
+ * built for did, which decides whether the field meets a `false` the shown option sets the property to (see
+ * `optionPropertySeeds()`). Built outside `buildView()` for the reason `collapsesAsBefore()` is.
+ *
+ * @param key - The property's name
+ * @param held - Whether the data the view was built for held a value at `key`
+ * @returns - The check, which takes the object's data
+ */
+function holdsValueAsBefore(key: string, held: boolean): (data: unknown) => boolean {
+  return (data) => (valueOf(data, key) !== undefined) === held;
+}
+
 /** The check that a memoized view still holds for data whose `key` property is built as the property view built for
  * the data the view was built for. Built outside `buildView()` for the reason `collapsesAsBefore()` is.
  *
@@ -1014,8 +1033,8 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   // An option is retrieved as part of the field offering it, so an empty field's option takes neither branch of its
   // `if`s, as the field does. Its properties are fields of their own, planned with their own types
   const policy = renderPolicy(context, root);
-  const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown) =>
-    buildPlan({ context, graph, seeds: seedsToPlan, data: dataToPlan, policy });
+  const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown, planGraph = graph) =>
+    buildPlan({ context, graph: planGraph, seeds: seedsToPlan, data: dataToPlan, policy });
   const seedNode = graph.node(seeds[0].node);
   // A field that merges nothing and holds no subschemas never calls `customMergeAllOf` and holds no condition an empty
   // field skips, so its view is kept whatever those are. That is checked only beside a `customMergeAllOf`, which a
@@ -1076,17 +1095,18 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     extended ??= extendChain(graph, field.chain, plan.setKey);
     return extended;
   };
-  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean) => {
+  const child = (seedsOfChild: readonly Seed[], edge: ContainmentEdge, inData: boolean, childGraph = graph) => {
     const next = childField(extendedChain, { seeds: seedsOfChild, edge, inData });
     return {
       next,
-      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain }),
+      provenance: childProvenance(field, { seeds: next.seeds, chain: next.chain }, childGraph),
     };
   };
   // A subschema already handed out was decided where it was handed out, and a stub for an extra key is a field of its
   // own
   const isDecided = (value: object) =>
     readProvenance(value, root) !== undefined || hasSchemaMarker(value, ADDITIONAL_PROPERTY_FLAG);
+  const optionSeedsAt = optionPropertySeeds<S, F>(context, plan, merged, data, selectedOption, policy);
   const { properties } = merged;
   if (PROPERTIES_KEY in merged && !isObject(properties)) {
     // `properties` that holds no subschemas declares none
@@ -1101,27 +1121,35 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         return [key, value];
       }
       // A property its patterns are merged into is not the subschema it was declared as, so it is handed out merged
-      const { seeds: propertySeeds, edge, patterned } = found;
+      const { edge, patterned } = found;
+      const shared = optionSeedsAt?.(key, (held) => holds.push(holdsValueAsBefore(key, held)));
+      const keyGraph = shared?.graph ?? graph;
+      const propertySeeds = shared ? [...found.seeds, ...shared.seeds] : found.seeds;
       // One an `additionalProperties` reads, or one below a key a pattern or `additionalProperties` reads, holds the
       // annotations of its own merge, where a declaration of the key decides them over those schemas. A declaration
       // of `true` decides nothing there, so the key is handed out as what reads it, as the defaults fill it
       const readBy = !patterned && found.readBy;
       const annotated = readBy && isSchemaObject<S>(value);
-      if (!patterned && !annotated && !(readBy && value === true)) {
+      // A `true` the option shown beside the object declares too is met with the option's declaration, which
+      // `MultiSchemaField` leaves out of the option's field
+      if (!patterned && !annotated && !((readBy || shared) && value === true)) {
         if (!isSchemaObject<S>(value)) {
           return [key, value];
         }
-        if (mergesNothing(graph, propertySeeds)) {
-          return [key, stubOf(value, child(propertySeeds, edge, false).provenance)];
+        if (mergesNothing(keyGraph, propertySeeds)) {
+          return [key, stubOf(value, child(propertySeeds, edge, false, keyGraph).provenance)];
         }
       }
-      const { next, provenance } = child(propertySeeds, edge, isObject(data) && Object.hasOwn(data, key));
+      const inData = isObject(data) && Object.hasOwn(data, key);
+      const { next, provenance } = child(propertySeeds, edge, inData, keyGraph);
       const own = valueOf(data, key);
-      const childPlan = planOf(next.seeds, own);
+      const childPlan = planOf(next.seeds, own, keyGraph);
       const position: FieldPosition = { edge, view: 'render', dataDriven: next.dataDriven, chain: next.chain };
-      const collapsed = collapses(graph, childPlan, position);
+      const collapsed = collapses(keyGraph, childPlan, position);
       if (childPlan.readsData) {
-        holds.push(collapsesAsBefore({ context, graph, seeds: next.seeds, policy }, key, position, collapsed));
+        holds.push(
+          collapsesAsBefore({ context, graph: keyGraph, seeds: next.seeds, policy }, key, position, collapsed),
+        );
       }
       if (collapsed) {
         // A boolean property collapses as the empty schema it stands for
@@ -1457,6 +1485,167 @@ export function withOptionExtraKeys<S extends StrictRJSFSchema = RJSFSchema>(sch
     return left;
   }
   return joinOptionExtraKeys<S>(schema, option);
+}
+
+/** Returns, for an object whose own field renders beside its `selectedOption`, the seeds of the option's declaration of
+ * each property the object declares too, scoped as a branch merged over the object's (see `OPTION_PROPERTY_STEP`), with
+ * the graph they're planned in: the object's, or one extending it with an option a merge of lists built or with the
+ * values the options pin it to together. The
+ * object's field renders such a property once, met with the option's declaration as a `then` declaring it is met, its
+ * `$ref`s read where they're written, and `MultiSchemaField` leaves it out of the option's field.
+ *
+ * @param context - The context the view is built in
+ * @param plan - The object's plan
+ * @param merged - The object's merged schema, its options as the plan holds them
+ * @param data - The object's data
+ * @param selectedOption - The index of the option selected beside the object, if any
+ * @param policy - The policy the object's children are planned with
+ * @returns - The seeds of the option's declaration of a key, if the option declares it, or undefined for no such option
+ */
+function optionPropertySeeds<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  plan: MergePlan<S>,
+  merged: S,
+  data: unknown,
+  selectedOption: number | undefined,
+  policy: PlanPolicy<S>,
+):
+  | ((key: string, readsValue: (held: boolean) => void) => { graph: SchemaGraph<S>; seeds: Seed[] } | undefined)
+  | undefined {
+  const xxxOf = selectedOption === undefined ? undefined : getXxxOfOptions<S>(merged);
+  const option: unknown = xxxOf?.options[selectedOption!];
+  if (!xxxOf || !isSchemaObject<S>(option) || !rendersOwnFieldBesideOption<S>(merged, option)) {
+    return undefined;
+  }
+  const { graph, node } = optionNode(plan, xxxOf.key, selectedOption!, option);
+  const optionPlan = buildPlan({ context, graph, seeds: [{ node, refPath: [] }], data, policy });
+  // The other options are read without the data, so whether they differ in a property's pins is the schema's to say
+  // whatever other fields hold. The selected option's pins are read off the declaration the field is met with, so a
+  // pin a branch of it adds for the data stays the option's too
+  const unread: ({ graph: SchemaGraph<S>; plan: MergePlan<S> } | undefined)[] = [];
+  const declaredAt = (index: number, key: string) => {
+    const raw = xxxOf.options[index];
+    if (!(index in unread) && isSchemaObject<S>(raw)) {
+      const at = optionNode(plan, xxxOf.key, index, raw);
+      const seeds = [{ node: at.node, refPath: [] }];
+      unread[index] = {
+        graph: at.graph,
+        plan: buildPlan({ context, graph: at.graph, seeds, data: undefined, policy }),
+      };
+    }
+    const at = unread[index];
+    return { at, seeds: at ? declaredSeeds(at.graph, at.plan, key) : [] };
+  };
+  const pinsAt = (index: number, key: string) => {
+    const { at, seeds } = declaredAt(index, key);
+    return at && seeds.length > 0
+      ? pinsOf(buildPlan({ context, graph: at.graph, seeds, data: undefined, policy }).schema)
+      : {};
+  };
+  const objectDeclared = (key: string) => {
+    const seeds = declaredSeeds(plan.graph, plan, key);
+    return seeds.length > 0
+      ? buildPlan({ context, graph: plan.graph, seeds, data: undefined, policy }).schema
+      : undefined;
+  };
+  return (key, readsValue) => {
+    // A `false` the option sets it to, by its declaration or as a `then` of it can for the data, leaves the field nothing
+    // to render while the data holds no value for it and no other option declares it. A value the data holds keeps its
+    // input so the user can clear it, and so does another option's declaration, as the value then tells the options
+    // apart and typing it switches to the one accepting it (#5982)
+    const keepsInput = () => {
+      if (xxxOf.options.some((_, index) => index !== selectedOption && declaredAt(index, key).seeds.length > 0)) {
+        return true;
+      }
+      const held = valueOf(data, key) !== undefined;
+      readsValue(held);
+      return held;
+    };
+    const seeds = declaredSeeds(graph, optionPlan, key);
+    // Asked of `keepsInput()` only where the option sets a `false`, since it plans every other option and adds a check
+    // on the value that rebuilds the view whenever the property goes between empty and filled
+    const forbidding = declaredSeeds(graph, optionPlan, key, true);
+    if (seeds.length === 0) {
+      return forbidding.length === 0 || keepsInput()
+        ? undefined
+        : { graph, seeds: forbidding.map((seed) => ({ ...seed, scope: [`b${node}`, ...(seed.scope ?? [])] })) };
+    }
+    const declared =
+      xxxOf.options.length > 1 ? buildPlan({ context, graph, seeds, data: undefined, policy }).schema : ({} as S);
+    const pins = pinsOf(declared);
+    const differ =
+      Object.keys(pins).length > 0 &&
+      xxxOf.options.some((_, index) => index !== selectedOption && !samePins(pinsAt(index, key), pins));
+    const step = `${differ ? OPTION_PROPERTY_STEP : 'b'}${node}`;
+    const scoped = (differ || forbidding.length === seeds.length || keepsInput() ? seeds : forbidding).map((seed) => ({
+      ...seed,
+      scope: [step, ...(seed.scope ?? [])],
+    }));
+    // Where every option pins the property and one of them to several values, the field offers all of them, so the
+    // user still picks from a select and picking another option's value switches to it. A single `const` apiece stays
+    // an editable discriminator (#5982). The other options are read without the data, so their pins don't change as
+    // other fields do, and the selected one as the field meets it, so a pin a branch of it adds for the data counts.
+    // Values of several types, which one field type can't hold, offer none
+    const allPins = differ
+      ? xxxOf.options.map((_, index) => (index === selectedOption ? pins : pinsAt(index, key)))
+      : [];
+    const lists = allPins.map(pinnedValues);
+    if (!lists.every(Boolean) || !lists.some((values) => values!.length > 1)) {
+      return { graph, seeds: scoped };
+    }
+    // A list of values the object gives the property itself keeps its titles and its order, which `ui:enumNames` follows
+    const objectSchema = objectDeclared(key);
+    if (objectSchema && pinnedValues(pinsOf(objectSchema)) !== undefined) {
+      return { graph, seeds: scoped };
+    }
+    const offered = lists
+      .flat()
+      .filter((value, index, all) => all.findIndex((other) => deepEquals(value, other)) === index);
+    if (new Set(offered.filter((value) => value !== null).map(guessType)).size > 1) {
+      return { graph, seeds: scoped };
+    }
+    // A title a list of constants gives a value labels it in the union, which is then a list of constants itself; an
+    // `enum` otherwise, which an option's `ui:enumNames` can label
+    const titled = allPins
+      .flatMap((optionPins) => [optionPins[ANY_OF_KEY], optionPins[ONE_OF_KEY]])
+      .flatMap((list) => (isConstantOptionList<S>(list) ? list : []));
+    const entries = offered.map((value) => {
+      const title = titled.find((entry) => isSchemaObject<S>(entry) && deepEquals(toConstant<S>(entry), value))?.title;
+      return title === undefined ? { const: value } : { const: value, title };
+    });
+    // A list either declaration holds of its own would be paired with a list of constants, so only an `enum` joins it
+    const holdsList = [objectSchema, declared].some((schema) =>
+      ([ANY_OF_KEY, ONE_OF_KEY] as const).some(
+        (keyword) => schema?.[keyword] !== undefined && !isConstantOptionList(schema[keyword]),
+      ),
+    );
+    const list = (
+      !holdsList && entries.some((entry) => 'title' in entry) ? { oneOf: entries } : { enum: offered }
+    ) as S;
+    // Marked so the form labels its values by an option's `uiSchema` entry, which describes the option's own list
+    Reflect.set(list, OPTION_VALUES_FLAG, true);
+    const union = graph.adopt(list);
+    return { graph: union.graph, seeds: [...scoped, { node: union.node, refPath: [], scope: [`b${union.node}`] }] };
+  };
+}
+
+/** Returns the seeds of the declaration of the property `key` the option `plan` was built for makes, leaving out a `true`
+ * or, unless `keepsFalse`, a `false`, which adds nothing the option's own validation doesn't, see
+ * `optionPropertySeeds()`
+ */
+function declaredSeeds<S extends StrictRJSFSchema>(
+  graph: SchemaGraph<S>,
+  plan: MergePlan<S>,
+  key: string,
+  keepsFalse = false,
+): Seed[] {
+  const found = childSeeds(plan, key);
+  return found.edge === 'property'
+    ? found.seeds.filter((seed) => {
+        const declared = graph.node(seed.node);
+        return declared.kind === 'schema' || (keepsFalse && declared.kind === 'boolean' && !declared.value);
+      })
+    : [];
 }
 
 /** Returns `schema` with the extra-key keywords of the `option` selected beside it joined to its own, as
