@@ -532,7 +532,9 @@ export default function omitExtraData<
       return keepPlain(retrieved, data, place, dropsEmpty);
     }
     // The schema the field is picked by, which lists no constants where the object or array keeps its own fields
-    const picked = keepsOwnFieldsIn<S, F>(context, retrieved, rootSchema) ? withoutConstants<S>(retrieved) : retrieved;
+    const picked = keepsOwnFieldsIn<S, F>(context, retrieved, rootSchema, data)
+      ? withoutConstants<S>(retrieved)
+      : retrieved;
     // The options of a select are its constants, which leave no branch to keep data by: an `enum` beside a list makes
     // it one, and a list of constants leaves a `oneOf` beside it to be read
     let written: readonly unknown[] | undefined = getXxxOfOptions<S>(picked)?.options;

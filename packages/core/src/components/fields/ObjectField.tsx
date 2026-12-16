@@ -599,7 +599,10 @@ export default function ObjectField<
   }, [propertyNames, schemaUtils]);
   // An `enum` only the data's branch lists leaves this an object, where a schema naming no `type` would read as a string,
   // and a form whose `additionalPropertiesWhenAbsent` is `'allow'` would read it as taking no extra keys
-  const unlistedSchema = useMemo(() => withoutBranchConstants<T, S, F>(schema, schemaUtils), [schema, schemaUtils]);
+  const unlistedSchema = useMemo(
+    () => withoutBranchConstants<T, S, F>(schema, schemaUtils, formData),
+    [schema, schemaUtils, formData],
+  );
   const resolvedSchema = useMemo(
     () => (resolvedPropertyNames ? { ...unlistedSchema, propertyNames: resolvedPropertyNames } : unlistedSchema),
     [resolvedPropertyNames, unlistedSchema],

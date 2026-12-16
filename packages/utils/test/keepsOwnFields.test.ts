@@ -83,6 +83,13 @@ describe('keepsOwnFields()', () => {
   ])('is false for %s', (_, schema, formData) => {
     expect(keeps(schema, formData)).toBe(false);
   });
+  it('is true for an object holding a value while its branch lists only strings', () => {
+    const schema: RJSFSchema = { type: 'object', ...fields, if: { required: ['k'] }, then: { enum: ['a'] } };
+    const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+    const retrieved = schemaUtils.retrieveSchema(schema, { k: 'x' });
+    expect(keepsOwnFields(retrieved, schemaUtils, { k: 'x' })).toBe(true);
+    expect(keepsOwnFields(retrieved, schemaUtils)).toBe(false);
+  });
 });
 
 describe.each(keeping)('an object that keeps its own fields, with %s, while it holds a listed value', (_, p) => {

@@ -697,7 +697,7 @@ function retrieveField<S extends StrictRJSFSchema, F extends FormContextType>(
   value: unknown,
 ): S {
   const retrieved = retrieveSchema<unknown, S, F>(context, schema, rootSchema, value);
-  return isContainerValue(value) && keepsOwnFieldsIn<S, F>(context, retrieved, rootSchema)
+  return isContainerValue(value) && keepsOwnFieldsIn<S, F>(context, retrieved, rootSchema, value)
     ? withoutConstants<S>(retrieved)
     : retrieved;
 }

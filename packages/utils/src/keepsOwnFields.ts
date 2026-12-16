@@ -16,17 +16,19 @@ export function withoutConstants<S extends StrictRJSFSchema>(schema: S): S {
 /** Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it
  * starts with, its own or those of the options beside it, since a select would take the focus from the one typed into.
  * One with no fields while its data takes that branch, such as where only the other branch gives them, shows its value
- * only in a select, as does a field of several types whose list holds no object or array
+ * only in a select, as does a field of several types whose list holds no object or array while it holds none either.
+ * One it holds is a value no listed constant is, so its fields keep it, as they would be overwritten by typing
  *
  * @param schema - The schema of the field, as `retrieveSchema()` returns it
  * @param schemaUtils - The `SchemaUtils` that resolves the schema with no data
+ * @param [value] - The value the field holds
  * @returns - True where the field is edited through its fields, though `schema` is a select
  */
 export default function keepsOwnFields<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
->(schema: S, schemaUtils: Pick<SchemaUtilsType<T, S, F>, 'isSelect' | 'retrieveSchema'>): boolean {
+>(schema: S, schemaUtils: Pick<SchemaUtilsType<T, S, F>, 'isSelect' | 'retrieveSchema'>, value?: unknown): boolean {
   // A declared primitive type rules the schema out before its options are scanned
   const isPrimitive = typeof schema.type === 'string' && schema.type !== 'object' && schema.type !== 'array';
   if (isPrimitive || !isConstantSelect<S>(schema)) {
@@ -43,7 +45,7 @@ export default function keepsOwnFields<
   return (
     (hasFields(schema) ||
       options.some((option) => isSchemaObject<S>(option) && hasFields(schemaUtils.retrieveSchema(option)))) &&
-    !schemaUtils.isSelect(schema) &&
-    optionsList<T, S, F>(schema)!.some(({ value }) => isContainerValue(value))
+    (isContainerValue(value) || optionsList<T, S, F>(schema)!.some((option) => isContainerValue(option.value))) &&
+    !schemaUtils.isSelect(schema)
   );
 }

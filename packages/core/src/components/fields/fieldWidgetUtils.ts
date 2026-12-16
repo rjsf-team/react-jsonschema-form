@@ -273,13 +273,15 @@ function withoutConstants<S extends StrictRJSFSchema>(schema: S): S {
  *
  * @param schema - The schema of the field, as `retrieveSchema()` returns it
  * @param schemaUtils - The form's `SchemaUtilsType`
+ * @param [value] - The value the field holds
  * @returns - The schema the field renders by
  */
 export function withoutBranchConstants<T, S extends StrictRJSFSchema, F extends FormContextType>(
   schema: S,
   schemaUtils: SchemaUtilsType<T, S, F>,
+  value?: unknown,
 ): S {
-  return keepsOwnFields<T, S, F>(schema, schemaUtils) ? withoutConstants<S>(schema) : schema;
+  return keepsOwnFields<T, S, F>(schema, schemaUtils, value) ? withoutConstants<S>(schema) : schema;
 }
 
 /** Returns a type list's `schema` without the constants only the data's branch lists, since `SchemaField` picks the field

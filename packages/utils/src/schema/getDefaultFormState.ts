@@ -4943,7 +4943,7 @@ function keepsFields<S extends StrictRJSFSchema, F extends FormContextType>(
   field: Provenance<S>,
   data: unknown,
 ): boolean {
-  return keepsOwnFieldsIn<S, F>(context, retrieveField<S, F>(context, field, data), field.graph.rawRoot);
+  return keepsOwnFieldsIn<S, F>(context, retrieveField<S, F>(context, field, data), field.graph.rawRoot, data);
 }
 
 /** Whether the field `view` stands for is a select over whole object or array values, see `isWholeValueSelect()`. Options

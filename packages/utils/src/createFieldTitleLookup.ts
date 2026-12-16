@@ -207,7 +207,7 @@ export default function createFieldTitleLookup<
     // The checks read the root's `items` or options, whose `$ref` can fail to resolve as a field read's can; the root
     // is then left untitled, as the form's heading titles a root it renders as an object or an array
     try {
-      const schema = keepsOwnFieldsIn<S, F>(context, retrieved.schema, rootSchema)
+      const schema = keepsOwnFieldsIn<S, F>(context, retrieved.schema, rootSchema, data)
         ? withoutConstants<S>(retrieved.schema)
         : retrieved.schema;
       const type = getFieldTypeForUiSchema<unknown, S, F>(schema, fieldUiSchema, context.widgets, data);

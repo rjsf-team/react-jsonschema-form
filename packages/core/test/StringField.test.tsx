@@ -2002,6 +2002,27 @@ describe('StringField', () => {
             expect(screen.getByRole('button', { name: 'Add Item' })).toBeInTheDocument();
           },
         );
+        const thenStrings: RJSFSchema = { if: { required: ['k'] }, then: lists('a') };
+        it.each<[string, RJSFSchema['type']]>([
+          ['an object', 'object'],
+          ['an object or a string', ['object', 'string']],
+        ])('keeps the fields of %s holding an object while its branch lists only strings (#6213)', async (_, type) => {
+          const { onChange } = formOf({ type, ...ownK, ...thenStrings }, { k: 'x' });
+          const input = screen.getByRole('textbox', { name: 'k' });
+          await user.type(input, 'z');
+          expect(input).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'xz' } }, 'root_p_k');
+        });
+        it('offers the add button of an ObjectField holding an object while its branch lists only strings (#6213)', () => {
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...ownK, ...thenStrings } } },
+            uiSchema: { p: { 'ui:field': 'ObjectField' } },
+            formData: { p: { k: 'x', extra: 'held' } },
+            additionalPropertiesWhenAbsent: 'allow',
+          });
+          expect(screen.getByDisplayValue('held')).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: 'Add p' })).toBeInTheDocument();
+        });
         it.each<[string, RJSFSchema, boolean]>([
           ['an enum', lists(true), true],
           ['constant options', { oneOf: [{ const: true, title: 'On' }] }, true],

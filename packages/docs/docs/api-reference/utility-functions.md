@@ -2577,12 +2577,14 @@ Joins the class names of one element into its `className`, leaving out the condi
 ### keepsOwnFields\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it starts with, its own or those of the `anyOf`/`oneOf` options beside it, since a select would take the focus from the one typed into.
-One with no fields while its data takes that branch, such as where only the other branch gives them, shows its value only in a select, as does a field of several types whose list holds no object or array.
+One with no fields while its data takes that branch, such as where only the other branch gives them, shows its value only in a select, as does a field of several types whose list holds no object or array while it holds none either.
+One it holds is a value no listed constant is, so its fields keep it, as they would be overwritten by typing.
 
 #### Parameters
 
 - schema: S - The schema of the field, as `retrieveSchema()` returns it
 - schemaUtils: Pick\<SchemaUtilsType\<T, S, F>, 'isSelect' | 'retrieveSchema'> - The `SchemaUtils` that resolves the schema with no data
+- [value]: unknown - The value the field holds
 
 #### Returns
 
