@@ -27,6 +27,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Change `allowsNoValueUntyped()` to read a `not` that is `true` as allowing no value, as it reads `not: {}`. `resolveDefaultWidget()` reads an `if` branch whose `not` is either as allowing no value too, so a field whose other branch lists values is a `select` ([#6207](https://github.com/rjsf-team/react-jsonschema-form/pull/6207), [#6167](https://github.com/rjsf-team/react-jsonschema-form/issues/6167))
 - Add `constIsAjvDataReference()` to identify a `const` that holds an Ajv `$data` reference for a scalar field ([#6126](https://github.com/rjsf-team/react-jsonschema-form/pull/6126))
 
+## Dev / docs / playground
+
+- Add the codemod's command to the v7 upgrade guide, and name each entry's transform on its row, its page and in "Copy as Markdown" ([#6227](https://github.com/rjsf-team/react-jsonschema-form/pull/6227))
+
 # 7.0.0-beta.4 (2026-12-15)
 
 - **Upgrade codemod:** `npx @rjsf/codemod@next v7 src/` rewrites v6 code for v7 and reports what it can't rewrite, with an agent skill for the rest of the upgrade; `Form` warns in development about v6 code it reads as off or not at all

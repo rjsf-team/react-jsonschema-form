@@ -150,9 +150,10 @@ describe('toMarkdownDocument', () => {
     );
     assert.doesNotMatch(markdown, /uses: \[form\]/);
     assert.match(markdown, /Ids change\.\n\n## Detect\n\nIds\.\n$/);
+    assert.doesNotMatch(markdown, /codemod/);
   });
 
-  it("cites the page and lists each entry's affects, deprecation, packages, warning and source", () => {
+  it("cites the page and lists each entry's affects, deprecation, packages, warning, codemod and source", () => {
     const markdown = toMarkdownDocument(
       [
         entry({
@@ -161,6 +162,7 @@ describe('toMarkdownDocument', () => {
           deprecated: true,
           packages: ['@rjsf/core', '@rjsf/mui'],
           warning: ['form-data-both-seeds'],
+          codemod: 'form-props',
         }),
       ],
       ['## Detect\n'],
@@ -169,11 +171,11 @@ describe('toMarkdownDocument', () => {
     );
     assert.match(
       markdown,
-      /^> react-jsonschema-form v7 upgrade guide: the 1 entry that matches https:\/\/example\.com\/guide\?theme=mui,/,
+      /^> react-jsonschema-form v7 upgrade guide: the 1 entry that matches https:\/\/example\.com\/guide\?theme=mui,.* Run it with `npx @rjsf\/codemod@next v7 src\/`/,
     );
     assert.match(
       markdown,
-      /\n- affects: `data`, `code`; deprecated\n- packages: `@rjsf\/core`, `@rjsf\/mui`\n- warning: `form-data-both-seeds`\n- source: https:\/\/example\.com\/docs\/v7\/old-prop\.md\n/,
+      /\n- affects: `data`, `code`; deprecated\n- packages: `@rjsf\/core`, `@rjsf\/mui`\n- warning: `form-data-both-seeds`\n- codemod: `form-props`\n- source: https:\/\/example\.com\/docs\/v7\/old-prop\.md\n/,
     );
   });
 });

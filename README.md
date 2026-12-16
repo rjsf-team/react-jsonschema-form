@@ -44,6 +44,10 @@
 - [@rjsf/validator-ata](https://github.com/rjsf-team/react-jsonschema-form/tree/main/packages/validator-ata)
 - [@rjsf/validator-cfworker](https://github.com/rjsf-team/react-jsonschema-form/tree/main/packages/validator-cfworker)
 
+## Upgrading
+
+- [@rjsf/codemod](https://github.com/rjsf-team/react-jsonschema-form/tree/main/packages/codemod)
+
 ## Documentation
 
 Read our [documentation](https://rjsf-team.github.io/react-jsonschema-form/docs), powered by [Docusaurus](https://docusaurus.io/).
