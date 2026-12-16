@@ -1,6 +1,6 @@
 'use client';
 
-import type { ElementType, MouseEvent, ReactNode, Ref, SubmitEvent } from 'react';
+import type { AriaAttributes, ElementType, MouseEvent, ReactNode, Ref, SubmitEvent } from 'react';
 import {
   memo,
   useEffect,
@@ -67,7 +67,7 @@ export interface FormProps<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
-> {
+> extends Pick<AriaAttributes, 'aria-label' | 'aria-labelledby'> {
   /** The JSON schema object for the form. It is parsed once per object and treated as immutable, so a change made to it
    * in place is not seen: pass a new object to change it
    */
@@ -191,10 +191,6 @@ export interface FormProps<
   tagName?: ElementType;
   /** The value of this prop will be passed to the `target` HTML attribute on the form */
   target?: string;
-  /** The value of this prop will be passed to the `aria-label` HTML attribute on the form */
-  'aria-label'?: string;
-  /** The value of this prop will be passed to the `aria-labelledby` HTML attribute on the form */
-  'aria-labelledby'?: string;
   // Errors and validation
   /** Formerly the `validate` prop; Takes a function that specifies custom validation rules for the form */
   customValidate?: CustomValidator<Uninferred<T>, S, F>;
