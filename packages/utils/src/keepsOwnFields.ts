@@ -1,3 +1,4 @@
+import { REF_KEY } from './constants.ts';
 import getConditionBranches from './getConditionBranches.ts';
 import getSchemaType from './getSchemaType.ts';
 import getXxxOfOptions from './getXxxOfOptions.ts';
@@ -35,14 +36,25 @@ export default function keepsOwnFields<
     return false;
   }
   // A `oneOf` of constants an `if` branch gives beside an `anyOf` of options is the field's select too, whose option is
-  // chosen apart from it. Each branch is retrieved, as one can give it through a `$ref` or an `allOf`
-  const listed =
+  // chosen apart from it. Each branch is retrieved, as one can give it through a `$ref` or an `allOf`, and so is each
+  // constant written as a `$ref`, which retrieval resolves only in the list it reads first, the `anyOf`
+  const resolved = (list: unknown): unknown =>
+    Array.isArray(list)
+      ? (list as unknown[]).map((each) =>
+          isSchemaObject<S>(each) && REF_KEY in each ? schemaUtils.retrieveSchema(each) : each,
+        )
+      : list;
+  // The branches are checked first, so the field's own `oneOf` is resolved only where one gives such a list
+  const oneOf =
     Array.isArray(schema.anyOf) &&
     !isConstantOptionList<S>(schema.anyOf) &&
-    isConstantOptionList<S>(schema.oneOf) &&
-    getConditionBranches<S>(schema).some((branch) => isConstantOptionList<S>(schemaUtils.retrieveSchema(branch).oneOf))
-      ? { ...schema, anyOf: undefined }
-      : schema;
+    Array.isArray(schema.oneOf) &&
+    getConditionBranches<S>(schema).some((branch) =>
+      isConstantOptionList<S>(resolved(schemaUtils.retrieveSchema(branch).oneOf)),
+    )
+      ? resolved(schema.oneOf)
+      : undefined;
+  const listed = isConstantOptionList<S>(oneOf) ? { ...schema, anyOf: undefined, oneOf } : schema;
   if (!isConstantSelect<S>(listed)) {
     return false;
   }

@@ -2029,6 +2029,27 @@ describe('StringField', () => {
             expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'ab', m: 'dm' } }, 'root_p_k');
           },
         );
+        it.each<[string, RJSFSchema]>([
+          ['no anyOf', { type: 'object', ...withDefault }],
+          [
+            'an anyOf beside its fields',
+            { type: 'object', ...withDefault, anyOf: [{ title: 'x' }, { required: ['z'] }] },
+          ],
+          ['fields only its options have', { type: 'object', anyOf: [withDefault, { required: ['z'] }] }],
+        ])(
+          'fills the defaults of an object with %s, loaded with a value its branch lists in a oneOf of $refs (#6206)',
+          (_, rest) => {
+            createFormComponent({
+              schema: {
+                $defs: { A: titled({ k: 'a' }, 'A'), Refs: { oneOf: [{ $ref: '#/$defs/A' }] } },
+                type: 'object',
+                properties: { p: { ...rest, ...thenLists(), then: { $ref: '#/$defs/Refs' } } },
+              },
+              formData: { p: { k: 'a' } },
+            });
+            expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+          },
+        );
         it('fills the defaults of an object that is an option, loaded with a value its branch lists in a oneOf (#6206)', () => {
           formOf({ anyOf: [{ type: 'object', ...withDefault, ...listsOneOfA }, { type: 'number' }] }, { k: 'a' });
           expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');

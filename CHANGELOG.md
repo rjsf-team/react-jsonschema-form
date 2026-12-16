@@ -20,6 +20,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix a field whose `type` lists a string beside an object or an array, with a `format` such as `date`, swapping its date input for a text input, which lost the focus, once its value is one only the branch of its `if` lists ([#6213](https://github.com/rjsf-team/react-jsonschema-form/issues/6213))
 - Fix an object field, or a `type` list naming an object before a string, that holds an object while the branch of its `if` lists only values that are no object: it rendered an empty text input, typing into which replaced the object, or, rendered by `ui:field: "ObjectField"`, offered no add button. It now keeps its fields and its add button ([#6213](https://github.com/rjsf-team/react-jsonschema-form/issues/6213))
 - Fix `Form` leaving the fields of an object empty of their defaults when loaded with a value the branch of its `if` lists in a `oneOf` of constants, beside an `anyOf` of the object or one it is an option of, as it filled them where the branch lists the value in an `enum` ([#6206](https://github.com/rjsf-team/react-jsonschema-form/issues/6206))
+- Fix `Form` leaving the fields of an object empty of their defaults when loaded with a value the branch of its `if` lists in a `oneOf` of constants written as `$ref`s, with or without an `anyOf` beside it ([#6206](https://github.com/rjsf-team/react-jsonschema-form/issues/6206))
 
 ## @rjsf/utils
 
@@ -37,6 +38,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 - Fix `resolveDefaultWidget()` returning `text` rather than the widget of the `format` for a `type` list naming a string beside an object or an array, while its value is one only the branch of its `if` lists ([#6213](https://github.com/rjsf-team/react-jsonschema-form/issues/6213))
 - Add an optional `value` argument to `keepsOwnFields()`: an object or array the field holds keeps its fields whatever values the branch of its `if` lists. `getDefaultFormState()`, `omitExtraData()`, `getUiRequiredErrorSchema()` and `sanitizeDataForNewSchema()` pass the value they read, so they read such a field as the form renders it ([#6213](https://github.com/rjsf-team/react-jsonschema-form/issues/6213))
 - Fix `keepsOwnFields()` returning false for an object beside an `anyOf` while it holds a value the branch of its `if` lists in a `oneOf` of constants, so `getDefaultFormState()` read the object as that constant and filled none of its fields' defaults ([#6206](https://github.com/rjsf-team/react-jsonschema-form/issues/6206))
+- Fix `getDefaultFormState()` reading an object as the constant the branch of its `if` lists in a `oneOf` of constants written as `$ref`s, and filling none of its fields' defaults, and `keepsOwnFields()` returning false for such a `oneOf` beside an `anyOf` ([#6206](https://github.com/rjsf-team/react-jsonschema-form/issues/6206))
 
 ## @rjsf/validator-ata
 

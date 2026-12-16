@@ -115,14 +115,28 @@ describe('keepsOwnFields()', () => {
   it.each<[string, RJSFSchema]>([
     ['a $ref', { $ref: '#/$defs/listsOneOf' }],
     ['an allOf', { allOf: [listsOneOf] }],
+    ['constants written as $refs', { oneOf: [{ $ref: '#/$defs/A' }] }],
+    ['a $ref to constants written as $refs', { $ref: '#/$defs/listsRefs' }],
   ])('reads the oneOf of constants beside an anyOf that a branch gives through %s (#6206)', (_, then) => {
     const schema: RJSFSchema = {
-      $defs: { listsOneOf },
+      $defs: { listsOneOf, A: { const: { k: 'a' } }, listsRefs: { oneOf: [{ $ref: '#/$defs/A' }] } },
       type: 'object',
       ...fields,
       anyOf: [{ title: 'x' }, { required: ['z'] }],
       ...listsA,
       then,
+    };
+    const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+    const data = { k: 'a' };
+    expect(keepsOwnFields(schemaUtils.retrieveSchema(schema, data), schemaUtils, data)).toBe(true);
+  });
+  it('resolves no $ref of the oneOf beside an anyOf where no branch lists a oneOf', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      ...fields,
+      anyOf: [{ title: 'x' }, { required: ['z'] }],
+      oneOf: [{ $ref: '#/$defs/missing' }],
+      ...listsA,
     };
     const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
     const data = { k: 'a' };
@@ -178,3 +192,17 @@ it('sanitizeDataForNewSchema() drops a value the new field cannot hold from an o
   const schemaUtils = createSchemaUtils({ validator: miniValidator() }, listOf(retyped));
   expect(schemaUtils.sanitizeDataForNewSchema(listOf(retyped), listOf(p), [{ k: 'a', m: 'x' }])).toEqual([{ k: 'a' }]);
 });
+
+it.each<[string, RJSFSchema]>([
+  ['no anyOf', {}],
+  ['an anyOf beside its fields', { anyOf: [{ title: 'x' }, { required: ['z'] }] }],
+])(
+  'getDefaultFormState() fills the defaults of an object with %s whose branch lists its value in a oneOf of $refs',
+  (_, rest) => {
+    const p: RJSFSchema = { type: 'object', ...fields, ...rest, ...listsA, then: { oneOf: [{ $ref: '#/$defs/A' }] } };
+    const filled: RJSFSchema = { ...p, properties: { ...p.properties, n: { type: 'string', default: 'N' } } };
+    const schema: RJSFSchema = { $defs: { A: { const: { k: 'a' } } }, type: 'object', properties: { p: filled } };
+    const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+    expect(schemaUtils.getDefaultFormState(schema, { p: { k: 'a' } })).toEqual({ p: { k: 'a', n: 'N' } });
+  },
+);
