@@ -1,6 +1,9 @@
 import { createContext, forwardRef, memo, createElement } from 'react';
 
-import { replaceEqualDeep } from '../src/index.ts';
+import { replaceEqualDeep, RJSF_PLAN_KEY } from '../src/index.ts';
+import type { RJSFSchema } from '../src/index.ts';
+import { retrieveSchema } from '../src/schema/index.ts';
+import { miniValidator } from './schema/graph/miniValidator.ts';
 
 describe('replaceEqualDeep()', () => {
   it('returns next for primitives and changed values', () => {
@@ -215,5 +218,49 @@ describe('replaceEqualDeep()', () => {
     expect(result.rows[1]).toBe(prev.rows[1]);
     expect(result.note).toBe('a');
     expect(replaceEqualDeep(prev, { ...prev }, 'not a container')).toBe(prev);
+  });
+
+  describe('a schema carrying RJSF_PLAN_KEY (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: { d: { type: 'string' } },
+      dependencies: {
+        d: { anyOf: [{ properties: { k: { type: 'string' } } }, { properties: { r: { type: 'number' } } }] },
+      },
+    };
+    // A context of its own misses the view cache, as one with an inline `customMergeAllOf` does on every render
+    const retrieve = () => retrieveSchema({ validator: miniValidator() }, root, root, { d: 'x' });
+
+    it('keeps prev where the plans merged alike, though they are other objects', () => {
+      const prev = retrieve();
+      const next = retrieve();
+      expect(Reflect.get(next, RJSF_PLAN_KEY)).not.toBe(Reflect.get(prev, RJSF_PLAN_KEY));
+      expect(replaceEqualDeep(prev, next)).toBe(prev);
+    });
+
+    it.each([
+      ['merged other nodes', { setKey: 'other' }],
+      ['were planned in another graph', { graph: {} }],
+    ])('returns next where the plans %s', (_case, change) => {
+      const prev = retrieve();
+      const next = { ...prev, [RJSF_PLAN_KEY]: { ...Reflect.get(prev, RJSF_PLAN_KEY), ...change } };
+      expect(replaceEqualDeep(prev, next)).toBe(next);
+    });
+
+    it.each([undefined, null])('returns next where either holds the key set to %s', (value) => {
+      const prev = retrieve();
+      const unset = { ...prev, [RJSF_PLAN_KEY]: value };
+      expect(replaceEqualDeep(prev, unset)).toBe(unset);
+      const next = retrieve();
+      expect(replaceEqualDeep(unset, next)).not.toBe(unset);
+      const nested = { schema: unset };
+      expect(replaceEqualDeep({ schema: prev }, nested)).toBe(nested);
+    });
+
+    it('returns next where both hold the key set to an object that is no plan', () => {
+      const prev = { ...retrieve(), [RJSF_PLAN_KEY]: {} };
+      const next = { ...prev, [RJSF_PLAN_KEY]: {} };
+      expect(replaceEqualDeep(prev, next)).toBe(next);
+    });
   });
 });

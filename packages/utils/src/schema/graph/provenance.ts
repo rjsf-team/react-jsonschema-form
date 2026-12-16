@@ -113,17 +113,27 @@ export function extendChain(graph: object, chain: GuardChain | undefined, setKey
   return extended;
 }
 
-/** Whether `value` is a provenance planned in `graph` or in a graph extending it with a schema from outside the root */
-function isProvenanceOf<S extends StrictRJSFSchema>(value: unknown, graph: SchemaGraph<S>): value is Provenance<S> {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  for (let owner = provenanceGraphs.get(value); owner !== undefined; owner = owner.base) {
-    if (owner === graph) {
+/** Returns whether `owner` is `graph` or a graph extending it with a schema from outside the root
+ *
+ * @param owner - The graph something was planned in
+ * @param graph - The graph of the current root
+ * @returns - Whether `owner` is `graph` or extends it
+ */
+export function extendsGraph<S extends StrictRJSFSchema>(
+  owner: SchemaGraph<S> | undefined,
+  graph: SchemaGraph<S>,
+): boolean {
+  for (let current = owner; current !== undefined; current = current.base) {
+    if (current === graph) {
       return true;
     }
   }
   return false;
+}
+
+/** Whether `value` is a provenance planned in `graph` or in a graph extending it with a schema from outside the root */
+function isProvenanceOf<S extends StrictRJSFSchema>(value: unknown, graph: SchemaGraph<S>): value is Provenance<S> {
+  return typeof value === 'object' && value !== null && extendsGraph(provenanceGraphs.get(value), graph);
 }
 
 function intern<S extends StrictRJSFSchema>(

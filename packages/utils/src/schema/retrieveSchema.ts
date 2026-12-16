@@ -22,6 +22,7 @@ import {
   PATTERN_PROPERTIES_KEY,
   PROPERTIES_KEY,
   REF_KEY,
+  RJSF_PLAN_KEY,
   RJSF_REF_CYCLE_KEY,
   RJSF_REF_KEY,
   UNEVALUATED_ITEMS_KEY,
@@ -47,7 +48,7 @@ import type {
   ValidatorType,
 } from '../types.ts';
 import { builtSources, firstMatchingOption } from './getFirstMatchingOption.ts';
-import { markHandedOut, isHandedOut, viewPlans } from './graph/handedOut.ts';
+import { carriedPlanOf, markHandedOut, isHandedOut, recordPlan, viewPlans } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
   cachedPolicy,
@@ -226,6 +227,9 @@ export const OPTION_KEYWORDS: readonly ('anyOf' | 'oneOf')[] = [ANY_OF_KEY, ONE_
 
 function handOut<S extends StrictRJSFSchema>(schema: S, provenance: Provenance<S>): S {
   const stamped = stamp(schema, provenance);
+  // `recordPlan()` sets only the plan the view was merged from, not one a copy passed back in, or a schema written into
+  // another root, carried through the spreads that built it
+  Reflect.deleteProperty(stamped, RJSF_PLAN_KEY);
   markHandedOut(stamped);
   return stamped;
 }
@@ -991,7 +995,7 @@ function viewFinisher<S extends StrictRJSFSchema, F extends FormContextType>(
       Reflect.set(keyView, ADDITIONAL_PROPERTY_FLAG, true);
     }
     const view = handOut(keyView, field);
-    viewPlans.set(view, plan);
+    recordPlan(view, plan);
     return view;
   };
 }
@@ -1054,7 +1058,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     // An option such as a `$ref` back to the schema offering it: merged in, it would render that schema again inside
     // itself, without end. It holds for any data its plan reads alike, as a view built in full does
     const asWritten = handOut(withoutKeys(seedNode.raw, REF_KEY), field);
-    viewPlans.set(asWritten, plan);
+    recordPlan(asWritten, plan);
     views.set(viewKey, [{ view: asWritten, plan, holds }, ...kept.slice(0, KEPT_VIEWS - 1)]);
     onBuilt?.(holds, true);
     return asWritten;
@@ -1620,7 +1624,12 @@ export function stubExistingAdditionalProperties<
           ? provenanceOf<S>(described)
           : undefined;
       if (retrieval) {
+        // It stands for that retrieval, so it carries what that merged, which `handOut()` drops from the stub
+        const plan = carriedPlanOf(described);
         stub = handOut(stub, extraKeyProvenance<S>(retrieval));
+        if (plan !== undefined) {
+          Reflect.set(stub, RJSF_PLAN_KEY, plan);
+        }
       }
     } else {
       // A `true`: anything goes, so the property gets a field for the data it holds

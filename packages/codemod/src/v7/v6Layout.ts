@@ -1314,6 +1314,7 @@ export const V6_LAYOUT: Record<string, PackageLayout> = {
         'RJSFValidationError',
         'RJSFWarningError',
         'RJSF_ADDITIONAL_PROPERTIES_FLAG',
+        'RJSF_PLAN_KEY',
         'RJSF_PROVENANCE_KEY',
         'RJSF_REF_CYCLE_KEY',
         'RJSF_REF_KEY',
