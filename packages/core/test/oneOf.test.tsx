@@ -8515,6 +8515,21 @@ describe('oneOf with a precompiled validator', () => {
         { 'ui:enumNames': ['Large one', 'Extra large'] },
         ['xs', 's', 'l', 'xl'],
       ],
+      ...(
+        [
+          ['ui:enumNames array', { 'ui:enumNames': ['L', 'XL'] }],
+          ['ui:options.enumNames array', { 'ui:options': { enumNames: ['L', 'XL'] } }],
+          ['ui:enumNames map', { 'ui:enumNames': { l: 'L' } }],
+        ] satisfies [string, UiSchema][]
+      ).map(([names, entry]): [string, RJSFSchema[], UiSchema, string[]] => [
+        `their own titles over a ${names}, which names none`,
+        [
+          { const: 'l', title: 'Large one' },
+          { const: 'xl', title: 'Extra large' },
+        ],
+        entry,
+        ['xs', 's', 'Large one', 'Extra large'],
+      ]),
     ])(
       "names the values of an enum the object gives the property by the shown option's constants with %s",
       (_case, constants, entry, labels) => {
@@ -8532,6 +8547,95 @@ describe('oneOf with a precompiled validator', () => {
         });
         const select = elementOf(node, 'select#root_size', HTMLSelectElement);
         expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(labels);
+      },
+    );
+
+    it.each<[string, RJSFSchema[], UiSchema | undefined]>([
+      [
+        'a ui:title and a title',
+        [{ properties: { size: { oneOf: [{ const: 'b', title: 'Bee' }, { const: 'c' }] }, x: { type: 'string' } } }],
+        { oneOf: [{ size: { oneOf: [{}, { 'ui:title': 'Cee' }] } }] },
+      ],
+      [
+        'the titles every option gives them',
+        ['x', 'y'].map((other): RJSFSchema => ({
+          properties: {
+            size: {
+              oneOf: [
+                { const: 'b', title: 'Bee' },
+                { const: 'c', title: 'Cee' },
+              ],
+            },
+            [other]: { type: 'string' },
+          },
+        })),
+        undefined,
+      ],
+    ])(
+      "names the values of an enum the object gives the property, kept beside the option's constants, by %s",
+      (_case, options, uiSchema) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { size: { type: 'string', enum: ['a', 'b', 'c'] } },
+            oneOf: options,
+          },
+          uiSchema,
+          formData: { size: 'b' },
+        });
+        const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+        expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['Bee', 'Cee']);
+      },
+    );
+
+    it("names the values of an enum the object gives the property, listing the option's constants as is, by their titles", () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'object',
+          properties: { size: { type: 'string', enum: ['b', 'c'] } },
+          oneOf: [
+            {
+              properties: {
+                size: {
+                  oneOf: [
+                    { const: 'b', title: 'Bee' },
+                    { const: 'c', title: 'Cee' },
+                  ],
+                },
+                x: { type: 'string' },
+              },
+            },
+          ],
+        },
+        formData: { size: 'b' },
+      });
+      const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+      expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['Bee', 'Cee']);
+    });
+
+    it.each<[string, UiSchema]>([
+      ['array', { 'ui:enumNames': ['X', 'Y'] }],
+      ['map', { 'ui:enumNames': { xs: 'X', l: 'L' } }],
+    ])(
+      "names the select of every option's values by the ui:titles of an option listing constants over its ui:enumNames %s",
+      (_case, names) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { size: { type: 'string' } },
+            oneOf: [
+              { properties: { size: { oneOf: [{ const: 'xs' }, { const: 's' }] } } },
+              { properties: { size: { enum: ['l', 'xl'] } } },
+            ],
+          },
+          uiSchema: {
+            oneOf: [{ size: { oneOf: [{ 'ui:title': 'Extra small' }, {}], ...names } }],
+          },
+          formData: { size: 'xs' },
+        });
+        const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+        // `ui:enumNames` names the values of an option's own `enum`, and this option has none
+        expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['Extra small', 's', 'l', 'xl']);
       },
     );
 

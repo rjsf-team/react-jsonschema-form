@@ -1194,11 +1194,12 @@ function nameIn(names: unknown, value: unknown, index: number): unknown {
  * list entries were, see `sharedOptionProperties()`. The field may offer them, the option's among others, in a list
  * `retrieveSchema()` marks with `OPTION_VALUES_FLAG`, where the option's entry, describing its own list, would label
  * the wrong positions, as it would on an `enum` the object gives the property, offered in place of the option's. Where
- * that list is a list of constants, the entries of the option's own list of constants and
+ * that list is a list of constants and no `enum`, the entries of the option's own list of constants and
  * its `ui:enumNames` become the entries of the constants holding their values; where it is an `enum`, its
- * `ui:enumNames` array, or a `ui:options.enumNames` one, names the values it names, and otherwise the `ui:title`s of
- * its own list of constants' entries do. A value of an `enum` the object gives the property that the option names
- * neither way keeps the name `ownNames`, the object's `enumNames` array or map, gives it
+ * `ui:enumNames` array, or a `ui:options.enumNames` one, names the values of the option's own `enum`, and otherwise the
+ * `ui:title`s of its own list of constants' entries, or the constants' own titles, do. A value of an `enum` the object
+ * gives the property that the option names neither way keeps the name `ownNames`, the object's `enumNames` array or
+ * map, gives it
  */
 function withValueKeyedLabels<T, S extends StrictRJSFSchema, F extends FormContextType>(
   optionEntry: UiSchema<T, S, F>,
@@ -1218,9 +1219,10 @@ function withValueKeyedLabels<T, S extends StrictRJSFSchema, F extends FormConte
     isConstantOptionList<S>(resolved?.[keyword]) ? resolved[keyword] : [],
   );
   // An `enum` the object gives the property, which the field offers in place of the option's `enum` or constants, is
-  // labelled by value too
-  const ownValues = Array.isArray(values) ? values : constants.map((constant) => toConstant<S>(constant as S));
-  const offersOtherEnum = ownValues.length > 0 && Array.isArray(offered.enum) && !deepEquals(ownValues, offered.enum);
+  // labelled by value too. It reads no list entries, so it is laid out even where it lists the constants' values as is
+  const offersOtherEnum =
+    Array.isArray(offered.enum) &&
+    (Array.isArray(values) ? values.length > 0 && !deepEquals(values, offered.enum) : constants.length > 0);
   const flagged = hasSchemaMarker(offered, OPTION_VALUES_FLAG);
   // shortcut: where the option narrows an `enum` the object gives the property, the object's `ui:enumNames`, written
   // for its own list, still labels the option's values by position, here and where the option has no entry for the
@@ -1237,20 +1239,12 @@ function withValueKeyedLabels<T, S extends StrictRJSFSchema, F extends FormConte
       ? own.map((constant, index): [unknown, unknown] => [toConstant<S>(constant), written[index]])
       : [];
   });
-  if (!isConstantOptionList<S>(list)) {
-    // Each spelling stays where the option wrote it, so it overrides the object's entry as it would unmerged. An array
-    // names the values of the option's own `enum`, so without one it names none
+  // A list of constants the field keeps beside an `enum` is no list it offers
+  if (Array.isArray(offered.enum) || !isConstantOptionList<S>(list)) {
+    // Each spelling stays where the option wrote it, so it overrides the object's entry as it would unmerged. It names
+    // the values of the option's own `enum`, so without one it names none, and the titles of its constants still do
     // The object's names describe its own `enum`, which the flagged union of every option's values replaces
     const ownName = (value: unknown, index: number): unknown => (flagged ? undefined : nameIn(ownNames, value, index));
-    // A map is laid out too where the object's names fill the values it doesn't name, as a merge would replace them
-    const keyed = (raw: unknown) =>
-      Array.isArray(raw) || (!flagged && isObject(raw))
-        ? (offered.enum ?? []).map(
-            (value, index): unknown =>
-              nameIn(raw, value, Array.isArray(values) ? values.findIndex((own) => deepEquals(own, value)) : -1) ??
-              ownName(value, index),
-          )
-        : raw;
     // An `enum` reads no list entries, so the `ui:title`s the option gives its own constants, or their own titles, name
     // their values instead
     const titles = (offered.enum ?? []).map((value, index): unknown => {
@@ -1262,6 +1256,22 @@ function withValueKeyedLabels<T, S extends StrictRJSFSchema, F extends FormConte
         ownName(value, index)
       );
     });
+    // A map is laid out too where the object's names fill the values it doesn't name, as a merge would replace them
+    const keyed = (raw: unknown) => {
+      if (!Array.isArray(values)) {
+        return titles;
+      }
+      return Array.isArray(raw) || (!flagged && isObject(raw))
+        ? (offered.enum ?? []).map(
+            (value, index): unknown =>
+              nameIn(
+                raw,
+                value,
+                values.findIndex((own) => deepEquals(own, value)),
+              ) ?? ownName(value, index),
+          )
+        : raw;
+    };
     const namesByTitle =
       optionEntry['ui:enumNames'] === undefined &&
       options?.enumNames === undefined &&
