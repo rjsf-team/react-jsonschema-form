@@ -208,10 +208,8 @@ export function referencesOf(j: JSCodeshift, binding: ASTPath, orUnresolved = fa
           (path) =>
             !(isMember(j, path.parent?.node) && path.parent.node.property === path.node && !path.parent.node.computed),
         )
-        .filter(
-          (path) =>
-            !(j.ObjectProperty.check(path.parent?.node) && path.parent.node.key === path.node && path.name === 'key'),
-        )
+        // The key of a property, method or signature, in an object, class or type, names no binding
+        .filter((path) => !(path.name === 'key' && !(path.parent.node as { computed?: boolean }).computed))
         // `x={x}`: ast-types matches the attribute's name as an `Identifier` too
         .filter((path) => !(j.JSXAttribute.check(path.parent?.node) && path.parent.node.name === path.node))
         .paths()

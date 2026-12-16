@@ -177,6 +177,13 @@ describe('renderOutputs', () => {
     }
   });
 
+  it('tells agents in llms.txt and the combined files that the entries start from the latest 6.x', () => {
+    for (const name of ['llms.txt', 'all.md', 'mui.md']) {
+      const text = /** @type {string} */ (files.get(`docs/migration-guides/v7/${name}`));
+      assert.match(text, /The entries start from the latest 6\.x release, so upgrade to that first/, name);
+    }
+  });
+
   it('tells agents in llms.txt and the combined files to rule entries out by what the project lacks', () => {
     for (const name of ['llms.txt', 'all.md', 'mui.md']) {
       const text = /** @type {string} */ (files.get(`docs/migration-guides/v7/${name}`));

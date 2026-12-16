@@ -169,6 +169,34 @@ describe('package-json', () => {
       ]);
     });
 
+    it('reports an exact pin on a 6.x before the last beside raising it, once a file, since the guide starts from 6.11.1', () => {
+      const source = json({
+        dependencies: { '@rjsf/mui': '6.0.0-beta.10', '@rjsf/utils': '^6.11.1', 'react-dom': '^19.2.0' },
+      });
+      expect(run(source).output).toBe(
+        source.replace('"6.0.0-beta.10"', `"${RAISED_TO}"`).replace('"^6.11.1"', `"${RAISED_TO}"`),
+      );
+      expect(reported(source)).toEqual([
+        '3 possible every-rjsf-package-moves-to-7-together',
+        '3 fixed every-rjsf-package-moves-to-7-together',
+        '4 fixed every-rjsf-package-moves-to-7-together',
+      ]);
+    });
+
+    it.each(['6.3.0', '=6.0.0-beta.10', '6.11.1-rc.1'])('notes the pin %s once, for every package', (pin) => {
+      const source = json({ dependencies: { '@rjsf/utils': pin, '@rjsf/validator-ajv8': pin } });
+      const notes = run(source).entries.filter(({ status }) => status === 'possible');
+      expect(notes.map(({ line, note }) => [line, note])).toEqual([
+        [3, expect.stringContaining(`this file pinned \`${pin.replace('=', '')}\`, and the guide starts from 6.11.1`)],
+      ]);
+    });
+
+    it.each(['^6.0.0-beta.10', '^6.0.0-0', '~6.3.0', '6.11.1', '6.12.0'])('leaves %s unnoted', (range) => {
+      expect(
+        reported(json({ dependencies: { '@rjsf/utils': range } })).filter((entry) => entry.includes('possible')),
+      ).toEqual([]);
+    });
+
     it('keeps a byte order mark', () => {
       expect(run(`﻿${json({ dependencies: { '@rjsf/core': '^6.0.0', 'react-dom': '^19.2.0' } })}`).output).toBe(
         `﻿${json({ dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' } })}`,

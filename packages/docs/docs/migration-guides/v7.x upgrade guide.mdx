@@ -5,6 +5,7 @@ title: 7.x Upgrade Guide
 import UpgradeGuide from '@site/src/components/UpgradeGuide';
 
 This guide lists every breaking change in v7. Work through it from top to bottom to upgrade your app.
+It starts from the latest 6.x release, so upgrade to that first from a v6 prerelease or an older 6.x: the changelog lists what changed during 6.x, such as a required boolean with no `default` starting at `false` from 6.9.0.
 New features are in [What's new in v7](./whats-new-v7.md), and the full list of changes is in the [changelog](https://github.com/rjsf-team/react-jsonschema-form/blob/main/CHANGELOG.md).
 
 The biggest changes: a `Form` passed `formData` now [reads it only when you pass a value other than the one you passed before](./v7/form-data-shows-each-new-value-you-pass.md), so a re-render no longer replaces the edits you didn't store; each field gets a [presentation plan](./v7/display-label-raw-errors-hide-label-deprecated.md) that decides which component draws its label, description, help and errors; and every package ships as [ESM only](./v7/esm-only-packages.md).

@@ -19,8 +19,14 @@ again. Where a step here and an entry disagree, the entry is right.
 ## 1. Start clean
 
 Check that the git working tree is clean, so every change this upgrade makes can be reviewed as a diff. If it isn't, ask
-the user to commit or stash first. Note the current commit: later steps read the app's v6 code from it. Then run the
-tests while v6 is still installed, and note which fail, so that no later step takes those for changes v7 made.
+the user to commit or stash first.
+
+Check which `@rjsf/*` version the lockfile installs. The guide starts from the latest 6.x, so on a v6 prerelease or an
+older 6.x, tell the user and suggest upgrading to the latest 6.x first, in its own commit, so that no later step takes a
+change made during 6.x for one v7 made.
+
+Then note the current commit: later steps read the app's v6 code from it. Run the tests while v6 is still installed,
+and note which fail, so that no later step takes those for changes v7 made.
 
 ## 2. Run the codemod
 

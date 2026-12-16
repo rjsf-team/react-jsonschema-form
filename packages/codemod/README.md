@@ -130,6 +130,9 @@ until `codex plugin add rjsf-upgrade@rjsf` runs again, and keeps its copy of the
   nodes with [jscodeshift](https://github.com/facebook/jscodeshift) and changes the source text at their offsets
   through `edits`, so everything it doesn't change keeps its formatting and comments. The file is parsed again after
   each transform, and one whose edits don't parse is reported and left as it was.
+- After the last source transform, a last pass removes the `@rjsf` imports the run stopped reading, such as `Form` once
+  `useRef<Form>` is `useRef<FormRef<any>>`, and only those, so an import the file already left unused stays. It reports
+  no entry: an import it removes went with the rewrite that stopped reading it.
 - A source transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
   `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and leaves alone. It reports as `possible`, and leaves alone, code that may be what the entry describes where this file can't tell: it matched a name only, it can't read a value, or the schema or another file decides. Its own output is left alone too, so a second run changes
   nothing.
@@ -154,7 +157,7 @@ until `codex plugin add rjsf-upgrade@rjsf` runs again, and keeps its copy of the
   package's own version, in the dependencies and in top-level `overrides`, `resolutions` and `pnpm.overrides` pins,
   and reports each raise as `fixed`. It leaves the packages v6 removed, which have no v7. It reports a pin it can't
   raise, nested or behind a glob or selector, a `catalog:` spec, whose range is in `pnpm-workspace.yaml`, a pin in
-  that file's `overrides`, an `npm:` alias, a Yarn `patch:` and a pnpm or Bun `patchedDependencies` key naming a v6 version and a pnpm override under a v6 `@rjsf` parent as `possible`. It flags the React, `@types/react`, antd, MUI and
+  that file's `overrides`, an `npm:` alias, a Yarn `patch:` and a pnpm or Bun `patchedDependencies` key naming a v6 version and a pnpm override under a v6 `@rjsf` parent as `possible`. It reports an exact pin on a 6.x before 6.11.1, such as `6.3.0` or `6.0.0-beta.10`, as `possible` too, once a file, beside raising it, since the guide starts from 6.11.1. It flags the React, `@types/react`, antd, MUI and
   Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of its own;
   the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
 - `css-classes` runs only on the `.css`, `.scss` and `.less` files under the paths `--css` names, never on source,
