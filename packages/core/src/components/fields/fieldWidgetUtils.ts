@@ -1074,7 +1074,15 @@ export interface SharedOptionProperty<T, S extends StrictRJSFSchema, F extends F
  */
 const mergedEntries = new WeakMap<
   object,
-  { own: unknown; declaration: unknown; resolver: unknown; field: unknown; merged: object | undefined }
+  {
+    own: unknown;
+    declaration: unknown;
+    resolver: unknown;
+    field: unknown;
+    data: unknown;
+    laidOut: unknown;
+    merged: object | undefined;
+  }
 >();
 
 /** Returns what the `anyOf`/`oneOf` `option` shown beside an object's own field says of each property both declare,
@@ -1091,6 +1099,7 @@ const mergedEntries = new WeakMap<
  * @param option - The option shown
  * @param index - The option's index in the list
  * @param registry - The registry containing `rootSchema`, `uiSchemaDefinitions` and `schemaUtils`
+ * @param [formData] - The object's data, which a property's nested objects are retrieved with to lay labels out on
  * @returns - What the option says of each property both declare, or undefined where the object offers no options
  */
 export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1099,6 +1108,7 @@ export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends 
   option: unknown,
   index: number,
   registry: Pick<Registry<T, S, F>, 'rootSchema' | 'uiSchemaDefinitions' | 'schemaUtils'>,
+  formData?: unknown,
 ): ReadonlyMap<string, SharedOptionProperty<T, S, F>> | undefined {
   if (!isSchemaObject<S>(option) || !getXxxOfKey<S>(schema)) {
     return undefined;
@@ -1128,6 +1138,7 @@ export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends 
               schemaUtils,
               schema.properties?.[key],
               keptBy,
+              isObject(formData) ? formData[key] : undefined,
             )
           : undefined,
         required: Array.isArray(option.required) && option.required.includes(key),
@@ -1147,37 +1158,71 @@ function mergedEntry<T, S extends StrictRJSFSchema, F extends FormContextType>(
   resolver: SchemaUtilsType<T, S, F>,
   field: unknown,
   keptBy: object,
+  propertyData: unknown,
 ): UiSchema<T, S, F> | undefined {
+  // Only nested objects are retrieved with the data, so a property declaring none keeps its merge as the data changes
+  const data = isSchemaObject<S>(declaration) && isObject(declaration.properties) ? propertyData : undefined;
   const kept = mergedEntries.get(keptBy);
-  if (
-    kept &&
-    kept.own === own &&
-    kept.declaration === declaration &&
-    kept.resolver === resolver &&
-    kept.field === field
-  ) {
+  const keeps =
+    kept && kept.own === own && kept.declaration === declaration && kept.resolver === resolver && kept.field === field;
+  if (keeps && kept.data === data) {
     return kept.merged as UiSchema<T, S, F> | undefined;
   }
-  const entry = optionEntry ?? {};
+  const laidOut = withNestedValueKeyedLabels<T, S, F>(optionEntry ?? {}, declaration, resolver, field, own, data);
+  // The data decides only the labels laid out on nested fields, so where they come out the same the merge is kept, and
+  // each nested field keeps its `memo` as the property's data changes
+  if (keeps && deepEquals(kept.laidOut, laidOut)) {
+    mergedEntries.set(keptBy, { ...kept, data });
+    return kept.merged as UiSchema<T, S, F> | undefined;
+  }
+  const [labelled, paired] = laidOut;
+  const merged =
+    optionEntry || Object.keys(labelled).length > 0
+      ? withOptionLists<T, S, F>(mergeObjects(own ?? {}, labelled) as UiSchema<T, S, F>, own, paired, declaration)
+      : undefined;
+  mergedEntries.set(keptBy, { own, declaration, resolver, field, data, laidOut, merged });
+  return merged;
+}
+
+/** Returns `optionEntry` with its labels laid out by `withValueKeyedLabels()` on `field`, and on the field of each
+ * property the option's `declaration` declares in turn, retrieved with `data` so a `then` choosing its values counts,
+ * and the entry `withOptionLists()` pairs with the object's `own`, without the list entries laid out, which are no
+ * entries of the option's own list
+ */
+function withNestedValueKeyedLabels<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  optionEntry: UiSchema<T, S, F>,
+  declaration: unknown,
+  resolver: SchemaUtilsType<T, S, F>,
+  field: unknown,
+  own: UiSchema<T, S, F> | undefined,
+  data: unknown,
+): [UiSchema<T, S, F>, UiSchema<T, S, F>] {
   const [labelled, laidOut] = withValueKeyedLabels<T, S, F>(
-    entry,
+    optionEntry,
     declaration,
     resolver,
     field,
     own && getUiOptions<T, S, F>(own).enumNames,
   );
-  // Entries laid out on the list the field offers are no entries of the option's own list to pair with the object's
-  const merged =
-    optionEntry || Object.keys(labelled).length > 0
-      ? withOptionLists<T, S, F>(
-          mergeObjects(own ?? {}, labelled) as UiSchema<T, S, F>,
-          own,
-          laidOut ? { ...entry, [ANY_OF_KEY]: undefined, [ONE_OF_KEY]: undefined } : entry,
-          declaration,
-        )
-      : undefined;
-  mergedEntries.set(keptBy, { own, declaration, resolver, field, merged });
-  return merged;
+  let result = [labelled, laidOut ? { ...optionEntry, [ANY_OF_KEY]: undefined, [ONE_OF_KEY]: undefined } : optionEntry];
+  const properties: unknown = isSchemaObject<S>(declaration) && declaration.properties;
+  const offered: unknown =
+    isObject(properties) && isSchemaObject<S>(field) && resolver.retrieveSchema(field, data as T).properties;
+  for (const [key, child] of Object.entries(isObject(properties) ? properties : {})) {
+    const optionChild: unknown = getByPath(optionEntry, key);
+    const nested = withNestedValueKeyedLabels<T, S, F>(
+      isObject(optionChild) ? (optionChild as UiSchema<T, S, F>) : {},
+      child,
+      resolver,
+      isObject(offered) ? offered[key] : undefined,
+      getByPath<UiSchema<T, S, F>>(own, key),
+      isObject(data) ? data[key] : undefined,
+    );
+    if (Object.keys(nested[0]).length > 0) {
+      result = result.map((entry, index) => ({ ...entry, [key]: nested[index] }));
+    }
+  }
+  return result as [UiSchema<T, S, F>, UiSchema<T, S, F>];
 }
 
 /** Returns the name `names`, a `ui:enumNames` array or map, gives `value` at `index`. A map is keyed by strings, which
@@ -1197,9 +1242,9 @@ function nameIn(names: unknown, value: unknown, index: number): unknown {
  * that list is a list of constants and no `enum`, the entries of the option's own list of constants and
  * its `ui:enumNames` become the entries of the constants holding their values; where it is an `enum`, its
  * `ui:enumNames` array, or a `ui:options.enumNames` one, names the values of the option's own `enum`, and otherwise the
- * `ui:title`s of its own list of constants' entries, or the constants' own titles, do. A value of an `enum` the object
- * gives the property that the option names neither way keeps the name `ownNames`, the object's `enumNames` array or
- * map, gives it
+ * `ui:title`s of its own list of constants' entries do. A value of an `enum` the object gives the property that the
+ * option names neither way keeps the name `ownNames`, the object's `enumNames` array or map, gives it, and failing
+ * that the title of the option's constant holding it
  */
 function withValueKeyedLabels<T, S extends StrictRJSFSchema, F extends FormContextType>(
   optionEntry: UiSchema<T, S, F>,
@@ -1245,15 +1290,15 @@ function withValueKeyedLabels<T, S extends StrictRJSFSchema, F extends FormConte
     // the values of the option's own `enum`, so without one it names none, and the titles of its constants still do
     // The object's names describe its own `enum`, which the flagged union of every option's values replaces
     const ownName = (value: unknown, index: number): unknown => (flagged ? undefined : nameIn(ownNames, value, index));
-    // An `enum` reads no list entries, so the `ui:title`s the option gives its own constants, or their own titles, name
-    // their values instead
+    // An `enum` reads no list entries, so the `ui:title`s the option gives its own constants name their values instead,
+    // then the object's names, as a uiSchema label beats a schema title, and then the constants' own titles
     const titles = (offered.enum ?? []).map((value, index): unknown => {
       const entry = entries.find(([entered]) => deepEquals(entered, value))?.[1];
       const constant = constants.find((own) => deepEquals(toConstant<S>(own as S), value));
       return (
         (isObject(entry) ? getUiOptions<T, S, F>(entry as UiSchema<T, S, F>).title : undefined) ??
-        (isObject(constant) ? constant.title : undefined) ??
-        ownName(value, index)
+        ownName(value, index) ??
+        (isObject(constant) ? constant.title : undefined)
       );
     });
     // A map is laid out too where the object's names fill the values it doesn't name, as a merge would replace them
@@ -1333,7 +1378,8 @@ function withOptionLists<T, S extends StrictRJSFSchema, F extends FormContextTyp
       : [];
   });
   // shortcut: a list under the declaration's `items`, `$ref` or `allOf` keeps the option's entries merged over the
-  // object's, which reads them as the object's; follow those too once #6223 makes the walks read the option's entries
+  // object's, which reads them as the object's, and gets no labels laid out by `withNestedValueKeyedLabels()`; follow
+  // those too once #6223 makes the walks read the option's entries
   const properties: unknown = isSchemaObject<S>(declaration) ? declaration.properties : undefined;
   const nested = Object.entries(isObject(properties) ? properties : {}).flatMap(([key, child]) => {
     const optionChild: unknown = getByPath(optionEntry, key);

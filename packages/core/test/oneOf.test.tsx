@@ -8613,6 +8613,146 @@ describe('oneOf with a precompiled validator', () => {
       expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(['Bee', 'Cee']);
     });
 
+    const beeCee: RJSFSchema[] = [
+      { const: 'b', title: 'Bee' },
+      { const: 'c', title: 'Cee' },
+    ];
+    const titledBC: RJSFSchema = { properties: { size: { oneOf: beeCee }, x: { type: 'string' } } };
+
+    it.each<[string, RJSFSchema[], UiSchema[], string[]]>([
+      ['their own titles', [titledBC], [], ['B obj', 'C obj']],
+      [
+        'their own titles, beside an option pinning another',
+        [titledBC, { properties: { size: { const: 'd' } } }],
+        [],
+        ['B obj', 'C obj', 'D obj'],
+      ],
+      [
+        'their own titles, by value',
+        [
+          {
+            properties: {
+              size: {
+                oneOf: [
+                  { const: 'd', title: 'Dee' },
+                  { const: 'b', title: 'Bee' },
+                ],
+              },
+              x: { type: 'string' },
+            },
+          },
+        ],
+        [],
+        ['B obj', 'D obj'],
+      ],
+      ['a ui:title', [titledBC], [{ size: { oneOf: [{ 'ui:title': 'Bee UI' }, {}] } }], ['Bee UI', 'C obj']],
+    ])(
+      "names the values of an enum the object gives the property by its ui:enumNames over the option's constants with %s",
+      (_case, options, entries, labels) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { size: { type: 'string', enum: ['b', 'c', 'd'] } },
+            oneOf: options,
+          },
+          uiSchema: { size: { 'ui:enumNames': ['B obj', 'C obj', 'D obj'] }, oneOf: entries },
+          formData: { size: 'b' },
+        });
+        const select = elementOf(node, 'select#root_size', HTMLSelectElement);
+        expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(labels);
+      },
+    );
+
+    it.each<[string, string[], RJSFSchema[], UiSchema | undefined, string, string[]]>([
+      [
+        'their own titles',
+        ['a', 'b', 'c'],
+        [{ properties: { p: { properties: { size: { oneOf: beeCee } } }, a: { type: 'string' } } }],
+        undefined,
+        'b',
+        ['Bee', 'Cee'],
+      ],
+      [
+        'ui:titles',
+        ['a', 'b', 'c'],
+        [
+          {
+            properties: {
+              p: { properties: { size: { oneOf: [{ const: 'b' }, { const: 'c' }] } } },
+              a: { type: 'string' },
+            },
+          },
+        ],
+        { oneOf: [{ p: { size: { oneOf: [{ 'ui:title': 'Bee' }, { 'ui:title': 'Cee' }] } } }] },
+        'b',
+        ['Bee', 'Cee'],
+      ],
+      [
+        'the titles of the shown one of two options',
+        ['xs', 's', 'l', 'xl'],
+        [
+          [
+            { const: 'xs', title: 'Extra small' },
+            { const: 's', title: 'Small one' },
+          ],
+          [
+            { const: 'l', title: 'Large one' },
+            { const: 'xl', title: 'Extra large' },
+          ],
+        ].map((oneOf): RJSFSchema => ({ properties: { p: { properties: { size: { oneOf } } } } })),
+        undefined,
+        'l',
+        ['Large one', 'Extra large'],
+      ],
+    ])(
+      "names the values of an enum the object gives a nested property, kept beside the option's constants, by %s",
+      (_case, values, options, uiSchema, size, labels) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { p: { type: 'object', properties: { size: { type: 'string', enum: values } } } },
+            oneOf: options,
+          },
+          uiSchema,
+          formData: { p: { size } },
+        });
+        const select = elementOf(node, 'select#root_p_size', HTMLSelectElement);
+        expect([...select.options].map(({ text }) => text).filter(Boolean)).toEqual(labels);
+      },
+    );
+
+    it.each<[string, UiSchema | undefined]>([
+      ['', undefined],
+      [' in a grid cell', { 'ui:field': 'LayoutGridField', 'ui:layoutGrid': { 'ui:row': { children: ['p', 'n'] } } }],
+    ])(
+      "names the values of an enum a nested property's then gives it by the shown option's constants, as its data picks the then%s",
+      async (_case, uiSchema) => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              p: {
+                type: 'object',
+                properties: { kind: { type: 'string' }, size: { type: 'string' } },
+                if: { properties: { kind: { const: 'y' } }, required: ['kind'] },
+                then: { properties: { size: { enum: ['c', 'b'] } } },
+                else: { properties: { size: { enum: ['b', 'c'] } } },
+              },
+              n: { type: 'string' },
+            },
+            oneOf: [{ properties: { p: { properties: { size: { oneOf: beeCee } } }, a: { type: 'string' } } }],
+          },
+          uiSchema,
+          formData: { p: { kind: 'y', size: 'b' } },
+        });
+        const labels = () =>
+          [...elementOf(node, 'select#root_p_size', HTMLSelectElement).options].map(({ text }) => text).filter(Boolean);
+        expect(labels()).toEqual(['Cee', 'Bee']);
+        await user.clear(elementOf(node, 'input#root_p_kind'));
+        expect(labels()).toEqual(['Bee', 'Cee']);
+      },
+    );
+
     it.each<[string, UiSchema]>([
       ['array', { 'ui:enumNames': ['X', 'Y'] }],
       ['map', { 'ui:enumNames': { xs: 'X', l: 'L' } }],

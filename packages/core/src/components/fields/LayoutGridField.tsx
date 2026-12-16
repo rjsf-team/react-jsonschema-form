@@ -1009,6 +1009,7 @@ function LayoutGridFieldComponent<
           beside.options[beside.selectedOption],
           beside.selectedOption,
           registry,
+          formData,
         )?.get(sharedName)
       : undefined;
   }, [shown, parentFieldPath, sharedName, initialSchema, formData, uiSchema, registry]);

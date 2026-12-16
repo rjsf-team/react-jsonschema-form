@@ -509,16 +509,39 @@ export default function ObjectField<
   const shownOption = useShownOptionBeside(fieldPath);
   // A property the shown option declares too renders here, met with the option's declaration of it (see
   // `retrieveSchema()`), so the option's entry for it applies over the object's, as a `then`'s annotations do, and the
-  // option's `required` marks it
+  // option's `required` marks it. It retrieves a shared property with its data only where the option's declaration
+  // nests properties, so the memo reads that data alone, kept the same object while each value is, as typing elsewhere
+  // in the object would otherwise run it again
+  const shownSchema = shownOption?.option;
+  const pickedData: Record<string, unknown> = Object.fromEntries(
+    Object.entries(
+      isSchemaObject<S>(shownSchema) && isObject(shownSchema.properties) ? shownSchema.properties : {},
+    ).flatMap(([key, declaration]) =>
+      isSchemaObject<S>(declaration) && isObject(declaration.properties) && isObject(formData)
+        ? [[key, formData[key]]]
+        : [],
+    ),
+  );
+  const [nestedData, setNestedData] = useState(pickedData);
+  const keepsNestedData =
+    Object.keys(pickedData).length === Object.keys(nestedData).length &&
+    Object.entries(pickedData).every(([key, value]) => Object.hasOwn(nestedData, key) && nestedData[key] === value);
+  if (!keepsNestedData) {
+    setNestedData(pickedData);
+  }
+  const sharedData = keepsNestedData ? nestedData : pickedData;
   const sharedWithOption = useMemo(
     () =>
       shownOption &&
-      sharedOptionProperties<T, S, F>(schema, uiSchema, shownOption.option, shownOption.index, {
-        rootSchema,
-        uiSchemaDefinitions,
-        schemaUtils,
-      }),
-    [shownOption, schema, uiSchema, rootSchema, uiSchemaDefinitions, schemaUtils],
+      sharedOptionProperties<T, S, F>(
+        schema,
+        uiSchema,
+        shownOption.option,
+        shownOption.index,
+        { rootSchema, uiSchemaDefinitions, schemaUtils },
+        sharedData,
+      ),
+    [shownOption, schema, uiSchema, rootSchema, uiSchemaDefinitions, schemaUtils, sharedData],
   );
   const schemaRef = useRef(schema);
   const shownOptionRef = useRef(shownOption);
