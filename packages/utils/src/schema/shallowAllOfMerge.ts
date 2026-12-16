@@ -1293,13 +1293,23 @@ function withEachShared(
   return [sides[0], sides[1]];
 }
 
-/** Returns where the uiSchema describes the subschema under `keyword`, at `key` of it, of the schema at `paths` */
-function describedAt(paths: readonly UiPath[], keyword: string, key?: string): UiPath[] {
+/** Returns where the uiSchema describes the subschema under `keyword`, at `key` of it, of the schema at `paths`, whose
+ * two sides are `sides`
+ */
+function describedAt(
+  paths: readonly UiPath[],
+  keyword: string,
+  key: string | undefined,
+  sides: readonly JSONSchema7[],
+): UiPath[] {
   let steps: UiPath[] = [[key as string]];
   if (ITEM_KEYWORDS.includes(keyword) && key !== undefined) {
     // A tuple position is described at its index of the array under its keyword, or by an `items` given for every item
     steps = keyword === 'prefixItems' ? [['prefixItems', Number(key)]] : [['items'], ['items', Number(key)]];
-  } else if (keyword === 'additionalItems') {
+  } else if (
+    keyword === 'additionalItems' ||
+    (keyword === 'unevaluatedItems' && sides.some((side) => Array.isArray(side.items)))
+  ) {
     // The items past a tuple `items` are described apart from its positions, which an `items` object describes
     steps = [['additionalItems']];
   } else if (ITEM_KEYWORDS.includes(keyword)) {
@@ -1424,11 +1434,12 @@ function mustHoldIn(
       if (takesKey(extras, name)) {
         return false;
       }
-      // An object without extra keys closes the key with its `unevaluatedProperties`, if any
-      const slots = [
-        propertySlot(name)(sides[declaring]),
-        [Reflect.get(extras, extrasKeyword) ?? Reflect.get(extras, 'unevaluatedProperties')],
-      ];
+      // An object without extra keys closes the key with its `unevaluatedProperties`, if any, where nothing else it sees
+      // evaluates the key
+      const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name))
+        ? Reflect.get(extras, 'unevaluatedProperties')
+        : undefined;
+      const slots = [propertySlot(name)(sides[declaring]), [Reflect.get(extras, extrasKeyword) ?? unevaluated]];
       const [declared, extra] = slots.map((slot) =>
         slot.map((subschema) => alongRefs(subschema as JSONSchema7Definition, resolve)),
       );
@@ -1442,9 +1453,13 @@ function mustHoldIn(
       // What conflicts inside the two that data can go without doesn't take the key, as `withoutConflicts()` reads it
       const [ownRead, otherRead] = [own, other].map(keywordsOf);
       // Definitions naming themselves below are read once, as `withRefRead()` reads them: met again, the outer read
-      // decides. shortcut: only slots that are all `$ref`s are tracked; upgrade if a cycle through inline ones recurses
-      const refs = slots.flat().map((subschema) => (isSchemaObject(subschema) ? subschema.$ref : undefined));
-      const reading = refs.includes(undefined) ? Symbol('inline') : JSON.stringify(refs);
+      // decides. An inline subschema is as deep as it's written, so only the `$ref`s in the two slots can come back
+      const refs = slots.map((slot) =>
+        slot.flatMap((subschema) =>
+          isSchemaObject(subschema) && subschema.$ref !== undefined ? [subschema.$ref] : [],
+        ),
+      );
+      const reading = refs.flat().length === 0 ? Symbol('inline') : JSON.stringify(refs);
       if (takingExtras.has(reading)) {
         return false;
       }
@@ -1509,7 +1524,7 @@ export function withoutConflicts(
     if (canMerge([one, other])) {
       return [one, other];
     }
-    const at = describedAt(paths, keyword, key);
+    const at = describedAt(paths, keyword, key, [left, right]);
     // Only two schemas that are objects conflict
     const inner: UiPath[] = [];
     const rest = withoutConflicts(
@@ -1585,13 +1600,13 @@ function withRefRead(
           [...reading, pair],
           inner,
         );
-        nested.push(...describedAt([[]], keyword, key).flatMap((at) => inner.map((path) => [...at, ...path])));
+        nested.push(...describedAt([[]], keyword, key, sides).flatMap((at) => inner.map((path) => [...at, ...path])));
         return met;
       } catch (error) {
         if (isBranch || mustHold(keyword, key)) {
           throw error;
         }
-        nested.push(...describedAt([[]], keyword, key));
+        nested.push(...describedAt([[]], keyword, key, sides));
         return [one, true] as DefinitionPair;
       }
     };

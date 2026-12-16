@@ -2924,6 +2924,21 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         .oneOf as RJSFSchema[];
       expect(definitionDisputes(pair)).toEqual([{ refs: ['#/definitions/B'], paths: [['additionalItems']] }]);
     });
+    it("leaves the allOf entry's items entry describing a tuple's positions where only its unevaluatedItems conflict", () => {
+      const array = (ref: string): RJSFSchema => ({ type: 'array', items: [string], unevaluatedItems: { $ref: ref } });
+      const root: RJSFSchema = {
+        definitions: {
+          ...definitions,
+          A: array('#/definitions/C'),
+          B: array('#/definitions/D'),
+          C: string,
+          D: { type: 'number' },
+        },
+      };
+      const [pair] = retrieveSchema({ validator: testValidator }, under.allOf(named('A'), named('B')), root)
+        .oneOf as RJSFSchema[];
+      expect(definitionDisputes(pair)).toEqual([{ refs: ['#/definitions/B'], paths: [['additionalItems']] }]);
+    });
     it.each([
       ['a property', {}],
       ['a pattern under minProperties', { patternProperties: { '^x': string }, minProperties: 1 }],
@@ -2936,6 +2951,48 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       };
       const root: RJSFSchema = { definitions: { ...definitions, Own: own, Other: other } };
       const field: RJSFSchema = { oneOf: [own], allOf: [{ oneOf: [other, { title: 'any' }] }] };
+      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(2);
+    });
+    it.each<[string, RJSFSchema]>([
+      ['minProperties', { patternProperties: { '^x': { type: 'object' } }, minProperties: 1 }],
+      ['required', { patternProperties: { '^x': { type: 'object' } }, required: ['x'] }],
+      ['an exact pattern', { patternProperties: { '^x$': { description: 'child' } }, minProperties: 1 }],
+    ])(
+      'reads a declared $ref beside an inline pattern against extra keys naming themselves once under %s',
+      (_, rest) => {
+        const own: RJSFSchema = {
+          type: 'object',
+          properties: { x: { $ref: '#/definitions/Own' } },
+          additionalProperties: string,
+          ...rest,
+        };
+        const other: RJSFSchema = {
+          type: 'object',
+          additionalProperties: { $ref: '#/definitions/Other', type: 'object' },
+        };
+        const root: RJSFSchema = { definitions: { ...definitions, Own: own, Other: other } };
+        const field: RJSFSchema = { type: 'object', oneOf: [own], allOf: [{ oneOf: [other, { title: 'any' }] }] };
+        expect(() => retrieveSchema({ validator: testValidator }, field, root)).not.toThrow();
+      },
+    );
+    it.each([
+      ['a $ref', named('Base')[0]],
+      ['an inline member', { type: 'object', properties: { a: string } }],
+    ])("keeps a pair whose key %s evaluates for the other's unevaluatedProperties: false", (_, base) => {
+      const root: RJSFSchema = {
+        definitions: {
+          ...definitions,
+          Own: { type: 'object', properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
+          Other: {
+            type: 'object',
+            allOf: [base as RJSFSchema],
+            patternProperties: { '^x': { type: 'number' } },
+            unevaluatedProperties: false,
+          } as RJSFSchema,
+          Base: { type: 'object', properties: { a: string } },
+        },
+      };
+      const field: RJSFSchema = { type: 'object', ...under.allOf(named('Own'), named('Other', 'any')) };
       expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(2);
     });
     it('reads inline subschemas below a conflicting allOf definition naming itself as their $ref spelling', () => {
