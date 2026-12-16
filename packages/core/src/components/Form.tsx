@@ -1,6 +1,6 @@
 'use client';
 
-import type { ElementType, MouseEvent, ReactNode, Ref, SubmitEvent } from 'react';
+import type { AriaAttributes, ElementType, MouseEvent, ReactNode, Ref, SubmitEvent } from 'react';
 import {
   memo,
   useEffect,
@@ -67,7 +67,7 @@ export interface FormProps<
   T = unknown,
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
-> {
+> extends Pick<AriaAttributes, 'aria-label' | 'aria-labelledby'> {
   /** The JSON schema object for the form. It is parsed once per object and treated as immutable, so a change made to it
    * in place is not seen: pass a new object to change it
    */
@@ -551,6 +551,8 @@ function Form<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends Fo
     autoComplete,
     enctype,
     acceptCharset,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
     noHtml5Validate = false,
     disabled,
     readonly,
@@ -617,6 +619,8 @@ function Form<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends Fo
         autoComplete={autoComplete}
         encType={enctype}
         acceptCharset={acceptCharset}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         noValidate={noHtml5Validate}
         onSubmit={model.handleSubmit}
         ref={setFormElement}
