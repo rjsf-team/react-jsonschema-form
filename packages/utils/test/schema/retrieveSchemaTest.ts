@@ -3112,6 +3112,19 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       // Each of the 5 ** 8 paths read would be merged into the option apart
       expect(JSON.stringify(oneOf).length).toBeLessThan(100_000);
     });
+    it.each(Object.entries(under))(
+      'keeps a pair that has to hold past the budget of paths, where its definitions agree, under %s',
+      (_, beside) => {
+        const wide = (name: string): RJSFSchema => ({
+          type: 'object',
+          properties: Object.fromEntries(Array.from({ length: 1100 }, (_, at) => [`k${at}`, named(name)[0]])),
+          required: ['k1099'],
+        });
+        const field: RJSFSchema = beside(named('Own'), [...named('Other'), {}]);
+        const root: RJSFSchema = { definitions: { ...definitions, Own: wide('Text'), Other: wide('Code') } };
+        expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(2);
+      },
+    );
     it('reads every inline pair below two options sharing more than the budget of paths', () => {
       const wide = (last: RJSFSchema): RJSFSchema => {
         const fields = (leaf: RJSFSchema) =>

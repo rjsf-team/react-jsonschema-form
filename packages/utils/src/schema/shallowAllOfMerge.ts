@@ -1642,9 +1642,9 @@ function withRefRead(
       const cost = isSchemaObject(one) && isSchemaObject(another) && one.$ref !== another.$ref ? 1 : 0;
       let read = pairReads.get(place);
       if ((read?.paths ?? cost) > pathsLeft) {
-        // shortcut: past `READ_PATHS`, a pair is read as conflicting; upgrade if a schema that wide and deep has to
-        // offer each option it lists before then
-        read = { error: new Error(), inner: [], paths: 0 };
+        // shortcut: past `READ_PATHS`, the entry's side gives way even where the two agree, so the pair is kept but
+        // loses it there; upgrade if a schema that wide and deep has to keep it
+        read = { inner: [], paths: 0 };
       } else if (read === undefined) {
         const before = pathsLeft;
         pathsLeft -= cost;
@@ -1660,7 +1660,7 @@ function withRefRead(
         pathsLeft -= read.paths;
       }
       if (read.met === undefined) {
-        if (isBranch || mustHold(keyword, key)) {
+        if ('error' in read && (isBranch || mustHold(keyword, key))) {
           throw read.error;
         }
         nested.push(...describedAt([[]], keyword, key, sides));
