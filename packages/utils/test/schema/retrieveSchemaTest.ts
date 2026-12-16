@@ -2546,6 +2546,80 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { properties: { a: string }, additionalProperties: { type: 'number' } },
         false,
       ],
+      [
+        "extra keys beside a property one option declares that meets the other's under minProperties",
+        { properties: { a: {} }, additionalProperties: string, minProperties: 1 },
+        { additionalProperties: { type: 'number' } },
+        true,
+      ],
+      [
+        'extra keys beside a property one option declares that conflicts with the other’s under minProperties',
+        { properties: { a: string }, additionalProperties: string, minProperties: 1 },
+        { additionalProperties: { type: 'number' } },
+        false,
+      ],
+      [
+        'a pattern beside a property one option declares under minProperties',
+        { properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
+        { patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ],
+      [
+        "a pattern beside a property one option declares that the other's unevaluatedProperties closes",
+        { properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
+        { patternProperties: { '^x': { type: 'number' } }, unevaluatedProperties: false },
+        false,
+      ],
+      [
+        'a pattern beside a property each option declares under minProperties',
+        { properties: { a: string }, patternProperties: { '^x': string }, minProperties: 1 },
+        { properties: { b: string }, patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ],
+      [
+        'extra keys beside a property an anyOf member requires instead of minProperties',
+        { properties: { a: string }, additionalProperties: string, anyOf: [{ required: ['a'] }, { minProperties: 2 }] },
+        { properties: { a: string }, additionalProperties: { type: 'number' } },
+        true,
+      ],
+      [
+        'extra keys an anyOf member asks for where another asks for none',
+        { additionalProperties: string, anyOf: [{ minProperties: 1 }, { maxProperties: 0 }] },
+        { additionalProperties: { type: 'number' } },
+        true,
+      ],
+      [
+        'items an anyOf member asks for where another asks for none',
+        {
+          properties: { l: { type: 'array', items: string, anyOf: [{ minItems: 1 }, { maxItems: 0 }] } },
+          required: ['l'],
+        },
+        { properties: { l: { type: 'array', items: { type: 'number' } } } },
+        true,
+      ],
+      [
+        'items every anyOf member asks for',
+        { properties: { l: { type: 'array', items: string, anyOf: [false, { minItems: 1 }] } }, required: ['l'] },
+        { properties: { l: { type: 'array', items: { type: 'number' } } } },
+        false,
+      ],
+      [
+        'a pattern taking a property the field beside it declares',
+        { patternProperties: { '^x': { type: 'object', properties: { k: string } } }, required: ['xa'] },
+        { patternProperties: { '^x': { type: 'object', properties: { k: { type: 'number' } } } } },
+        true,
+        { properties: { xa: { type: 'object' } }, additionalProperties: { type: 'object', required: ['k'] } },
+      ],
+      [
+        'a pattern beside another pattern of the field',
+        { patternProperties: { '^x': { type: 'object', properties: { k: string } } }, required: ['xa'] },
+        { patternProperties: { '^x': { type: 'object', properties: { k: { type: 'number' } } } } },
+        true,
+        {
+          patternProperties: { '^xa$': { type: 'object' } },
+          additionalProperties: { type: 'object', required: ['k'] },
+        },
+      ],
     ])(
       "keeps an allOf entry's pair conflicting over %s only where data can go without",
       (_, own, other, isKept, beside) => {
@@ -2832,6 +2906,49 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         definitions,
       }).oneOf as RJSFSchema[];
       expect(definitionDisputes(met)).toEqual([]);
+    });
+    it.each([
+      ['a property', {}],
+      ['a pattern under minProperties', { patternProperties: { '^x': string }, minProperties: 1 }],
+    ])('reads a declared $ref against extra keys naming themselves below a conflict over %s once', (_, conflict) => {
+      const own: RJSFSchema = { ...conflict, properties: { a: { $ref: '#/definitions/Own' }, b: string } };
+      const other: RJSFSchema = {
+        patternProperties: { '^x': { type: 'number' } },
+        properties: { b: { type: 'number' } },
+        additionalProperties: { $ref: '#/definitions/Other' },
+      };
+      const root: RJSFSchema = { definitions: { ...definitions, Own: own, Other: other } };
+      const field: RJSFSchema = { oneOf: [own], allOf: [{ oneOf: [other, { title: 'any' }] }] };
+      expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(2);
+    });
+    it('reads inline subschemas below a conflicting allOf definition naming itself as their $ref spelling', () => {
+      const inner: RJSFSchema = { type: 'object', properties: { v: string } };
+      const X: RJSFSchema = {
+        type: 'object',
+        properties: { v: { type: 'number' }, w: string, child: { $ref: '#/definitions/X' } },
+      };
+      const grandchild = (C1: RJSFSchema) => {
+        const root: RJSFSchema = {
+          definitions: {
+            ...definitions,
+            C1,
+            C2: inner,
+            Own: { type: 'object', properties: { child: C1 } },
+            Other: { type: 'object', properties: { child: { $ref: '#/definitions/X' } } },
+            X,
+          },
+        };
+        const [pair] = retrieveSchema(
+          { validator: testValidator },
+          under.allOf(named('Own'), named('Other', 'any')),
+          root,
+        ).oneOf as RJSFSchema[];
+        const read = (schema: RJSFSchema) => retrieveSchema({ validator: testValidator }, schema, root);
+        return read(read(read(pair).properties!.child as RJSFSchema).properties!.child as RJSFSchema);
+      };
+      const byRef = grandchild({ type: 'object', properties: { child: { $ref: '#/definitions/C2' } } });
+      expect(byRef.properties).toMatchObject({ v: string, w: string });
+      expect(grandchild({ type: 'object', properties: { child: inner } }).properties).toEqual(byRef.properties);
     });
     it('keeps both definitions of a property two options name different ones for', () => {
       const own: RJSFSchema = { properties: { p: { $ref: '#/definitions/Text' }, q: string } };
