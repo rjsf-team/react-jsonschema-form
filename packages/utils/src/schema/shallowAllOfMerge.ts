@@ -1311,11 +1311,18 @@ function describedAt(paths: readonly UiPath[], keyword: string, key?: string): U
  * number of keys, or a key data can't go without along with those the check let go before: one they require, one each
  * member of an inline `anyOf` or `oneOf` asks for, any inline `allOf` member asks for, or a `dependencies` or
  * `dependentRequired` array lists, or one a closed object without patterns can't hold its least number of keys without.
- * The check is asked of each subschema a pair goes without, and keeps the pair to them in `goneWithout`, which every
- * check of one pair shares. shortcut: an `if`/`then`, a `not`, a `propertyNames`, a schema dependency or a member behind
- * a `$ref` forcing a subschema isn't read; upgrade if a pair one of those forces is offered
+ * The extra keys take a key one side declares only where its declaration conflicts with the other's extra keys, both
+ * read along their `$ref`s by `resolve`. The check is asked of each subschema a pair goes without, and keeps the pair to
+ * them in `goneWithout`, which every check of one pair shares. shortcut: an `if`/`then`, a `not`, a `propertyNames`, a
+ * schema dependency or a member behind a `$ref` forcing a subschema isn't read; upgrade if a pair one of those forces is
+ * offered
  */
-function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[], goneWithout: GoneWithout = []) {
+function mustHoldIn(
+  sides: readonly JSONSchema7[],
+  beside: readonly JSONSchema7[],
+  goneWithout: GoneWithout = [],
+  resolve?: ResolveRef,
+) {
   const withMembers = (schema: JSONSchema7): JSONSchema7[] => [
     schema,
     ...[schema.allOf, schema.anyOf, schema.oneOf].flatMap((members = []) =>
@@ -1371,9 +1378,18 @@ function mustHoldIn(sides: readonly JSONSchema7[], beside: readonly JSONSchema7[
       if (keyword === 'properties') {
         return name === key;
       }
-      return keyword === 'patternProperties'
-        ? patternRegExp(key as string).test(name)
-        : sides.some((side) => !takesKey(side, name));
+      if (keyword === 'patternProperties') {
+        return patternRegExp(key as string).test(name);
+      }
+      const declaring = sides.findIndex((side) => takesKey(side, name));
+      if (declaring === -1) {
+        return true;
+      }
+      const extras = sides[1 - declaring];
+      const read = [...propertySlot(name)(sides[declaring]), Reflect.get(extras, keyword)].map((subschema) =>
+        alongRefs(subschema as JSONSchema7Definition, resolve),
+      );
+      return !takesKey(extras, name) && (read.includes(false) || !canMerge(read.flat()));
     };
     const gone = [...goneWithout, takes];
     if ([...sides, ...beside].some((schema) => needs(schema, (name) => gone.some((was) => was(name))))) {
@@ -1396,8 +1412,9 @@ export function withoutConflicts(
   disputed: UiPath[] = [],
   paths: readonly UiPath[] = [[]],
   goneWithout: GoneWithout = [],
+  resolve?: ResolveRef,
 ): JSONSchema7 {
-  const mustHold = mustHoldIn([left, right], beside, goneWithout);
+  const mustHold = mustHoldIn([left, right], beside, goneWithout, resolve);
   return withEachShared(left, right, (one, other, keyword, key) => {
     if (canMerge([one, other])) {
       return [one, other];
@@ -1405,7 +1422,7 @@ export function withoutConflicts(
     const at = describedAt(paths, keyword, key);
     // Only two schemas that are objects conflict
     const inner: UiPath[] = [];
-    const rest = withoutConflicts(one as JSONSchema7, other as JSONSchema7, [], inner, at);
+    const rest = withoutConflicts(one as JSONSchema7, other as JSONSchema7, [], inner, at, [], resolve);
     if (canMerge([one, rest])) {
       disputed.push(...inner);
       return [one, rest];
@@ -1456,7 +1473,7 @@ function withRefRead(
   // A subschema whose conflict sits behind a `$ref` of its own is left out where data can go without it, as
   // `withoutConflicts()` leaves one out
   const meetSharedIn = (sides: readonly JSONSchema7[]) => {
-    const mustHold = mustHoldIn(sides, beside, goneWithout);
+    const mustHold = mustHoldIn(sides, beside, goneWithout, resolve);
     return (one: JSONSchema7Definition, another: JSONSchema7Definition, keyword: string, key?: string) => {
       try {
         // What is left out below is left out of the entries describing this schema too, under the subschema's path
@@ -1493,7 +1510,7 @@ function withRefRead(
       const disputes = [...disputesOf(keepsLeft ? right : left)];
       let read = keepsLeft ? rightRead : leftRead;
       if (!meets) {
-        read = isBranch ? read : withoutConflicts(leftRead, rightRead, beside, nested, [[]], goneWithout);
+        read = isBranch ? read : withoutConflicts(leftRead, rightRead, beside, nested, [[]], goneWithout, resolve);
         if (!canMerge([leftRead, read])) {
           throw new Error('The definitions of the two options conflict');
         }

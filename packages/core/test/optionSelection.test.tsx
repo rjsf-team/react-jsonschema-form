@@ -5015,16 +5015,21 @@ describe('option selection as form state', () => {
 
     it.each<[string, RJSFSchema, RJSFSchema]>([
       [
-        'an anyOf of required lists',
+        'a property an anyOf of required lists names',
         { properties: { a: string, b: string }, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
         { properties: { a: { type: 'number' } } },
       ],
       [
-        'a closed object under minProperties',
+        'a property of a closed object under minProperties',
         { properties: { k: string, a: string }, additionalProperties: false, minProperties: 1 },
         { properties: { k: { type: 'number' } } },
       ],
-    ])('offers a pair of $refs disputing a property %s can go without', (_, own, other) => {
+      [
+        'extra keys taking a required property the other option declares alike',
+        { properties: { x: { type: 'number' } }, additionalProperties: string },
+        { additionalProperties: { type: 'number' }, required: ['x'] },
+      ],
+    ])('offers a pair of $refs disputing %s, which data can go without', (_, own, other) => {
       const { node } = createFormComponent({
         schema: {
           definitions: {

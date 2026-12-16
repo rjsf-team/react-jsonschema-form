@@ -1444,7 +1444,7 @@ function conjoinedPair(
     return pair;
   }
   // The merge rejects a conflict over a property data can leave out too, so the pair is merged again without those
-  const rest = withoutConflicts(left, right, outside, [], [[]], gone);
+  const rest = withoutConflicts(left, right, outside, [], [[]], gone, resolve);
   return rest === right ? undefined : mergedPair(left, rest, outside, unchecked, resolve, conjoinedPair, false, gone);
 }
 

@@ -2408,6 +2408,40 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { additionalProperties: { type: 'number' }, required: ['x'] },
         false,
       ],
+      [
+        'extra keys taking a required property the other option declares alike',
+        { properties: { x: { type: 'number' } }, additionalProperties: string },
+        { additionalProperties: { type: 'number' }, required: ['x'] },
+        true,
+      ],
+      [
+        'extra keys beside a required property one option declares',
+        { properties: { id: { type: 'number' } }, required: ['id'], additionalProperties: string },
+        { additionalProperties: { type: 'number' } },
+        true,
+      ],
+      [
+        'extra keys behind a $ref beside a required property one option declares',
+        {
+          properties: { id: { type: 'number' } },
+          required: ['id'],
+          additionalProperties: { $ref: '#/definitions/Text' },
+        },
+        { additionalProperties: { $ref: '#/definitions/Num' } },
+        true,
+      ],
+      [
+        'extra keys behind a $ref taking a required property the other option declares',
+        { properties: { x: string }, additionalProperties: string },
+        { additionalProperties: { $ref: '#/definitions/Num' }, required: ['x'] },
+        false,
+      ],
+      [
+        'extra keys taking a required property the other option declares behind a $ref',
+        { properties: { x: { $ref: '#/definitions/Text' } }, additionalProperties: string },
+        { additionalProperties: { type: 'number' }, required: ['x'] },
+        false,
+      ],
     ])("keeps an allOf entry's pair conflicting over %s only where data can go without", (_, own, other, isKept) => {
       const any: RJSFSchema = { title: 'any' };
       expect(optionsOf(under.allOf([own], [other, any]))).toHaveLength(isKept ? 2 : 1);
