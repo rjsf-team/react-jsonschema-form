@@ -1,6 +1,6 @@
 # react-jsonschema-form v7 upgrade guide for @rjsf/react-bootstrap
 
-> Every v7 breaking change that applies to a user of `@rjsf/react-bootstrap`: the entries for `@rjsf/react-bootstrap` and for `*`, `@rjsf/core` and `@rjsf/utils`. 326 entries.
+> Every v7 breaking change that applies to a user of `@rjsf/react-bootstrap`: the entries for `@rjsf/react-bootstrap` and for `*`, `@rjsf/core` and `@rjsf/utils`. 327 entries.
 
 First list the `uses` and `schema` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its `packages` (`*` is every `@rjsf/*` package, and every user has `@rjsf/core` and `@rjsf/utils`); it doesn't list `form` (every user) and every one of its `uses` is on your list; or it lists `schema` values and every one of them is on your list (an empty `schema`, shown as `any`, never rules an entry out). The filtered page applies the same rule: everything in its filter bar starts selected, and deselecting a use or schema feature puts it on that list. Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`. An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it. Run it with `npx @rjsf/codemod@next v7 src/`, adding `--css` with your stylesheets, such as `--css src/styles`, for the `css-classes` entries. `flag` only lists the code it finds in `rjsf-v7-report.json`, so make those changes yourself. The index of every entry and combined file is https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/llms.txt.
 
@@ -12398,6 +12398,76 @@ No code has to change. Update the tests and snapshots.
 
 - The root option renders without an Add click.
 - Nested recursive objects and arrays show their Add button.
+
+### A property an object and its shown option both declare renders in the object's field
+
+- packages: `@rjsf/core`, `@rjsf/utils`
+- uses: `form`, `markup`, `utils-api`
+- schema: `any-of-one-of`
+- affects: `appearance`, `experience`
+- source: https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/shared-option-property-renders-in-the-objects-field.md
+
+A property an object and its shown `anyOf`/`oneOf` option both declared rendered twice, and now renders once, in the object's field only. Let that field render it: drop a `ui:widget: 'hidden'` an option's `uiSchema` entry gives it and list it in a grid layout.
+
+#### Detect
+
+- In your schema: an object with `properties` of its own beside an `anyOf` or `oneOf` whose options declare one of the same properties, as a discriminator often is.
+- In your `uiSchema`: `"ui:widget": "hidden"` on such a property in an option's entry, `uiSchema.oneOf[i].<property>` or `uiSchema.anyOf[i].<property>`, or on the object's own entry beside such option entries, written to hide one of the two copies.
+- In your `uiSchema`: a `ui:layoutGrid` for such an object whose layout leaves out such a property, which rendered through the option's field instead.
+- In your code: a custom field an option's `uiSchema` entry names with `ui:field`, which reads such a property from its `schema` or renders it.
+- In your tests and CSS: selectors or snapshots that expect two fields for such a property under the same id.
+
+```json
+{
+  "type": "object",
+  "properties": { "kind": { "type": "string" } },
+  "oneOf": [
+    { "title": "A", "properties": { "kind": { "const": "a" }, "a": { "type": "string" } } },
+    { "title": "B", "properties": { "kind": { "const": "b" }, "b": { "type": "string" } } }
+  ]
+}
+```
+
+#### Change
+
+The object's field rendered the property, and the option's field rendered it again under the same id ([#6019](https://github.com/rjsf-team/react-jsonschema-form/issues/6019)). Only the object's field renders it now, met with the option's declaration of it: the option's title, bounds and `uiSchema` entry apply, and a list the option declares for it is paired with the object's. Where the options pin it to different values, as a discriminator, it stays editable, and typing another option's value switches to that option. Where every option pins it and one pins several values, as with an `enum`, it renders as a select offering every option's values, and picking another option's value switches to that option. Where an option leaves it free, it renders as an input, which the option's own select offered beside it before. The option's field leaves the property out, and an option that declares nothing else renders no field of its own. Where the shown option sets the property to `false`, in its declaration, a `then` or an `allOf` entry, and no other option declares it, it renders nothing while the data holds no value for it, where the object's field rendered an input before. A value it holds keeps the input, so the value can be cleared.
+
+A property the object's field hides or a grid layout leaves out therefore renders nowhere. The option's `uiSchema` entry now applies to the object's field, so remove the option-level entry that hid the second copy, or it hides the only one:
+
+```diff
+ const uiSchema = {
+-  oneOf: [{ kind: { 'ui:widget': 'hidden' } }, { kind: { 'ui:widget': 'hidden' } }],
+ };
+```
+
+Where `uiSchema.oneOf` or `uiSchema.anyOf` gives the options entries, a `hidden` widget on the object's own entry hid only the object's copy before, and now hides the property wherever the option's entry doesn't name a widget for it. Remove that one too:
+
+```diff
+ const uiSchema = {
+-  kind: { 'ui:widget': 'hidden' },
+   oneOf: [{ a: { 'ui:title': 'A' } }, { b: { 'ui:title': 'B' } }],
+ };
+```
+
+List the property in the grid layout where the option's field rendered it before:
+
+```diff
+ const uiSchema = {
+   'ui:field': 'LayoutGridField',
+-  'ui:layoutGrid': { 'ui:row': { children: ['n'] } },
++  'ui:layoutGrid': { 'ui:row': { children: ['kind', 'n'] } },
+ };
+```
+
+A custom field an option's `uiSchema` entry names with `ui:field` no longer finds such a property in the `schema` it receives, as the object's field renders it. Read the property's value from the object's form data instead, and its declaration from the object's schema, and stop rendering it, or the field renders it a second time.
+
+`retrieveSchema()` handed the selected option returns such a property met with the option's declaration too.
+
+#### Verify
+
+- The property renders once, with the option's title and `uiSchema` entry.
+- Switching options by typing the discriminator's value still works.
+- Tests and snapshots expect one field for the property.
 
 ### Copy shows only from a tuple's last fixed item on
 
