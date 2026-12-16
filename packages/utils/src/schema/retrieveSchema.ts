@@ -48,7 +48,7 @@ import type {
   ValidatorType,
 } from '../types.ts';
 import { builtSources, firstMatchingOption } from './getFirstMatchingOption.ts';
-import { markHandedOut, isHandedOut, recordPlan, viewPlans } from './graph/handedOut.ts';
+import { carriedPlanOf, markHandedOut, isHandedOut, recordPlan, viewPlans } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
   cachedPolicy,
@@ -1624,7 +1624,12 @@ export function stubExistingAdditionalProperties<
           ? provenanceOf<S>(described)
           : undefined;
       if (retrieval) {
+        // It stands for that retrieval, so it carries what that merged, which `handOut()` drops from the stub
+        const plan = carriedPlanOf(described);
         stub = handOut(stub, extraKeyProvenance<S>(retrieval));
+        if (plan !== undefined) {
+          Reflect.set(stub, RJSF_PLAN_KEY, plan);
+        }
       }
     } else {
       // A `true`: anything goes, so the property gets a field for the data it holds

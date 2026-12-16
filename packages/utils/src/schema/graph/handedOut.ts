@@ -7,9 +7,10 @@ import type { MergePlan } from './mergePlan.ts';
  */
 export const viewPlans = new WeakMap<object, MergePlan | undefined>();
 
-/** Records `plan` as the one `view`, a schema `retrieveSchema()` hands out, was merged from. Where it merged an option
- * beside `dependencies`, which only the data may have applied, `view` carries it under `RJSF_PLAN_KEY` too, so a copy
- * a caller spreads of it is filled as `view` is, see `carriedPlanOf()`
+/** Records `plan` as the one `view`, a schema `retrieveSchema()` hands out, was merged from. Where it merged an
+ * `anyOf`/`oneOf` option into `view`, one offered beside draft-07 `dependencies`, with or without data, or by a
+ * `dependencies` or `dependentSchemas` entry, `view` carries it under `RJSF_PLAN_KEY` too, so a copy a caller spreads
+ * of it is filled as `view` is, see `carriedPlanOf()`
  *
  * @param view - The schema handed out
  * @param plan - The plan it was merged from
@@ -39,9 +40,11 @@ export function carriedPlanOf(schema: object): MergePlan | undefined {
  * @returns - Whether their plans merged alike
  */
 export function carriedPlansAlike(a: object, b: object): boolean {
-  const [planA, planB] = [a, b].map((schema) => Reflect.get(schema, RJSF_PLAN_KEY) as MergePlan | undefined);
-  // A caller may have set the key to `undefined` on one of them rather than deleting it
-  return planA !== undefined && planB !== undefined && planA.graph === planB.graph && planA.setKey === planB.setKey;
+  const [planA, planB] = [a, b].map(
+    (schema) => Reflect.get(schema, RJSF_PLAN_KEY) as Partial<MergePlan> | null | undefined,
+  );
+  // A caller may have set the key to something other than a plan, such as `undefined` or `null`, rather than deleting it
+  return planA?.graph !== undefined && planA.graph === planB?.graph && planA.setKey === planB.setKey;
 }
 
 /** The schemas `retrieveSchema()` handed out. A schema found here is one of them as it was handed out, or a copy

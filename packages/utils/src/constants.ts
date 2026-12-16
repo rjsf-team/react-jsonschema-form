@@ -75,9 +75,10 @@ export const RJSF_REF_CYCLE_KEY = Symbol('__rjsf_ref_cycle');
  * compare a retrieved schema with the same schema written by hand.
  */
 export const RJSF_PROVENANCE_KEY = Symbol('__rjsf_provenance');
-/** Records, on a subschema `retrieveSchema()` hands out where it merged an `anyOf`/`oneOf` option beside `dependencies`
- * for the data, what it merged, which a spread copy keeps, so the defaults read the copy as they read the subschema.
- * Only `retrieveSchema()` and the defaults read what it holds. It is exported so that a test can strip it, as it strips
+/** Records, on a subschema `retrieveSchema()` hands out where it merged an `anyOf`/`oneOf` option into it, one offered
+ * beside draft-07 `dependencies`, with or without data, or by a `dependencies` or `dependentSchemas` entry, what it
+ * merged, which a spread copy keeps, so the defaults read the copy as they read the subschema. Only `retrieveSchema()`,
+ * the defaults and `replaceEqualDeep()` read what it holds. It is exported so that a test can strip it, as it strips
  * `RJSF_PROVENANCE_KEY`.
  */
 export const RJSF_PLAN_KEY = Symbol('__rjsf_plan');

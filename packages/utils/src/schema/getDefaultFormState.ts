@@ -4568,8 +4568,8 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
   // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from,
   // which a copy a caller spread carries, see `recordPlan()`. One planned over another root's graph is a schema written
   // into this root, which is planned from its keywords as written
-  const carried = carriedPlanOf(schema);
-  const plan = planOfView(schema) ?? (extendsGraph(carried?.graph, rootGraph) ? carried : undefined);
+  const viewed = planOfView(schema) ?? carriedPlanOf(schema);
+  const plan = extendsGraph(viewed?.graph, rootGraph) ? viewed : undefined;
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`

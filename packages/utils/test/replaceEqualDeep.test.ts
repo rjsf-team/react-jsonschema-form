@@ -247,12 +247,20 @@ describe('replaceEqualDeep()', () => {
       expect(replaceEqualDeep(prev, next)).toBe(next);
     });
 
-    it('returns next where either holds the key set to undefined', () => {
+    it.each([undefined, null])('returns next where either holds the key set to %s', (value) => {
       const prev = retrieve();
-      const unset = { ...prev, [RJSF_PLAN_KEY]: undefined };
+      const unset = { ...prev, [RJSF_PLAN_KEY]: value };
       expect(replaceEqualDeep(prev, unset)).toBe(unset);
       const next = retrieve();
       expect(replaceEqualDeep(unset, next)).not.toBe(unset);
+      const nested = { schema: unset };
+      expect(replaceEqualDeep({ schema: prev }, nested)).toBe(nested);
+    });
+
+    it('returns next where both hold the key set to an object that is no plan', () => {
+      const prev = { ...retrieve(), [RJSF_PLAN_KEY]: {} };
+      const next = { ...prev, [RJSF_PLAN_KEY]: {} };
+      expect(replaceEqualDeep(prev, next)).toBe(next);
     });
   });
 });

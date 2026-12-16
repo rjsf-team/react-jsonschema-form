@@ -862,6 +862,81 @@ describe('getFilledDefault() reads what the fill writes', () => {
     expect(read(outer.properties!.p as RJSFSchema)).toBe('b');
   });
 
+  it('fills a schema handed out for one root and written as it is into another from its keywords (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const data = { d: 'x' };
+    const view = retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data);
+    const outer: RJSFSchema = { type: 'object', properties: { p: view } };
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: outer, rootSchema: outer, formData: { p: data } }), [
+        'p',
+        'k',
+      ]),
+    ).toBe('b');
+    expect(
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, view.properties!.k as RJSFSchema, outer),
+        outer,
+        childFillOf(descendantWins, view, outer, childFillOf(descendantWins, outer, outer, {}, 'p'), 'k'),
+      ),
+    ).toBe('b');
+  });
+
+  it('fills the stub of an extra key retrieved for its data as the defaults fill it (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      definitions: {
+        P: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+      additionalProperties: { $ref: '#/definitions/P' },
+    };
+    const formData = { e: { d: 'x' } };
+    const top = retrieveSchema(descendantWins, root, root, formData);
+    const e = top.properties!.e as RJSFSchema;
+    const read = (schema: RJSFSchema) =>
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, root),
+        root,
+        childFillOf(descendantWins, schema, root, childFillOf(descendantWins, top, root, {}, 'e'), 'k'),
+      );
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: root, rootSchema: root, formData }), ['e', 'k']),
+    ).toBe('a');
+    expect(read(e)).toBe('a');
+    expect(read({ ...e })).toBe('a');
+  });
+
   it('carries RJSF_PLAN_KEY only on a schema it merged an option into beside dependencies (#6155)', () => {
     const root: RJSFSchema = {
       type: 'object',
