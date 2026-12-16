@@ -110,3 +110,65 @@ export function typeImportOf(j: JSCodeshift, path: ASTPath, typeName: unknown) {
   }
   return undefined;
 }
+
+/** How many times a file names each identifier outside its imports, types and JSX included */
+function nameCounts(j: JSCodeshift, root: Collection): Map<string, number> {
+  const imports = root.find(j.ImportDeclaration).nodes().map(rangeOf);
+  const counts = new Map<string, number>();
+  for (const node of [...root.find(j.Identifier).nodes(), ...root.find(j.JSXIdentifier).nodes()]) {
+    const [at] = rangeOf(node);
+    if (!imports.some(([start, end]) => start <= at && at < end)) {
+      counts.set(node.name, (counts.get(node.name) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/**
+ * Removes the `@rjsf` imports the run left unused: a name the source as given used, which `after` no longer uses, as
+ * `Form` once `Ref<Form<T, RJSFSchema>>` is `Ref<FormRef<T>>`. A name the file already left unused stays.
+ */
+export function removeOrphanedImports(j: JSCodeshift, before: Collection, after: Collection, edits: Edits) {
+  const usedBefore = nameCounts(j, before);
+  const usedAfter = nameCounts(j, after);
+  after.find(j.ImportDeclaration).forEach(({ node: declaration }) => {
+    if (!String(declaration.source.value).startsWith('@rjsf/')) {
+      return;
+    }
+    const specifiers = declaration.specifiers ?? [];
+    const orphaned = new Set(
+      specifiers.filter((specifier) => {
+        const local = nameOf(specifier.local);
+        return local !== undefined && usedBefore.has(local) && !usedAfter.has(local);
+      }),
+    );
+    if (orphaned.size === 0) {
+      return;
+    }
+    if (orphaned.size === specifiers.length) {
+      edits.remove(declaration);
+      return;
+    }
+    const named = specifiers.filter((specifier) => specifier.type === 'ImportSpecifier');
+    const namedOrphaned = named.filter((specifier) => orphaned.has(specifier));
+    const head = specifiers.find((specifier) => specifier.type !== 'ImportSpecifier');
+    if (head) {
+      const [start, headEnd] = rangeOf(head);
+      // Comments blanked to their length, so a `*` or brace in one isn't taken for the import's own
+      const rest = edits
+        .text({ start: headEnd, end: rangeOf(declaration)[1] })
+        .replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, (comment) => ' '.repeat(comment.length));
+      if (orphaned.has(head)) {
+        // `import Form, { X }` keeps `import { X }`, up to its brace or the `*` of a namespace
+        edits.replace({ start, end: headEnd + rest.search(/[{*]/) }, '');
+      } else if (namedOrphaned.length === named.length) {
+        // `import Form, { X }` keeps `import Form`
+        edits.replace({ start: headEnd, end: headEnd + rest.indexOf('}') + 1 }, '');
+        return;
+      }
+    }
+    if (namedOrphaned.length > 0 && namedOrphaned.length < named.length) {
+      edits.removeItems(named, orphaned);
+    }
+  });
+}

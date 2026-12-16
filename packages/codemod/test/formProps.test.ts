@@ -245,7 +245,7 @@ describe('form-props', () => {
         `import Form, { withTheme } from '@rjsf/core';\nconst a = useRef<Form>(null);\nconst b = React.createRef<Form<D>>();\n<Form ref={a} />;\n`,
       );
       expect(output).toBe(
-        `import Form, { type FormRef, withTheme } from '@rjsf/core';\nconst a = useRef<FormRef>(null);\nconst b = React.createRef<FormRef<D>>();\n<Form ref={a} />;\n`,
+        `import Form, { type FormRef, withTheme } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\nconst b = React.createRef<FormRef<D>>();\n<Form ref={a} />;\n`,
       );
     });
 
@@ -253,11 +253,13 @@ describe('form-props', () => {
       const { output } = fix(
         `import Form, { type FormRef as Handle } from '@rjsf/core';\nconst a = useRef<Form>(null);\n<Form ref={a} />;\n`,
       );
-      expect(output).toContain('useRef<Handle>(null)');
+      expect(output).toContain('useRef<Handle<any>>(null)');
     });
 
     it('types a ref that may be null as FormRef', () => {
-      expect(fix(`${CORE}const a = useRef<Form | null>(null);\n`).output).toContain('useRef<FormRef | null>(null)');
+      expect(fix(`${CORE}const a = useRef<Form | null>(null);\n`).output).toContain(
+        'useRef<FormRef<any> | null>(null)',
+      );
     });
 
     it('types Form as FormRef wherever it is a type, and leaves typeof Form alone', () => {
@@ -265,7 +267,7 @@ describe('form-props', () => {
         `${CORE}type P = { r: RefObject<Form<D>>; on: (f: Form) => void; c: ComponentProps<typeof Form> };\n`,
       );
       expect(output).toBe(
-        "import Form, { type FormRef } from '@rjsf/core';\ntype P = { r: RefObject<FormRef<D>>; on: (f: FormRef) => void; c: ComponentProps<typeof Form> };\n",
+        "import Form, { type FormRef } from '@rjsf/core';\ntype P = { r: RefObject<FormRef<D>>; on: (f: FormRef<any>) => void; c: ComponentProps<typeof Form> };\n",
       );
     });
 
@@ -275,11 +277,10 @@ describe('form-props', () => {
       );
     });
 
-    it('flags the type where Form is a type-only default import, which can’t take named imports', () => {
-      const source = "import type Form from '@rjsf/core';\nconst a = useRef<Form>(null);\n";
-      const { output, entries } = fix(source);
-      expect(output).toBe(source);
-      expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    it('imports FormRef on its own line where Form is a type-only default import, which can’t take named imports', () => {
+      const { output, entries } = fix("import type Form from '@rjsf/core';\nconst a = useRef<Form>(null);\n");
+      expect(output).toBe("import type { FormRef } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\n");
+      expect(entries.map(({ status }) => status)).toEqual(['fixed']);
     });
 
     it('flags the type where FormRef is already another name', () => {
@@ -288,11 +289,35 @@ describe('form-props', () => {
       ]);
     });
 
-    it('flags the type where FormRef can’t be added to the import', () => {
-      const source = "import Form, * as Core from '@rjsf/core';\nconst a = useRef<Form>(null);\n";
-      const { output, entries } = fix(source);
-      expect(output).toBe(source);
-      expect(entries.map(({ status }) => status)).toEqual(['flagged']);
+    it('imports FormRef on its own line beside a namespace import, which can’t take named imports', () => {
+      const { output, entries } = fix("import Form, * as Core from '@rjsf/core';\nconst a = useRef<Form>(null);\n");
+      expect(output).toBe(
+        "import * as Core from '@rjsf/core';\nimport type { FormRef } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\n",
+      );
+      expect(entries.map(({ status }) => status)).toEqual(['fixed']);
+    });
+
+    it('removes the imports a rewrite leaves unused, and keeps one the file already left unused', () => {
+      const source =
+        "import RJSFForm from '@rjsf/core';\nimport { GenericObjectType, RJSFSchema, UiSchema } from '@rjsf/utils';\nconst r: Ref<RJSFForm<T, RJSFSchema, GenericObjectType>> = x;\n";
+      expect(fix(source).output).toBe(
+        "import { type FormRef } from '@rjsf/core';\nimport { UiSchema } from '@rjsf/utils';\nconst r: Ref<FormRef<T>> = x;\n",
+      );
+    });
+
+    it('removes an unused default import past a comment holding a `*` or brace', () => {
+      expect(
+        fix("import Form /* v6 { */, { withTheme } from '@rjsf/core';\nconst a = useRef<Form>(null);\nwithTheme({});\n")
+          .output,
+      ).toBe(
+        "import { type FormRef, withTheme } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\nwithTheme({});\n",
+      );
+    });
+
+    it('keeps Form’s import where it still renders a Form', () => {
+      expect(fix(`${CORE}const a = useRef<Form>(null);\n<Form ref={a} />;\n`).output).toBe(
+        "import Form, { type FormRef } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\n<Form ref={a} />;\n",
+      );
     });
 
     it.each([
@@ -405,7 +430,7 @@ describe('form-props', () => {
         `${CORE}type MyForm = Form<Data>;\nconst r = useRef<MyForm>(null);\n<FormWrapper ref={r} />;\nsave(r.current.state.formData);\n<button onClick={r.current.reset} />;\nfunction f(s: RefObject<MyForm>) { s.current.state.formData; }\n`,
       );
       expect(output).toBe(
-        "import Form, { type FormRef } from '@rjsf/core';\ntype MyForm = FormRef<Data>;\nconst r = useRef<MyForm>(null);\n<FormWrapper ref={r} />;\nsave(r.current.getFormData());\n<button onClick={() => r.current.reset()} />;\nfunction f(s: RefObject<MyForm>) { s.current.getFormData(); }\n",
+        "import { type FormRef } from '@rjsf/core';\ntype MyForm = FormRef<Data>;\nconst r = useRef<MyForm>(null);\n<FormWrapper ref={r} />;\nsave(r.current.getFormData());\n<button onClick={() => r.current.reset()} />;\nfunction f(s: RefObject<MyForm>) { s.current.getFormData(); }\n",
       );
       expect(entries.map(({ status, line }) => `${status} ${line}`)).toEqual([
         'fixed 2',
@@ -551,7 +576,7 @@ const h = ref.current && ok;
         `${CORE}interface MyForm extends Form<Data, S, F> {}\nconst r = useRef<MyForm>(null);\n<W ref={r} />;\nsave(r.current.state.formData);\n`,
       );
       expect(output).toBe(
-        "import Form, { type FormRef } from '@rjsf/core';\ninterface MyForm extends FormRef<Data> {}\nconst r = useRef<MyForm>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
+        "import { type FormRef } from '@rjsf/core';\ninterface MyForm extends FormRef<Data> {}\nconst r = useRef<MyForm>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
       );
     });
 
@@ -595,7 +620,7 @@ const h = ref.current && ok;
         `${CORE}const r = useRef<InstanceType<typeof Form>>(null);\n<W ref={r} />;\nsave(r.current.state.formData);\n`,
       );
       expect(output).toBe(
-        "import Form, { type FormRef } from '@rjsf/core';\nconst r = useRef<FormRef>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
+        "import { type FormRef } from '@rjsf/core';\nconst r = useRef<FormRef<any>>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
       );
     });
 
@@ -604,7 +629,7 @@ const h = ref.current && ok;
         `${CORE}type H = InstanceType<typeof Form<Data, S, F>>;\nconst r = useRef<(Form) | null>(null);\n<W ref={r} />;\nsave(r.current.state.formData);\n`,
       );
       expect(output).toBe(
-        "import Form, { type FormRef } from '@rjsf/core';\ntype H = FormRef<Data>;\nconst r = useRef<(FormRef) | null>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
+        "import { type FormRef } from '@rjsf/core';\ntype H = FormRef<Data>;\nconst r = useRef<(FormRef<any>) | null>(null);\n<W ref={r} />;\nsave(r.current.getFormData());\n",
       );
     });
 
@@ -739,10 +764,10 @@ const h = ref.current && ok;
 
     it('types a Form imported as `{ default as Form }`, and adds FormRef inside empty braces', () => {
       expect(fix("import { default as Form } from '@rjsf/core';\nconst a = useRef<Form>(null);\n").output).toBe(
-        "import { default as Form, type FormRef } from '@rjsf/core';\nconst a = useRef<FormRef>(null);\n",
+        "import { type FormRef } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\n",
       );
       expect(fix("import Form, {} from '@rjsf/core';\nconst a = useRef<Form>(null);\n").output).toBe(
-        "import Form, { type FormRef } from '@rjsf/core';\nconst a = useRef<FormRef>(null);\n",
+        "import { type FormRef } from '@rjsf/core';\nconst a = useRef<FormRef<any>>(null);\n",
       );
     });
   });
@@ -1138,10 +1163,10 @@ const h = ref.current && ok;
     expect(statuses(`${CORE}function f(ref: RefObject<Form>) {}\n`)).toEqual(['fixed form-ref-is-a-formref-handle']);
   });
 
-  it('notes on a bare Form type that FormRef without a data type reads the data as unknown', () => {
+  it('notes on a bare Form type that v6 typed its data as any', () => {
     const notes = (source: string) =>
       transformSource(source, { file: 'App.tsx', only: ['form-props'] }).entries.map(({ note }) => note);
-    expect(notes(`${CORE}const a = useRef<Form>(null);\n`)).toEqual([expect.stringContaining('`unknown`')]);
+    expect(notes(`${CORE}const a = useRef<Form>(null);\n`)).toEqual([expect.stringContaining('`any`')]);
     expect(notes(`${CORE}const a = useRef<Form<D>>(null);\n`)).toEqual([undefined]);
   });
 

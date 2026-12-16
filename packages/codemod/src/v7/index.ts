@@ -8,6 +8,7 @@ import { fieldPath } from './fieldPath.ts';
 import { flag } from './flag.ts';
 import { formProps } from './formProps.ts';
 import { exportedFormNames, formNames, importsRjsf } from './forms.ts';
+import { removeOrphanedImports } from './importEdits.ts';
 import { imports } from './imports.ts';
 import { packageJson } from './packageJson.ts';
 import { parse } from './parse.ts';
@@ -59,6 +60,7 @@ export function transformSource(
   const j = jscodeshift;
   let output = source;
   let root = parse(output, file);
+  const parsedSource = root;
   // Read from the source as given, since a transform may remove the file's only @rjsf import
   const rjsf = importsRjsf(j, root);
   /** The forms the transforms are told about, worked out again only once a transform's edits are parsed */
@@ -138,6 +140,16 @@ export function transformSource(
         });
       }
       formsIn = formNames(j, root, forms);
+    }
+  }
+  if (output !== source) {
+    const pruned = createEdits(output);
+    removeOrphanedImports(j, parsedSource, root, pruned);
+    if (pruned.edits.length > 0) {
+      const applied: Edit[] = [];
+      output = applyEdits(output, pruned.edits, applied);
+      steps.push(applied);
+      root = parse(output, file);
     }
   }
   // Every transform's lines are in the source as given, so one stable sort puts all the entries in its order

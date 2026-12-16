@@ -96,6 +96,9 @@ function allowsNoV7(alternative: string) {
   );
 }
 
+/** A v6 prerelease in a range, such as `6.0.0-beta.10`, which the guide doesn't cover the changes since */
+const V6_PRERELEASE = /(?<![\d.])6\.\d+\.\d+-[\w.]+/;
+
 /** What a patch of a v6 `@rjsf` package is reported with, since it has to be made again for v7 to install */
 const PATCH_NOTE = `make the patch again against \`${RAISED_TO}\``;
 
@@ -297,6 +300,11 @@ function run(source: string, file: string): TransformResult {
   const raise = (property: ObjectProperty & { value: StringLiteral }) => {
     const spec = property.value.value;
     const wrapper = WRAPPER.exec(spec);
+    const prerelease = V6_PRERELEASE.exec(spec)?.[0];
+    if (prerelease) {
+      const note = `\`${prerelease}\` is a v6 prerelease, and the guide covers the latest 6.x to 7; upgrade to the latest 6.x first and run your tests, or read v6's changelog for what changed since it`;
+      report(VERSIONS, 'possible', lineOf(property), note);
+    }
     if (spec.startsWith('catalog:')) {
       report(
         VERSIONS,

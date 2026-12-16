@@ -374,12 +374,15 @@ function refTypes(context: TransformContext) {
   const existing = importedAs(j, root, '@rjsf/core', 'FormRef');
   if (!existing && root.find(j.Identifier, { name: 'FormRef' }).length > 0) {
     flag('`FormRef` is already a name in this file');
-  } else if (!existing && !addNamedImport(edits, declaration, 'FormRef', true)) {
-    flag('`FormRef` can’t be added to this import');
   } else {
+    if (!existing && !addNamedImport(edits, declaration, 'FormRef', true)) {
+      // Such as `import type Form` or `import Form, * as Core`, which can't take a named import
+      edits.insertAfter(declaration, `\nimport type { FormRef } from ${edits.text(declaration.source)};`);
+    }
     references.forEach((reference) => {
       const { node, name, typeParameters } = reference;
-      edits.replace(name, existing ?? 'FormRef');
+      // v6's bare `Form` typed the data as `any`, which a bare `FormRef` would type as `unknown`
+      edits.replace(name, `${existing ?? 'FormRef'}${typeParameters ? '' : '<any>'}`);
       if ('closing' in reference) {
         edits.replace(reference.closing, '');
       }
@@ -388,8 +391,7 @@ function refTypes(context: TransformContext) {
       if (rest.length > 0) {
         edits.replaceAfter(data, typeParameters, '>');
       }
-      // v6's bare `Form` typed the data as `any`
-      const note = data ? undefined : 'a bare `FormRef` types the form data as `unknown`; give it your data type';
+      const note = data ? undefined : 'v6’s bare `Form` typed the form data as `any`; give `FormRef` your data type';
       report({ slug: HANDLE, status: 'fixed', line: node.loc?.start.line, note });
     });
   }

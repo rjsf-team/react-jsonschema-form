@@ -169,6 +169,20 @@ describe('package-json', () => {
       ]);
     });
 
+    it('reports a v6 prerelease beside raising it, since the guide covers the latest 6.x to 7', () => {
+      const source = json({
+        dependencies: { '@rjsf/mui': '6.0.0-beta.10', '@rjsf/utils': '^6.11.1', 'react-dom': '^19.2.0' },
+      });
+      expect(run(source).output).toBe(
+        source.replace('"6.0.0-beta.10"', `"${RAISED_TO}"`).replace('"^6.11.1"', `"${RAISED_TO}"`),
+      );
+      expect(reported(source)).toEqual([
+        '3 possible every-rjsf-package-moves-to-7-together',
+        '3 fixed every-rjsf-package-moves-to-7-together',
+        '4 fixed every-rjsf-package-moves-to-7-together',
+      ]);
+    });
+
     it('keeps a byte order mark', () => {
       expect(run(`﻿${json({ dependencies: { '@rjsf/core': '^6.0.0', 'react-dom': '^19.2.0' } })}`).output).toBe(
         `﻿${json({ dependencies: { '@rjsf/core': RAISED_TO, 'react-dom': '^19.2.0' } })}`,

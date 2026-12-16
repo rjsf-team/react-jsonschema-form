@@ -22,6 +22,10 @@ Check that the git working tree is clean, so every change this upgrade makes can
 the user to commit or stash first. Note the current commit: later steps read the app's v6 code from it. Then run the
 tests while v6 is still installed, and note which fail, so that no later step takes those for changes v7 made.
 
+Check which `@rjsf/*` version the lockfile installs. The guide starts from the latest 6.x, so on a v6 prerelease or an
+older 6.x, tell the user and suggest upgrading to the latest 6.x first, in its own commit, so that no later step takes a
+change made during 6.x for one v7 made.
+
 ## 2. Run the codemod
 
 Check the Node version with `node -v` first. The codemod needs Node `^22.18.0 || ^24.11.0 || >=26.0.0`, whatever
