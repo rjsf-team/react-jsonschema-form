@@ -4,6 +4,7 @@ import type {
   FieldPath,
   FieldProps,
   FieldTemplateProps,
+  ObjectFieldTemplateProps,
   RJSFSchema,
   UiSchema,
   WidgetProps,
@@ -1904,6 +1905,29 @@ describe('StringField', () => {
           expect(input).toHaveFocus();
           expectToHaveBeenCalledWithFormData(onChange, { p: 'ab' }, 'root_p');
         });
+        it.each<[string, unknown[]]>([
+          ['an object', ['string', 'object']],
+          ['an array', ['string', 'array']],
+          ['a number', ['string', 'number']],
+        ])(
+          'keeps the date input of a type list with %s as a date one branch lists is entered (#6213)',
+          async (_, type) => {
+            const { onChange } = formOf({
+              type,
+              format: 'date',
+              if: { const: '2020-01-01' },
+              then: lists('2020-01-01'),
+            } as RJSFSchema);
+            const input = screen.getByLabelText('p');
+            expect(input).toHaveAttribute('type', 'date');
+            await user.click(input);
+            await user.paste('2020-01-01');
+            expectToHaveBeenCalledWithFormData(onChange, { p: '2020-01-01' }, 'root_p');
+            expect(screen.getByLabelText('p')).toBe(input);
+            expect(input).toHaveAttribute('type', 'date');
+            expect(input).toHaveFocus();
+          },
+        );
         it('is a text input while a field that can be an object holds a string one branch lists', () => {
           formOf({ type: ['object', 'string'], if: { type: 'object' }, else: lists('a') }, 'a');
           expect(screen.getByRole('textbox')).toHaveValue('a');
@@ -1979,6 +2003,84 @@ describe('StringField', () => {
             expect(screen.getByRole('button', { name: 'Add Item' })).toBeInTheDocument();
           },
         );
+        const thenStrings: RJSFSchema = { if: { required: ['k'] }, then: lists('a') };
+        it.each<[string, RJSFSchema['type']]>([
+          ['an object', 'object'],
+          ['an object or a string', ['object', 'string']],
+        ])('keeps the fields of %s holding an object while its branch lists only strings (#6213)', async (_, type) => {
+          const { onChange } = formOf({ type, ...ownK, ...thenStrings }, { k: 'x' });
+          const input = screen.getByRole('textbox', { name: 'k' });
+          await user.type(input, 'z');
+          expect(input).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'xz' } }, 'root_p_k');
+        });
+        const withDefault: RJSFSchema = { properties: { ...ownK.properties, m: { type: 'string', default: 'dm' } } };
+        const listsOneOfA: RJSFSchema = { ...thenLists(), then: { oneOf: [titled({ k: 'a' }, 'A')] } };
+        it.each<[string, RJSFSchema]>([
+          ['its own fields', { type: 'object', ...withDefault, anyOf: [{ title: 'x' }, { required: ['z'] }] }],
+          ['fields only its options have', { type: 'object', anyOf: [withDefault, { required: ['z'] }] }],
+        ])(
+          'fills the defaults of an object with an anyOf beside %s, loaded with a value its branch lists in a oneOf (#6206)',
+          async (_, rest) => {
+            const { onChange } = formOf({ ...rest, ...listsOneOfA }, { k: 'a' });
+            expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+            const input = screen.getByRole('textbox', { name: 'k' });
+            await user.type(input, 'b');
+            expect(input).toHaveFocus();
+            expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'ab', m: 'dm' } }, 'root_p_k');
+          },
+        );
+        it.each<[string, RJSFSchema]>([
+          ['no anyOf', { type: 'object', ...withDefault }],
+          [
+            'an anyOf beside its fields',
+            { type: 'object', ...withDefault, anyOf: [{ title: 'x' }, { required: ['z'] }] },
+          ],
+          ['fields only its options have', { type: 'object', anyOf: [withDefault, { required: ['z'] }] }],
+        ])(
+          'fills the defaults of an object with %s, loaded with a value its branch lists in a oneOf of $refs (#6206)',
+          (_, rest) => {
+            createFormComponent({
+              schema: {
+                $defs: { A: titled({ k: 'a' }, 'A'), Refs: { oneOf: [{ $ref: '#/$defs/A' }] } },
+                type: 'object',
+                properties: { p: { ...rest, ...thenLists(), then: { $ref: '#/$defs/Refs' } } },
+              },
+              formData: { p: { k: 'a' } },
+            });
+            expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+          },
+        );
+        it('fills the defaults of an object that is an option, loaded with a value its branch lists in a oneOf (#6206)', () => {
+          formOf({ anyOf: [{ type: 'object', ...withDefault, ...listsOneOfA }, { type: 'number' }] }, { k: 'a' });
+          expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+        });
+        it('offers the add button of an ObjectField holding an object while its branch lists only strings (#6213)', () => {
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...ownK, ...thenStrings } } },
+            uiSchema: { p: { 'ui:field': 'ObjectField' } },
+            formData: { p: { k: 'x', extra: 'held' } },
+            additionalPropertiesWhenAbsent: 'allow',
+          });
+          expect(screen.getByDisplayValue('held')).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: 'Add p' })).toBeInTheDocument();
+        });
+        it('hands the ObjectFieldTemplate one schema while an object its branch lists is typed into', async () => {
+          const schemas = new Set<unknown>();
+          const ObjectFieldTemplate = ({ schema, properties }: ObjectFieldTemplateProps) => {
+            if (schema.properties?.m) {
+              schemas.add(schema);
+            }
+            return <div>{properties.map((property) => property.content)}</div>;
+          };
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...ownKM, ...listsA } } },
+            templates: { ObjectFieldTemplate },
+            formData: { p: { k: 'a' } },
+          });
+          await user.type(screen.getByRole('textbox', { name: 'm' }), 'xyz');
+          expect(schemas.size).toBe(1);
+        });
         it.each<[string, RJSFSchema, boolean]>([
           ['an enum', lists(true), true],
           ['constant options', { oneOf: [{ const: true, title: 'On' }] }, true],

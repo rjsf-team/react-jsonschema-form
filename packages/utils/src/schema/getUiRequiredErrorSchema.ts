@@ -347,7 +347,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (path.length > 0 && formData === undefined && rendersNothingEmpty<S>(retrievedSchema)) {
     return;
   }
-  const resolvedSchema = keepsOwnFieldsIn<S, F>(schemaContext, retrievedSchema, rootSchema)
+  const resolvedSchema = keepsOwnFieldsIn<S, F>(schemaContext, retrievedSchema, rootSchema, formData)
     ? withoutConstants<S>(retrievedSchema)
     : retrievedSchema;
   // A select over object or array constants renders one control for its whole value, with no fields beneath it

@@ -500,7 +500,11 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   // An object or array that keeps its own fields is edited through them, so the constants the data's branch lists judge
   // no value: a key typed on the way to a listed one would drop the others
-  const view = withoutBranchConstants<T, S, F>(retrieved ?? schemaUtils.retrieveSchema(schema, data), schemaUtils);
+  const view = withoutBranchConstants<T, S, F>(
+    retrieved ?? schemaUtils.retrieveSchema(schema, data),
+    schemaUtils,
+    data,
+  );
   const options = retrievedOptionsOf<T, S, F>(schemaUtils, view, data);
   if (!options) {
     return [view];
@@ -523,7 +527,7 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return [view];
   }
   const own = rendersOwnFieldBesideOption<S>(view, options[index])
-    ? withoutBranchConstants<T, S, F>(schemaUtils.retrieveSchema(schema, data, false, index), schemaUtils)
+    ? withoutBranchConstants<T, S, F>(schemaUtils.retrieveSchema(schema, data, false, index), schemaUtils, data)
     : view;
   const optionSchema = getRenderedOptionSchema<S>(view, options[index]);
   return [own, ...layersOf(ctx, schemaUtils, uiState, optionSchema, value, path, shown)];

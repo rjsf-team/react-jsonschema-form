@@ -1947,7 +1947,12 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const list = offered && !view.options.chosen.has(offered.options) ? offered : adopted?.list;
   const xxxOf =
     isContainerValue(rawFormData) &&
-    isConstantOptionList<S>(list?.options) &&
+    // A select's constants written as `$ref`s count as the constants they name
+    isConstantOptionList<S>(
+      list === offered
+        ? getXxxOfOptions<S>(resolveDeclaredConstantOptions<S>(schema, () => view))?.options
+        : list?.options,
+    ) &&
     keepsFields<S, F>(context, fieldOfView<S>(view), view.depData)
       ? undefined
       : list;
@@ -4943,7 +4948,7 @@ function keepsFields<S extends StrictRJSFSchema, F extends FormContextType>(
   field: Provenance<S>,
   data: unknown,
 ): boolean {
-  return keepsOwnFieldsIn<S, F>(context, retrieveField<S, F>(context, field, data), field.graph.rawRoot);
+  return keepsOwnFieldsIn<S, F>(context, retrieveField<S, F>(context, field, data), field.graph.rawRoot, data);
 }
 
 /** Whether the field `view` stands for is a select over whole object or array values, see `isWholeValueSelect()`. Options

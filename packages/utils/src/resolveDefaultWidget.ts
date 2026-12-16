@@ -52,10 +52,11 @@ export default function resolveDefaultWidget<
   // Where only the branch the data takes lists the values, another can accept any, so the field is typed into. No text
   // input holds an object or an array, or a `type` list whose types have none without the list, so those are picked from
   // it. So are those of a field left with no `type`, which no field renders once a value typed into it takes a branch listing none
+  const unlisted = listed ? withoutConstants<S>(schema) : schema;
   const isSelect =
     (listed &&
       (schema.type === undefined ||
-        getWidgetType<S>(withoutConstants<S>(schema), 'text') === undefined ||
+        getWidgetType<S>(unlisted, 'text') === undefined ||
         listed.some(({ value }) => isContainerValue(value)))) ||
     listsValues<T, S, F>(schema, schemaUtils);
   const enumOptions = isSelect ? (listed ?? []) : undefined;
@@ -63,10 +64,11 @@ export default function resolveDefaultWidget<
   // A `format` constrains only the string member of a `type` list, so unlike a `ui:widget` it takes no widget of
   // another type the list names: an `email` on a `['number', 'string']` keeps the number field's text input. A widget
   // registered under the format's own name is the caller's choice, and is used whatever the type
+  const typed = enumOptions ? schema : unlisted;
   if (
     format &&
-    hasWidget<T, S, F>(schema, format, registeredWidgets) &&
-    (Object.hasOwn(registeredWidgets, format) || getWidgetType<S>(schema, format) === getSchemaType<S>(schema))
+    hasWidget<T, S, F>(typed, format, registeredWidgets) &&
+    (Object.hasOwn(registeredWidgets, format) || getWidgetType<S>(typed, format) === getSchemaType<S>(typed))
   ) {
     defaultWidget = format;
   }

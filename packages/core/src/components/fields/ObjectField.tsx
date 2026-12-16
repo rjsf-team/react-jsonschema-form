@@ -69,6 +69,7 @@ import {
   declaresProperty,
   getContainerErrorProps,
   getContainerHeading,
+  HELD_CONTAINER,
   namesSelectOrRadio,
   ownValueRejectedAt,
   resolveStringFieldWidget,
@@ -599,7 +600,11 @@ export default function ObjectField<
   }, [propertyNames, schemaUtils]);
   // An `enum` only the data's branch lists leaves this an object, where a schema naming no `type` would read as a string,
   // and a form whose `additionalPropertiesWhenAbsent` is `'allow'` would read it as taking no extra keys
-  const unlistedSchema = useMemo(() => withoutBranchConstants<T, S, F>(schema, schemaUtils), [schema, schemaUtils]);
+  const holdsContainer = typeof formData === 'object' && formData !== null;
+  const unlistedSchema = useMemo(
+    () => withoutBranchConstants<T, S, F>(schema, schemaUtils, holdsContainer ? HELD_CONTAINER : undefined),
+    [schema, schemaUtils, holdsContainer],
+  );
   const resolvedSchema = useMemo(
     () => (resolvedPropertyNames ? { ...unlistedSchema, propertyNames: resolvedPropertyNames } : unlistedSchema),
     [resolvedPropertyNames, unlistedSchema],
