@@ -1299,6 +1299,9 @@ function describedAt(paths: readonly UiPath[], keyword: string, key?: string): U
   if (ITEM_KEYWORDS.includes(keyword) && key !== undefined) {
     // A tuple position is described at its index of the array under its keyword, or by an `items` given for every item
     steps = keyword === 'prefixItems' ? [['prefixItems', Number(key)]] : [['items'], ['items', Number(key)]];
+  } else if (keyword === 'additionalItems') {
+    // The items past a tuple `items` are described apart from its positions, which an `items` object describes
+    steps = [['additionalItems']];
   } else if (ITEM_KEYWORDS.includes(keyword)) {
     // The uiSchema describes items under either of two keys
     steps = [['items'], ['additionalItems']];
@@ -1370,7 +1373,9 @@ function mustHoldIn(
       ((schema.minProperties ?? 0) > 0 &&
         [schema.additionalProperties, Reflect.get(schema, 'unevaluatedProperties')].includes(false) &&
         schema.patternProperties === undefined &&
-        Object.keys({ ...schema.properties }).filter((name) => !gone(name)).length < schema.minProperties!) ||
+        Object.entries({ ...schema.properties }).filter(
+          ([name, subschema]) => !gone(name) && alongRefs(subschema, resolve) !== false,
+        ).length < schema.minProperties!) ||
       (schema.allOf ?? []).some(neededBy) ||
       [schema.anyOf, schema.oneOf].some(
         (members) => members !== undefined && members.length > 0 && members.every(neededBy),

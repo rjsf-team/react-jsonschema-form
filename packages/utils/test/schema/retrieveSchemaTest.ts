@@ -2365,6 +2365,12 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         false,
       ],
       [
+        'the only property of a closed object beside one declared false that has to hold a key',
+        { properties: { k: string, a: false }, additionalProperties: false, minProperties: 1 },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
         'a property an anyOf of required lists can go without',
         { properties: { a: string, b: string }, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
         { properties: { a: { type: 'number' } } },
@@ -2906,6 +2912,17 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         definitions,
       }).oneOf as RJSFSchema[];
       expect(definitionDisputes(met)).toEqual([]);
+    });
+    it("leaves the allOf entry's items entry describing a tuple's positions where only the items past it conflict", () => {
+      const array = (type: 'string' | 'number'): RJSFSchema => ({
+        type: 'array',
+        items: [string],
+        additionalItems: { type },
+      });
+      const root: RJSFSchema = { definitions: { ...definitions, A: array('string'), B: array('number') } };
+      const [pair] = retrieveSchema({ validator: testValidator }, under.allOf(named('A'), named('B')), root)
+        .oneOf as RJSFSchema[];
+      expect(definitionDisputes(pair)).toEqual([{ refs: ['#/definitions/B'], paths: [['additionalItems']] }]);
     });
     it.each([
       ['a property', {}],
