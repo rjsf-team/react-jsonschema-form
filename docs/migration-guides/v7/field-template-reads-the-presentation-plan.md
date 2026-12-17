@@ -21,13 +21,41 @@ codemod: flag
 - A custom `FieldTemplate` in your code that tests `displayLabel` before rendering the label, `description` or `rawDescription`, or reads `ui:description` or `ui:help` from the `uiSchema` to decide what to render.
 - A custom `FieldTemplate` that draws the `*` from `required`, or gives its label `htmlFor={id}`.
 - A custom `ObjectFieldTemplate` or `ArrayFieldTemplate` that reads `required` for anything other than marking its heading.
-- On the rendered page, descriptions your template used to show are missing under `@rjsf/mui`, `@rjsf/fluentui-rc`, `@rjsf/chakra-ui` or `@rjsf/mantine`, or a description, help text or error list shows twice.
+- On the rendered page, labels or descriptions your template used to show are missing under `@rjsf/mui`, `@rjsf/fluentui-rc`, `@rjsf/chakra-ui` or `@rjsf/mantine`, or a description, help text or error list shows twice.
 
 ## Change
 
 Each field now reaches its template with a `presentation` plan that says who draws its label, description, help and errors; see [displayLabel, rawErrors, hideLabel and getDisplayLabel are deprecated for the field plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/display-label-raw-errors-hide-label-deprecated.md).
 
 `displayLabel` is now true only where the template draws the label. In a theme whose widgets draw their own label, as `@rjsf/mui`'s, `@rjsf/fluentui-rc`'s, `@rjsf/chakra-ui`'s and `@rjsf/mantine`'s do, it is false for nearly every field, so a custom `FieldTemplate` there should no longer gate the description on it. Decide whether to draw the label through [`templateDrawsLabel()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#templatedrawslabel), which reads the plan and falls back to `displayLabel` only for a template rendered without one.
+
+Those themes' plans leave the label to the widget, and some leave the description to it too, as `@rjsf/mui`'s does for its checkbox and `@rjsf/mantine`'s for every widget, so a template of yours that draws every label, beside a `BaseInputTemplate` or widgets of your own that draw none, shows no label for them. Hand their labels and descriptions to your template under the key of each widget that renders your component. For a `BaseInputTemplate` of yours, those are the `@rjsf/core` widgets the theme doesn't replace, and `@rjsf/mui`'s `TextareaWidget`, which renders through it. Under `@rjsf/mui` that is:
+
+```tsx skip-check
+const mine = { label: 'template', description: 'template' } as const;
+
+<Form
+  presentation={{
+    widgets: {
+      TextWidget: mine,
+      PasswordWidget: mine,
+      EmailWidget: mine,
+      URLWidget: mine,
+      UpDownWidget: mine,
+      DateWidget: mine,
+      DateTimeWidget: mine,
+      TimeWidget: mine,
+      ColorWidget: mine,
+      FileWidget: mine,
+      TextareaWidget: mine,
+    },
+  }}
+/>
+```
+
+Leave out `DateWidget` and `DateTimeWidget` where the form registers them from `@rjsf/mui/date-pickers`, whose pickers draw their own label. Leave out `TextareaWidget` under `@rjsf/fluentui-rc` and `@rjsf/chakra-ui`, and `UpDownWidget` too under `@rjsf/chakra-ui`, whose own widgets those are. Under `@rjsf/mantine` declare only `TextWidget`, `EmailWidget`, `URLWidget` and `UpDownWidget`, adding `errors: 'template'`, since the theme leaves their errors to its own `BaseInputTemplate`; see [A Mantine widget or template of your own draws errors as its registry key declares](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/mantine-custom-widgets-draw-errors-by-their-key.md). A widget you pass to `ui:widget` as a component has no key until you register it in the Form's `widgets`; see [A widget component given to ui:widget without a registry key gets the theme's default label plan](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7/unregistered-widget-component-takes-theme-default-label.md).
+
+A `default` would hand them over for every widget, the theme's own included, so its checkbox would lose the label it draws beside the box. Declare `default` only where every widget the form renders is yours.
 
 `description` and `rawDescription`, `help` and `rawHelp`, and `errors` are handed to the template only where it draws them. Render them when they are present instead of deciding again from `displayLabel` or the `uiSchema`. `@rjsf/core`'s template checks [`templateDrawsDescription()`](https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/utility-functions#templatedrawsdescription) before the description, which reads the plan and falls back to `displayLabel` without one.
 
@@ -60,7 +88,7 @@ A template drawing the label gives it the `for` that [`templateLabelFor()`](http
 
 ## Verify
 
-- Each field shows its description, help and errors once, in every theme you use the template with.
+- Each field shows its label, description, help and errors once, in every theme you use the template with.
 - Your template's `*` matches `@rjsf/core`'s: none on a checkbox whose schema doesn't demand `true`, or on an empty group of checkboxes with no `minItems`.
 - A radio or checkboxes group's label has no `for`, and `getByRole('radiogroup', { name: 'Color' })` finds the group by the label's text.
 - A class or `aria-required` your `ObjectFieldTemplate` or `ArrayFieldTemplate` sets for a required field still applies to an object or array that is a required field's selected option.

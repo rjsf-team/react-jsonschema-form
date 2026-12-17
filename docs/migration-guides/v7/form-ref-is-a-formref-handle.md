@@ -34,14 +34,14 @@ First, change the ref's type. Use your form-data type in place of `MyData`:
 
 The same change applies to `createRef`. Then replace any access to class internals:
 
-| If your code uses…                      | Change it to…                                                                                                                                      |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `formRef.current.state.formData`        | `formRef.current.getFormData()`                                                                                                                    |
-| `.state.errorSchema` or `.state.errors` | Read `event.errorSchema` or `event.errors` in `onChange`/`onSubmit`.                                                                               |
-| `.setState(...)`                        | Call `.setFieldValue(path, value)`, or `.setFieldValue('', data)` to replace the whole value.                                                      |
-| `.state.schemaUtils`                    | Use `registry.schemaUtils` in a custom field, or create one with `createSchemaUtils({ validator }, schema)`.                                       |
-| `.state.registry`                       | Use the `registry` prop in a custom field, widget or template. Outside Form, use `buildRegistry(props, schemaUtils.getRootSchema(), schemaUtils)`. |
-| `.formElement`                          | Use `.reset()` if you need to reset the form. The handle does not expose the DOM element.                                                          |
+| If your code uses…                      | Change it to…                                                                                                                                                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `formRef.current.state.formData`        | `formRef.current.getFormData()`                                                                                                                                                                                            |
+| `.state.errorSchema` or `.state.errors` | Read `event.errorSchema` or `event.errors` in `onChange`/`onSubmit`.                                                                                                                                                       |
+| `.setState(...)`                        | Call `.setFieldValue(path, value)`, or `.setFieldValue('', data)` to replace the whole value.                                                                                                                              |
+| `.state.schemaUtils`                    | Use `registry.schemaUtils` in a custom field, or create one with `createSchemaUtils({ validator }, schema)`.                                                                                                               |
+| `.state.registry`                       | Use the `registry` prop in a custom field, widget or template. Outside Form, use `buildRegistry(props, schemaUtils.getRootSchema(), schemaUtils)`.                                                                         |
+| `.formElement`                          | Call `.submit()` or `.reset()` for what you did through the element, such as `formElement.current.requestSubmit()`. The handle does not expose the DOM element; to reach it, give the Form an `id` and look it up by that. |
 
 For example, save the data using the handle and keep error information from events:
 
