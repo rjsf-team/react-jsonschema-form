@@ -113,6 +113,9 @@ export function definitionDisputes(schema: unknown): readonly Dispute[] {
 
 /** Returns `uiSchemaDefinitions` without what each entry `disputes` names holds at its disputed paths */
 function undisputedDefinitions<D extends GenericObjectType>(uiSchemaDefinitions: D, disputes: readonly Dispute[]): D {
+  if (disputes.length === 0) {
+    return uiSchemaDefinitions;
+  }
   const described: GenericObjectType = { ...uiSchemaDefinitions };
   for (const { refs, paths } of disputes) {
     for (const ref of refs.filter((each) => Object.hasOwn(described, each))) {

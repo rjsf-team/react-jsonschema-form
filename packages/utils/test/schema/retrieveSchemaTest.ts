@@ -2858,6 +2858,84 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           additionalProperties: { type: 'object', required: ['k'] },
         },
       ],
+      ...(
+        [
+          ['an anyOf', { anyOf: [{ properties: { a: {} } }, { properties: { b: {} } }] }],
+          ['a dependencies schema', { properties: { a: {} }, dependencies: { a: { properties: { b: {} } } } }],
+        ] as [string, RJSFSchema][]
+      ).map(([inside, member]): [string, RJSFSchema, RJSFSchema, boolean] => [
+        `a property beside keys ${inside} inside a oneOf member declares under unevaluatedProperties: false and minProperties`,
+        { properties: { x: string }, unevaluatedProperties: false, minProperties: 2, oneOf: [member] },
+        { properties: { x: { type: 'number' } } },
+        true,
+      ]),
+      [
+        'a property beside keys an anyOf inside another oneOf member declares under unevaluatedProperties: false',
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          oneOf: [
+            { properties: { a: false, c: false }, anyOf: [{ properties: { a: {}, c: {} } }] },
+            { properties: { b: {} } },
+          ],
+        },
+        { properties: { x: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a property beside keys more oneOf members than are read declare under unevaluatedProperties: false',
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 1,
+          oneOf: Array.from({ length: 65 }, (_, i) => ({ properties: { [`a${i}`]: {} }, required: [`a${i}`] })),
+        },
+        { properties: { x: { type: 'number' } } },
+        true,
+      ],
+      [
+        'a pattern beside keys more oneOf members than are read declare under minProperties',
+        {
+          patternProperties: { '^x': string },
+          minProperties: 1,
+          oneOf: Array.from({ length: 65 }, (_, i) => ({ properties: { [`a${i}`]: {} }, required: [`a${i}`] })),
+        },
+        { patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ],
+      [
+        'items every anyOf member asks for, one a $ref to false',
+        {
+          properties: { l: { type: 'array', items: string, anyOf: [named('Never')[0], { minItems: 1 }] } },
+          required: ['l'],
+        },
+        { properties: { l: { type: 'array', items: { type: 'number' } } } },
+        false,
+      ],
+      [
+        'a property every anyOf member requires, one a $ref to false',
+        { properties: { k: string }, anyOf: [named('Never')[0], { required: ['k'] }] },
+        { properties: { k: { type: 'number' } } },
+        false,
+      ],
+      [
+        'a pattern every anyOf member asks a key of, one a $ref to false',
+        { patternProperties: { '^x': string }, anyOf: [named('Never')[0], { minProperties: 1 }] },
+        { patternProperties: { '^x': { type: 'number' } }, additionalProperties: false },
+        false,
+      ],
+      [
+        "a property the other's allOf member takes with its additionalProperties under minProperties",
+        {
+          properties: { a: string },
+          patternProperties: { '^x': string },
+          additionalProperties: false,
+          minProperties: 1,
+        },
+        { allOf: [{ additionalProperties: { type: 'number' } }], patternProperties: { '^x': { type: 'number' } } },
+        false,
+      ],
     ])(
       "keeps an allOf entry's pair conflicting over %s only where data can go without",
       (_, own, other, isKept, beside) => {
