@@ -5,7 +5,18 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 -->
 
-# 7.0.0-beta.5
+# 7.0.0-beta.6
+
+# 7.0.0-beta.5 (2026-12-17)
+
+- **Upgrade codemod:** a bare v6 `Form` type becomes `FormRef<any>` and type-checks, the `@rjsf` imports a rewrite leaves unused are removed, v6's `constIsAjvDataReference` import becomes `constIsDataReference()`, and an exact pin on a 6.x before 6.11.1 is reported, since the upgrade guide starts from the latest 6.x
+- **Values a schema rejects:** under `omitExtraData`, a field a `false` branch, `dependencies` entry or `anyOf`/`oneOf` option rejects keeps its control, value and error, so the form blocks the submit as in v6; a value with no control to correct it, such as an untyped field whose `then` is `false`, is dropped
+- **Fields that allow no value:** a field with a type of its own whose schema allows none, such as `{ "type": "string", "not": {} }`, renders nothing unless its own value is the cause, and an untyped field that is `not: true` renders nothing, as `not: {}` already did
+- **Array items:** every item keeps its row, control and value whatever its schema allows, and an array whose items allow no value offers no Add or Copy button
+- **`$recursiveRef` and `$dynamicRef`:** the form renders, fills and validates the schema they resolve to, including under `@rjsf/validator-cfworker`, and a `$ref` naming a `$dynamicAnchor` resolves
+- **Ajv `$data` `const`:** a `const` shaped as `{ "$data": "…" }` is read as a reference, not as the field's value, so the field renders as it would without the `const` and an `anyOf`/`oneOf` holding one keeps its option selector
+- **Options sharing a property:** a property an object and its shown `anyOf`/`oneOf` option both declare renders once, in the object's field, with the option's declaration and `uiSchema` entry
+- **Values an `if` branch lists:** a date field keeps its date input, an object keeps its fields and add button, and an object's fields get their defaults when the value is one only the branch of its `if` lists
 
 ## @rjsf/codemod
 
