@@ -67,7 +67,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 - Add the codemod's command to the v7 upgrade guide, and name each entry's transform on its row, its page and in "Copy as Markdown" ([#6227](https://github.com/rjsf-team/react-jsonschema-form/pull/6227))
 - Add to the v7 upgrade guide, its agent files and its Markdown copy that it starts from the latest 6.x ([#6236](https://github.com/rjsf-team/react-jsonschema-form/pull/6236), [#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
-- Fix the v7 upgrade guide's `getInputProps()` row, which named v6's fourth argument `plainNativeInput` where it was `autoDefaultStepAny`, and say how to keep a native number input that takes decimals. Add the `presentation` that keeps a custom `FieldTemplate` drawing the labels under a theme whose widgets draw their own, and name `submit()` for `.formElement` ([#6237](https://github.com/rjsf-team/react-jsonschema-form/pull/6237), [#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
+- Fix the v7 upgrade guide's `getInputProps()` row naming the wrong v6 argument, and say what to do for a custom `FieldTemplate`'s labels under a theme whose widgets draw them and for `.formElement` ([#6237](https://github.com/rjsf-team/react-jsonschema-form/pull/6237), [#6235](https://github.com/rjsf-team/react-jsonschema-form/issues/6235))
 
 # 7.0.0-beta.4 (2026-12-15)
 

@@ -711,7 +711,7 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
           where = '`@rjsf/mui`, `@rjsf/fluentui-rc`, `@rjsf/chakra-ui` or `@rjsf/mantine`';
           errors = ", adding `errors: 'template'` under `@rjsf/mantine`";
         }
-        note += `; under ${where}, whose plan leaves the label to the widget, declare \`{ label: 'template', description: 'template' }\` under the key of each widget of yours that draws none${errors}, in the Form's \`presentation.widgets\` rather than its \`default\`, which takes the theme's own widgets' labels too`;
+        note += `; under ${where}, whose plan leaves the label to the widget, declare \`{ label: 'template', description: 'template' }\` under the key of each widget of yours that draws none, and of each widget that renders a \`BaseInputTemplate\` of yours, which the guide entry lists per theme${errors}, in the Form's \`presentation.widgets\` rather than its \`default\`, which takes the theme's own widgets' labels too`;
       }
       report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
       return true;

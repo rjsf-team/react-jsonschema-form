@@ -88,7 +88,7 @@ const GONE: Record<string, Record<string, [slug: string, note: string]>> = {
     getDateElementProps: [UTILS_EXPORTS, DATE_NOTE],
     getInputProps: [
       UTILS_EXPORTS,
-      'use `getBaseInputProps()`, passing it `false` to keep a native number input, which then needs `step="any"` on a `number` field with no `multipleOf` rendered with no `type` to take decimals, as v6 added unless its fourth argument was `false`',
+      'use `getBaseInputProps({ schema, type, options, registry })`, passing `false` as its second argument to keep a native number input, which a `number` field gets only where the locale writes decimals with `.`, and which then needs `step="any"` on a `number` field with no `multipleOf` rendered with no `type` to take decimals, as v6 added unless its fourth argument was `false`',
     ],
     getTemplate: [UTILS_EXPORTS, 'use `getTemplates(registry, uiOptions)`'],
     hashString: [UTILS_EXPORTS, 'copy its 6.x implementation; `hashObject()` hashes differently'],

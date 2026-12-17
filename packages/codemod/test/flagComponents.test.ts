@@ -544,7 +544,7 @@ describe('flag: custom components', () => {
       expect(notes('mui')).toEqual([expect.stringContaining('under `@rjsf/mui`, whose plan')]);
       expect(notes('mui')).toEqual([expect.not.stringContaining('errors')]);
       expect(notes('mantine')).toEqual([
-        expect.stringContaining("draws none, adding `errors: 'template'`, in the Form's `presentation.widgets`"),
+        expect.stringContaining("lists per theme, adding `errors: 'template'`, in the Form's `presentation.widgets`"),
       ]);
       expect(notes(null)).toEqual([expect.stringContaining('`@rjsf/chakra-ui` or `@rjsf/mantine`, whose plan')]);
       expect(notes(null)).toEqual([expect.stringContaining("adding `errors: 'template'` under `@rjsf/mantine`")]);
