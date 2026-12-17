@@ -88,16 +88,13 @@ const BUILT_IN_WIDGETS = new Set([
   'AltDateTimeWidget',
 ]);
 
-/** Themes whose input components draw the `*` from `required` beside the label v7 already draws */
+/** Themes whose input components draw their own label, and the `*` from `required` beside the label v7 already draws */
 const REQUIRED_THEMES = new Set(['mui', 'chakra-ui', 'fluentui-rc', 'mantine']);
 
 const KEY_HANDLERS = ['onKeyRename', 'onKeyRenameBlur', 'onRemoveProperty'];
 
 /** Whether a function or class name is capitalised, as React requires of a component */
 const isCapitalised = (name: string | undefined) => name !== undefined && /^[A-Z]/.test(name);
-
-/** The themes whose plan leaves every widget's label to the widget, so a `FieldTemplate` of your own draws none */
-const WIDGETS_DRAW_LABEL = new Set(['mui', 'fluentui-rc', 'chakra-ui', 'mantine']);
 
 /** Reports the uses of custom fields, widgets and templates v7 reads differently */
 export function flagComponents({ j, root, forms, theme, report }: TransformContext) {
@@ -707,8 +704,14 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     readsOf(component, 'hideLabel', () => false);
     readsOf(component, 'displayLabel', (read) => {
       let note = 'read what to draw from the presentation plan, as `templateDrawsLabel()` does';
-      if (theme !== null && WIDGETS_DRAW_LABEL.has(theme)) {
-        note += `; \`@rjsf/${theme}\`'s plan leaves the label to the widget, so where your widgets draw none, declare \`{ label: 'template', description: 'template' }\` under each of their keys in the Form's \`presentation.widgets\`, not its \`default\`, which takes the theme's own widgets' labels too`;
+      if (theme === null || REQUIRED_THEMES.has(theme)) {
+        let where = `\`@rjsf/${theme}\``;
+        let errors = theme === 'mantine' ? ", adding `errors: 'template'`" : '';
+        if (theme === null) {
+          where = '`@rjsf/mui`, `@rjsf/fluentui-rc`, `@rjsf/chakra-ui` or `@rjsf/mantine`';
+          errors = ", adding `errors: 'template'` under `@rjsf/mantine`";
+        }
+        note += `; under ${where}, whose plan leaves the label to the widget, declare \`{ label: 'template', description: 'template' }\` under the key of each widget of yours that draws none${errors}, in the Form's \`presentation.widgets\` rather than its \`default\`, which takes the theme's own widgets' labels too`;
       }
       report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
       return true;

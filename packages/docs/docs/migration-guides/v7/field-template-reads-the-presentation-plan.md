@@ -53,7 +53,7 @@ const mine = { label: 'template', description: 'template' } as const;
 />
 ```
 
-Leave out `TextareaWidget` under `@rjsf/fluentui-rc`, and `UpDownWidget` too under `@rjsf/chakra-ui`, whose own widgets those are. Under `@rjsf/mantine` declare only `TextWidget`, `EmailWidget`, `URLWidget` and `UpDownWidget`.
+Leave out `DateWidget` and `DateTimeWidget` where the form registers them from `@rjsf/mui/date-pickers`, whose pickers draw their own label. Leave out `TextareaWidget` under `@rjsf/fluentui-rc`, and `UpDownWidget` too under `@rjsf/chakra-ui`, whose own widgets those are. Under `@rjsf/mantine` declare only `TextWidget`, `EmailWidget`, `URLWidget` and `UpDownWidget`, adding `errors: 'template'`, since the theme leaves their errors to its own `BaseInputTemplate`; see [A Mantine widget or template of your own draws errors as its registry key declares](./mantine-custom-widgets-draw-errors-by-their-key.md).
 
 A `default` would hand them over for every widget, the theme's own included, so its checkbox would lose the label it draws beside the box. Declare `default` only where every widget the form renders is yours.
 

@@ -531,7 +531,7 @@ describe('flag: custom components', () => {
     });
 
     it('gives the presentation override for a FieldTemplate reading displayLabel under a theme whose widgets draw the label', () => {
-      const notes = (theme: string) =>
+      const notes = (theme: string | null) =>
         transformSource(
           [
             UTILS,
@@ -541,7 +541,13 @@ describe('flag: custom components', () => {
           ].join('\n'),
           { file: 'components.tsx', only: ['flag'], theme },
         ).entries.map(({ note }) => note);
-      expect(notes('mui')).toEqual([expect.stringContaining('`presentation.widgets`')]);
+      expect(notes('mui')).toEqual([expect.stringContaining('under `@rjsf/mui`, whose plan')]);
+      expect(notes('mui')).toEqual([expect.not.stringContaining('errors')]);
+      expect(notes('mantine')).toEqual([
+        expect.stringContaining("draws none, adding `errors: 'template'`, in the Form's `presentation.widgets`"),
+      ]);
+      expect(notes(null)).toEqual([expect.stringContaining('`@rjsf/chakra-ui` or `@rjsf/mantine`, whose plan')]);
+      expect(notes(null)).toEqual([expect.stringContaining("adding `errors: 'template'` under `@rjsf/mantine`")]);
       expect(notes('core')).toEqual([expect.not.stringContaining('presentation.widgets')]);
     });
 
