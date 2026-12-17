@@ -3035,6 +3035,30 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { properties: { x: { type: 'number' } } },
         false,
       ],
+      ...(
+        [
+          ['an anyOf member', { anyOf: [{ properties: { a: { type: 'number' } } }, { properties: { b: {} } }] }],
+          [
+            'a then',
+            { properties: { b: {} }, if: { required: ['z'] }, then: { properties: { a: { type: 'number' } } } },
+          ],
+        ] as [string, RJSFSchema][]
+      ).map(([declarer, other]): [string, RJSFSchema, RJSFSchema, boolean] => [
+        `a pattern beside a property only ${declarer} of the other declares against the extra keys under minProperties`,
+        { patternProperties: { '^x': string }, additionalProperties: string, minProperties: 2 },
+        { ...other, patternProperties: { '^x': { type: 'number' } } },
+        true,
+      ]),
+      [
+        'a pattern beside a property only an anyOf member of the other declares, its unevaluatedProperties taking it elsewhere, against the extra keys under minProperties',
+        { patternProperties: { '^x': string }, additionalProperties: string, minProperties: 2 },
+        {
+          anyOf: [{ properties: { a: { type: 'number' } } }, { properties: { b: {} } }],
+          unevaluatedProperties: { type: 'number' },
+          patternProperties: { '^x': { type: 'number' } },
+        },
+        false,
+      ],
     ])(
       "keeps an allOf entry's pair conflicting over %s only where data can go without",
       (_, own, other, isKept, beside) => {
@@ -3045,6 +3069,47 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(isKept ? 2 : 1);
       },
     );
+    it("keeps an allOf entry's pair where two oneOfs written alike name different definitions in their own resources", () => {
+      const resource = (id: string, a: RJSFSchema, b: RJSFSchema): RJSFSchema => ({
+        $id: `https://example.com/${id}/root.json`,
+        definitions: { M: a, N: b },
+        oneOf: named('M', 'N'),
+      });
+      const own: RJSFSchema = {
+        properties: { x: string },
+        unevaluatedProperties: false,
+        minProperties: 2,
+        allOf: named('RA', 'RB'),
+      };
+      const other: RJSFSchema = { properties: { x: { type: 'number' } } };
+      const any: RJSFSchema = { title: 'any' };
+      const root: RJSFSchema = {
+        definitions: {
+          ...definitions,
+          RA: resource('a', { properties: { a: {} }, required: ['a'] }, { maxProperties: 0 }),
+          RB: resource('b', { maxProperties: 0 }, { properties: { c: {} }, required: ['c'] }),
+          A: own,
+          X: other,
+          any,
+        },
+        properties: {},
+      };
+      for (const field of [under.allOf([own], [other, any]), under.allOf(named('A'), named('X', 'any'))]) {
+        expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(2);
+      }
+    });
+    it("reads an allOf entry's pair where a oneOf written out twice holds a member built with a cycle", () => {
+      const cyclic: RJSFSchema = { properties: { a: {} }, required: ['a'] };
+      cyclic.properties!.next = cyclic;
+      const own: RJSFSchema = {
+        properties: { x: string },
+        unevaluatedProperties: false,
+        minProperties: 2,
+        allOf: [0, 1].map(() => ({ oneOf: structuredClone([cyclic, { properties: { b: {} }, required: ['b'] }]) })),
+      };
+      const field = under.allOf([own], [{ properties: { x: { type: 'number' } } }, { title: 'any' }]);
+      expect(retrieveSchema({ validator: testValidator }, field, { properties: { p: field } }).oneOf).toHaveLength(2);
+    });
     it.each([
       ['items', (item: RJSFSchema): RJSFSchema => ({ items: item }), ({ items }: RJSFSchema) => items],
       [

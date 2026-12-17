@@ -1363,6 +1363,40 @@ function besideAt(schemas: readonly JSONSchema7[], keyword: string, key?: string
   return subschemasOf(keyword === 'properties' ? propertySlot(key as string) : atKeyword, schemas);
 }
 
+/** Returns whether `one` and `other` are one schema: the same object, or written the same with each `$ref` in them
+ * naming the same definition through `resolve`, which reads a relative one against the resource holding it. A dynamic
+ * or recursive reference is read as naming another. A pair met again below itself, as a schema built with cycles holds,
+ * is read as the same, as `deepEquals()` reads it
+ */
+function isSameSchema(one: unknown, other: unknown, resolve?: ResolveRef, comparing: [object, object][] = []): boolean {
+  if (one === other) {
+    return true;
+  }
+  if (typeof one !== 'object' || typeof other !== 'object' || one === null || other === null) {
+    return false;
+  }
+  if (comparing.some(([mine, theirs]) => mine === one && theirs === other)) {
+    return true;
+  }
+  comparing.push([one, other]);
+  const keys = Object.keys(one);
+  if (Array.isArray(one) !== Array.isArray(other) || keys.length !== Object.keys(other).length) {
+    return false;
+  }
+  return keys.every((key) => {
+    const [mine, theirs]: unknown[] = [Reflect.get(one, key), Reflect.get(other, key)];
+    if (key === '$ref') {
+      const definition = resolve?.(one);
+      return mine === theirs && definition !== undefined && definition === resolve?.(other);
+    }
+    return (
+      !['$dynamicRef', '$recursiveRef'].includes(key) &&
+      Object.hasOwn(other, key) &&
+      isSameSchema(mine, theirs, resolve, comparing)
+    );
+  });
+}
+
 /** Returns whether data meeting `sides` and `beside` has to hold the subschema both sides declare under `keyword`, at
  * `key` of it: an item within the least number of items they take, a pattern or the extra keys where the keys either
  * side or a subschema it applies in place declares (see `inPlaceResolved()`), but for those let go or the other's extra
@@ -1426,7 +1460,8 @@ function mustHoldIn(
       .reduce(times, [[]])
       .filter((choice) =>
         choice.every(
-          ({ oneOf = [] }) => oneOf.filter((member) => choice.some((met) => deepEquals(met, member))).length < 2,
+          ({ oneOf = [] }) =>
+            oneOf.filter((member) => choice.some((met) => isSameSchema(met, member, resolve))).length < 2,
         ),
       );
     return tooMany ? undefined : choices;
@@ -1566,9 +1601,20 @@ function mustHoldIn(
       const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name), resolve)
         ? Reflect.get(extras, 'unevaluatedProperties')
         : undefined;
-      // Where the extras side declares the key too, only an `additionalProperties` not seeing that declaration takes it
+      // Where the extras side declares the key too, only an `additionalProperties` not seeing that declaration takes it.
+      // Only a declaration data always meets is read, since data can avoid an `anyOf` member or `then` declaring the key,
+      // unless an `unevaluatedProperties` it always meets takes the key there, where every declaration is read.
+      // shortcut: one every member declares alike isn't read either, which offers the pair, and beside such an
+      // `unevaluatedProperties` the declarations are read as taken; upgrade if a pair either misreads is reported
+      const met = alwaysMet(sides[declaring]);
+      const avoidable = met.every((subschema) => Reflect.get(subschema, 'unevaluatedProperties') === undefined);
       const slots = [
-        [...declarers(declaring, name).flatMap(propertySlot(name)), ...extrasOf(sides[declaring])],
+        [
+          ...(avoidable ? met.filter((subschema) => takesKey(subschema, name)) : declarers(declaring, name)).flatMap(
+            propertySlot(name),
+          ),
+          ...extrasOf(sides[declaring]),
+        ],
         [...(declaresToo ? [] : [Reflect.get(extras, extrasKeyword) ?? unevaluated]), ...otherExtras],
       ];
       const [declared, extra] = slots.map((slot) =>
