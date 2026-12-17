@@ -2894,6 +2894,51 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { properties: { x: { type: 'number' } } },
         true,
       ],
+      ...(['allOf', 'anyOf'] as const).map((keyword): [string, RJSFSchema, RJSFSchema, boolean] => [
+        `a property beside keys a oneOf inside an ${keyword} member lets data hold one of under unevaluatedProperties: false and minProperties`,
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          [keyword]: [
+            {
+              oneOf: [
+                { properties: { a: {} }, required: ['a'] },
+                { properties: { b: {} }, required: ['b'] },
+              ],
+            },
+          ],
+        },
+        { properties: { x: { type: 'number' } } },
+        false,
+      ]),
+      [
+        'a property beside keys a oneOf applied twice lets data hold one of under unevaluatedProperties: false and minProperties',
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          allOf: Array(2).fill({
+            oneOf: [
+              { properties: { a: {} }, required: ['a'] },
+              { properties: { b: {} }, required: ['b'] },
+            ],
+          }),
+        },
+        { properties: { x: { type: 'number' } } },
+        false,
+      ],
+      ...(
+        [
+          ['an anyOf of $refs', { anyOf: named('Size', 'Y') }],
+          ['a dependencies $ref', { properties: { size: {} }, dependencies: { size: named('Y')[0] } }],
+        ] as [string, RJSFSchema][]
+      ).map(([inside, member]): [string, RJSFSchema, RJSFSchema, boolean] => [
+        `a property beside keys ${inside} inside a oneOf member declares under unevaluatedProperties: false and minProperties`,
+        { properties: { x: string }, unevaluatedProperties: false, minProperties: 2, oneOf: [member] },
+        { properties: { x: { type: 'number' } } },
+        true,
+      ]),
       [
         'a pattern beside keys more oneOf members than are read declare under minProperties',
         {
@@ -2934,6 +2979,44 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
           minProperties: 1,
         },
         { allOf: [{ additionalProperties: { type: 'number' } }], patternProperties: { '^x': { type: 'number' } } },
+        false,
+      ],
+      ...(
+        [
+          ['an allOf member', { allOf: [{ properties: { a: {} } }, { additionalProperties: { type: 'number' } }] }],
+          ['the other itself', { properties: { a: {} }, allOf: [{ additionalProperties: { type: 'number' } }] }],
+        ] as [string, RJSFSchema][]
+      ).map(([declarer, other]): [string, RJSFSchema, RJSFSchema, boolean] => [
+        `a property ${declarer} declares beside an allOf member taking it with its additionalProperties under minProperties`,
+        {
+          properties: { a: string },
+          patternProperties: { '^x': string },
+          additionalProperties: false,
+          minProperties: 1,
+        },
+        { ...other, patternProperties: { '^x': { type: 'number' } } },
+        false,
+      ]),
+      [
+        "a property both declare beside the field's allOf member taking it with its additionalProperties under minProperties",
+        {
+          properties: { a: {} },
+          allOf: [{ additionalProperties: { type: 'number' } }],
+          patternProperties: { '^x': string },
+          minProperties: 1,
+        },
+        { properties: { a: string }, patternProperties: { '^x': { type: 'number' } }, additionalProperties: false },
+        false,
+      ],
+      [
+        'a property beside keys oneOf members declare beside a true member under unevaluatedProperties: false and minProperties',
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          oneOf: [true, { properties: { a: {} }, required: ['a'] }, { properties: { b: {} }, required: ['b'] }],
+        },
+        { properties: { x: { type: 'number' } } },
         false,
       ],
     ])(

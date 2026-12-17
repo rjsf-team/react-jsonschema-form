@@ -681,33 +681,44 @@ function subschemasOf(slot: Slot, objects: readonly JSONSchema7[]): JSONSchema7[
 }
 
 /** Returns `entry` and the subschemas it applies to its own value, its `allOf`, `anyOf`, `oneOf`, `then`, `else`,
- * `dependencies` and `dependentSchemas` ones, theirs included
+ * `dependencies` and `dependentSchemas` ones, theirs included, of each `oneOf` those `oneOfMembers` keeps
  */
-function withInPlaceSubschemas(entry: JSONSchema7): JSONSchema7[] {
+function withInPlaceSubschemas(
+  entry: JSONSchema7,
+  oneOfMembers: OneOfMembers = ({ oneOf = [] }) => oneOf,
+): JSONSchema7[] {
   const dependentSchemas: unknown = Reflect.get(entry, 'dependentSchemas');
   const inPlace = [
     ...(entry.allOf ?? []),
     ...(entry.anyOf ?? []),
-    ...(entry.oneOf ?? []),
+    ...oneOfMembers(entry),
     entry.then,
     entry.else,
     ...Object.values(entry.dependencies ?? {}),
     ...(typeof dependentSchemas === 'object' && dependentSchemas !== null ? Object.values(dependentSchemas) : []),
   ].filter(isSchemaObject);
-  return [entry, ...inPlace.flatMap(withInPlaceSubschemas)];
+  return [entry, ...inPlace.flatMap((subschema) => withInPlaceSubschemas(subschema, oneOfMembers))];
 }
+
+/** Returns the members of a schema's `oneOf` a walk of the subschemas applied in place goes into */
+type OneOfMembers = (schema: JSONSchema7) => JSONSchema7Definition[];
 
 /** Returns the subschemas `entries` apply to their own value (see `withInPlaceSubschemas()`), each `$ref` among them
  * followed to the definition `resolve` finds for it, once each, so a definition describing the object is read as one
  *
  * @param entries - The schemas
  * @param [resolve] - Returns the definition a schema's `$ref` names, if it is known
+ * @param [oneOfMembers] - Returns the members of each `oneOf` walked into, all where not given
  * @returns - The subschemas, the definitions followed included
  */
-function inPlaceResolved(entries: readonly JSONSchema7[], resolve?: ResolveRef): JSONSchema7[] {
+function inPlaceResolved(
+  entries: readonly JSONSchema7[],
+  resolve?: ResolveRef,
+  oneOfMembers?: OneOfMembers,
+): JSONSchema7[] {
   const seen = new Set<JSONSchema7>();
   const visit = (entry: JSONSchema7): JSONSchema7[] =>
-    withInPlaceSubschemas(entry).flatMap((subschema) => {
+    withInPlaceSubschemas(entry, oneOfMembers).flatMap((subschema) => {
       const target = subschema.$ref === undefined ? undefined : resolve?.(subschema);
       if (!isSchemaObject(target) || seen.has(target)) {
         return [subschema];
@@ -764,9 +775,9 @@ function withoutClosedAdditionalProperties(
     if (declared.length > 1 && isSchemaObject(subschema)) {
       // An option, or a `then`, `else`, `dependencies` or `dependentSchemas` subschema, describes the value only under a
       // choice or condition the form resolves after reading this merge, so one that closes it is read as closing it
-      scope ??= [...objects.flatMap(withInPlaceSubschemas), ...outside];
+      scope ??= [...objects.flatMap((object) => withInPlaceSubschemas(object)), ...outside];
       const describing = inPlaceResolved(subschemasOf(slot, scope), resolve);
-      const beyond = subschemasOf(slot, unchecked).flatMap(withInPlaceSubschemas);
+      const beyond = subschemasOf(slot, unchecked).flatMap((each) => withInPlaceSubschemas(each));
       const stripped = withoutClosedAdditionalProperties(
         subschema,
         declared,
@@ -1408,7 +1419,14 @@ function mustHoldIn(
         [[entry]],
       );
     };
-    const choices = entries.map(of).reduce(times, [[]]);
+    // A schema named twice gives a choice of each member of its `oneOf` twice, but no data takes two at once
+    const choices = entries
+      .map(of)
+      .reduce(times, [[]])
+      .filter((choice) => {
+        const taken = new Set<JSONSchema7Definition>(choice);
+        return choice.every(({ oneOf = [] }) => oneOf.filter((member) => taken.has(member)).length < 2);
+      });
     return tooMany ? undefined : choices;
   };
   // `entry` and the subschemas data meeting it always meets, its `allOf` members and followed `$ref`s, theirs included
@@ -1449,23 +1467,28 @@ function mustHoldIn(
     // evaluates any
     const closed = schema.additionalProperties === false;
     const holding = closed ? [schema] : inPlaceResolved([schema], resolve);
-    // A key only `oneOf` members, or the subschemas they apply in place, declare is unevaluated where data makes another
-    // choice, since it then fails them. A choice evaluates what its own subschemas apply in place but for the members
-    // of a `oneOf`, of which it makes its own. Past `MOST_CHOICES` every key is read as evaluated, see `choicesOf()`
+    // A choice evaluates what the object applies in place, of a `oneOf` beside the subschemas it meets only the member it
+    // took, since data making it fails the others, and none where that member is `true`. A `oneOf` beside none of them,
+    // as one under an `anyOf` member it didn't take, counts in full. Past `MOST_CHOICES` every key is read as evaluated,
+    // see `choicesOf()`
     const mostEvaluated = (names: readonly string[]) => {
       const choices = closed ? [holding] : choicesOf([schema]);
       if (closed || choices === undefined) {
         return mostHeld(names, choices ?? [[schema]]);
       }
-      const inOneOf = new Set(
-        holding.flatMap(({ oneOf = [] }) => inPlaceResolved(oneOf.filter(isSchemaObject), resolve)),
-      );
-      const outside = holding.filter((subschema) => !inOneOf.has(subschema));
-      return mostHeld(names, choices, (choice, name) =>
-        [...choice.flatMap(({ oneOf: _, ...rest }) => withInPlaceSubschemas(rest)), ...outside].some((subschema) =>
-          takesKey(subschema, name),
-        ),
-      );
+      const evaluated = new Map<readonly JSONSchema7[], JSONSchema7[]>();
+      const evaluatedBy = (choice: readonly JSONSchema7[]) => {
+        const taken = new Set<JSONSchema7Definition>(choice);
+        const kept: OneOfMembers = (holder) =>
+          taken.has(holder) ? (holder.oneOf ?? []).filter((member) => taken.has(member)) : (holder.oneOf ?? []);
+        return inPlaceResolved([schema], resolve, kept);
+      };
+      return mostHeld(names, choices, (choice, name) => {
+        if (!evaluated.has(choice)) {
+          evaluated.set(choice, evaluatedBy(choice));
+        }
+        return evaluated.get(choice)!.some((subschema) => takesKey(subschema, name));
+      });
     };
     return (
       named.some(gone) ||
@@ -1516,17 +1539,24 @@ function mustHoldIn(
     if (ITEM_KEYWORDS.includes(keyword)) {
       return least > Number(key ?? positions);
     }
-    // The extra keys under `extrasKeyword` of the side not declaring `name` take it where its declaration conflicts with
-    // them
+    // The extra keys under `extrasKeyword` of one side take `name` where the other's declaration conflicts with them,
+    // each declaring side's read in turn
     const extrasTake = (name: string, extrasKeyword: string) => {
-      const declaring = [0, 1].find((side) => declarers(side, name).length > 0);
-      if (declaring === undefined) {
-        return true;
-      }
+      const declaring = [0, 1].filter((side) => declarers(side, name).length > 0);
+      return declaring.length === 0 || declaring.some((side) => extrasTakeFrom(name, extrasKeyword, side));
+    };
+    const extrasTakeFrom = (name: string, extrasKeyword: string, declaring: number) => {
       const extras = sides[1 - declaring];
+      // The `additionalProperties` of either side, or of a subschema it always meets, not declaring the key takes it too
+      const extrasOf = (side: JSONSchema7) =>
+        alwaysMet(side)
+          .filter((subschema) => !takesKey(subschema, name))
+          .flatMap(({ additionalProperties }) => (additionalProperties === undefined ? [] : [additionalProperties]));
+      const otherExtras = extrasOf(extras);
       // An `additionalProperties` takes every key its own schema doesn't declare, whatever its subschemas declare
       const seesOwnOnly = extrasKeyword === 'additionalProperties' && Reflect.get(extras, extrasKeyword) !== undefined;
-      if (seesOwnOnly ? takesKey(extras, name) : declarers(1 - declaring, name).length > 0) {
+      const declaresToo = seesOwnOnly ? takesKey(extras, name) : declarers(1 - declaring, name).length > 0;
+      if (declaresToo && otherExtras.length === 0) {
         return false;
       }
       // An object without extra keys closes the key with its `unevaluatedProperties`, if any, where nothing else it sees
@@ -1534,14 +1564,10 @@ function mustHoldIn(
       const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name), resolve)
         ? Reflect.get(extras, 'unevaluatedProperties')
         : undefined;
-      // The `additionalProperties` of either side, or of a subschema it always meets, not declaring the key takes it too
-      const extrasOf = (side: JSONSchema7) =>
-        alwaysMet(side)
-          .filter((subschema) => !takesKey(subschema, name))
-          .flatMap(({ additionalProperties }) => (additionalProperties === undefined ? [] : [additionalProperties]));
+      // Where the extras side declares the key too, only an `additionalProperties` not seeing that declaration takes it
       const slots = [
         [...declarers(declaring, name).flatMap(propertySlot(name)), ...extrasOf(sides[declaring])],
-        [Reflect.get(extras, extrasKeyword) ?? unevaluated, ...extrasOf(extras)],
+        [...(declaresToo ? [] : [Reflect.get(extras, extrasKeyword) ?? unevaluated]), ...otherExtras],
       ];
       const [declared, extra] = slots.map((slot) =>
         slot.map((subschema) => alongRefs(subschema as JSONSchema7Definition, resolve)),
@@ -2047,7 +2073,7 @@ export function mergeOptionLists(
   };
   const [closing, keeps] = closersOf(closers, keepsOpen);
   // A `$ref` the pair can't follow, one declaring a property outside any followed definition, is read as closing it
-  const unchecked = beside.flatMap(withInPlaceSubschemas);
+  const unchecked = beside.flatMap((schema) => withInPlaceSubschemas(schema));
   const leaves = optionLeaves(resolve);
   const start = leaves.originsOf(first);
   let { lists } = start;
