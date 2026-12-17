@@ -38,8 +38,10 @@ entry. It covers the entries whose `uses` lists `custom-fields`, `custom-widgets
    - theme: `presentation-declares-description-order`, and the entries for the widgets and templates in it.
 
    Prefer the helpers, which follow the plan in every theme. Declare a part in the `presentation` prop only where the
-   component can't follow the plan, such as a third-party input that always draws its own label. Keep what the user saw
-   under v6, and ask them where two ways to draw a part would look different.
+   component can't follow the plan, such as a third-party input that always draws its own label, or the app's own
+   `FieldTemplate` drawing every label beside widgets that draw none, under a theme whose plan leaves the label to the
+   widget, as `field-template-reads-the-presentation-plan` shows. Keep what the user saw under v6, and ask them where
+   two ways to draw a part would look different.
 
 4. Edit the templates first, since a `FieldTemplate` wraps every other component, then the fields, then the widgets.
    Apply all of a component's entries together:

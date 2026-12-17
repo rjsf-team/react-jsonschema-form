@@ -530,6 +530,27 @@ describe('flag: custom components', () => {
       ]);
     });
 
+    it('gives the presentation override for a FieldTemplate reading displayLabel under a theme whose widgets draw the label', () => {
+      const notes = (theme: string | null) =>
+        transformSource(
+          [
+            UTILS,
+            'function T({ displayLabel, label }: FieldTemplateProps) {',
+            '  return displayLabel && label;',
+            '}',
+          ].join('\n'),
+          { file: 'components.tsx', only: ['flag'], theme },
+        ).entries.map(({ note }) => note);
+      expect(notes('mui')).toEqual([expect.stringContaining('under `@rjsf/mui`, whose plan')]);
+      expect(notes('mui')).toEqual([expect.not.stringContaining('errors')]);
+      expect(notes('mantine')).toEqual([
+        expect.stringContaining("lists per theme, adding `errors: 'template'`, in the Form's `presentation.widgets`"),
+      ]);
+      expect(notes(null)).toEqual([expect.stringContaining('`@rjsf/chakra-ui` or `@rjsf/mantine`, whose plan')]);
+      expect(notes(null)).toEqual([expect.stringContaining("adding `errors: 'template'` under `@rjsf/mantine`")]);
+      expect(notes('core')).toEqual([expect.not.stringContaining('presentation.widgets')]);
+    });
+
     it('reports a FieldTemplate’s rawErrors list as deprecated, and a * drawn from required', () => {
       expect(
         reports([
