@@ -1419,14 +1419,16 @@ function mustHoldIn(
         [[entry]],
       );
     };
-    // A schema named twice gives a choice of each member of its `oneOf` twice, but no data takes two at once
+    // A `oneOf` applied twice, named or written out, gives a choice of each member twice, but data meeting two members
+    // of one fails it, whichever copy each is met through
     const choices = entries
       .map(of)
       .reduce(times, [[]])
-      .filter((choice) => {
-        const taken = new Set<JSONSchema7Definition>(choice);
-        return choice.every(({ oneOf = [] }) => oneOf.filter((member) => taken.has(member)).length < 2);
-      });
+      .filter((choice) =>
+        choice.every(
+          ({ oneOf = [] }) => oneOf.filter((member) => choice.some((met) => deepEquals(met, member))).length < 2,
+        ),
+      );
     return tooMany ? undefined : choices;
   };
   // `entry` and the subschemas data meeting it always meets, its `allOf` members and followed `$ref`s, theirs included

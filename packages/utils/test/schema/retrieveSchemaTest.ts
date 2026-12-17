@@ -2928,6 +2928,22 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         { properties: { x: { type: 'number' } } },
         false,
       ],
+      [
+        'a property beside keys a oneOf written out twice lets data hold one of under unevaluatedProperties: false and minProperties',
+        {
+          properties: { x: string },
+          unevaluatedProperties: false,
+          minProperties: 2,
+          allOf: [0, 1].map(() => ({
+            oneOf: [
+              { properties: { a: {} }, required: ['a'] },
+              { properties: { b: {} }, required: ['b'] },
+            ],
+          })),
+        },
+        { properties: { x: { type: 'number' } } },
+        false,
+      ],
       ...(
         [
           ['an anyOf of $refs', { anyOf: named('Size', 'Y') }],
