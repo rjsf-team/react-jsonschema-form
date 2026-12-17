@@ -3059,6 +3059,60 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         },
         false,
       ],
+      ...[false, { type: 'number' }].map((unevaluatedProperties): [string, RJSFSchema, RJSFSchema, boolean] => [
+        `a pattern beside properties the other and an anyOf member of it declare, beside its unevaluatedProperties: ${JSON.stringify(unevaluatedProperties)}, against the extra keys under minProperties`,
+        { patternProperties: { '^x': string }, additionalProperties: string, minProperties: 2 },
+        {
+          properties: { a: {}, b: {} },
+          anyOf: [{ properties: { a: { type: 'number' } } }, { properties: { b: {} } }],
+          patternProperties: { '^x': { type: 'number' } },
+          unevaluatedProperties,
+        } as RJSFSchema,
+        true,
+      ]),
+      ...(
+        [
+          ['a then', { if: { required: ['z'] }, then: { properties: { a: {} } } }, false],
+          ['a dependency schema', { dependencies: { z: { properties: { a: {} } } } }, false],
+          [
+            'an anyOf member requiring a key the field forbids',
+            { anyOf: [{ properties: { a: {} }, required: ['z'] }, { properties: { b: {} } }] },
+            false,
+          ],
+          ['an anyOf member', { anyOf: [{ properties: { a: {} } }, { properties: { b: {} } }] }, true],
+          ['a dependency schema it triggers', { dependencies: { a: { properties: { a: {} } } } }, true],
+          ['a then of an if every object meets', { if: {}, then: { properties: { a: {} } } }, true],
+          ['a then of an if: true', { if: true, then: { properties: { a: {} } } }, true],
+          ['an else', { if: { required: ['z'] }, else: { properties: { a: {} } } }, true],
+        ] as [string, RJSFSchema, boolean][]
+      ).map(([declarer, other, isKept]): [string, RJSFSchema, RJSFSchema, boolean] => [
+        `a pattern beside a property ${declarer} of the other declares, its unevaluatedProperties taking it elsewhere, under minProperties`,
+        {
+          properties: { a: string },
+          patternProperties: { '^x': string },
+          additionalProperties: false,
+          minProperties: 1,
+        },
+        { ...other, patternProperties: { '^x': { type: 'number' } }, unevaluatedProperties: { type: 'number' } },
+        isKept,
+      ]),
+      [
+        'a pattern beside a property a then of the other declares beside more anyOf members than are read, under minProperties',
+        {
+          properties: { a: string },
+          patternProperties: { '^x': string },
+          additionalProperties: false,
+          minProperties: 1,
+        },
+        {
+          if: { required: ['z'] },
+          then: { properties: { a: {} } },
+          anyOf: Array.from({ length: 65 }, () => ({})),
+          patternProperties: { '^x': { type: 'number' } },
+          unevaluatedProperties: { type: 'number' },
+        },
+        true,
+      ],
     ])(
       "keeps an allOf entry's pair conflicting over %s only where data can go without",
       (_, own, other, isKept, beside) => {
@@ -3069,6 +3123,11 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
         expect(retrieveSchema({ validator: testValidator }, field, root).oneOf).toHaveLength(isKept ? 2 : 1);
       },
     );
+    it("reads an allOf entry's pair beside a required that isn't a list", () => {
+      const own = { required: true, properties: { q: string } } as unknown as RJSFSchema;
+      const other: RJSFSchema = { properties: { q: { type: 'number' } } };
+      expect(optionsOf(under.allOf([own], [other, { title: 'any' }]))).toHaveLength(2);
+    });
     it("keeps an allOf entry's pair where two oneOfs written alike name different definitions in their own resources", () => {
       const resource = (id: string, a: RJSFSchema, b: RJSFSchema): RJSFSchema => ({
         $id: `https://example.com/${id}/root.json`,

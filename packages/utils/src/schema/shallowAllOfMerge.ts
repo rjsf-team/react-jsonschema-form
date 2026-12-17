@@ -1572,6 +1572,32 @@ function mustHoldIn(
   // Each side and the subschemas it applies in place, whose keys data meeting the side can hold too
   const seen = sides.map((side) => inPlaceResolved([side], resolve));
   const declarers = (side: number, name: string) => seen[side].filter((subschema) => takesKey(subschema, name));
+  // The choices data meeting each side can make beside the subschemas the other always meets, see `choicesOf()`: none
+  // requiring a key one of them can't hold
+  const choicesBeside = sides.map((side, index) =>
+    choicesOf([side])?.filter((choice) => {
+      const met = [...choice, ...alwaysMet(sides[1 - index])];
+      return choice.every(({ required }) => !Array.isArray(required) || required.every((name) => canHold(met, name)));
+    }),
+  );
+  // Whether a `then`, `else` or dependency schema of `side` declares `name` where data can trigger it: a `then` where the
+  // keys its `if` requires can be held beside the other side, a dependency where its own key can. shortcut: an `if` is
+  // read only for its own `required`; upgrade if a pair one forces otherwise is offered
+  const triggers = (side: number, name: string) => {
+    const met = [...alwaysMet(sides[1 - side]), ...alwaysMet(sides[side])];
+    const holds = (keys: unknown) => !Array.isArray(keys) || keys.every((needed) => canHold(met, needed));
+    const declares = (branch: unknown) =>
+      isSchemaObject(branch) && inPlaceResolved([branch], resolve).some((subschema) => takesKey(subschema, name));
+    return seen[side].some(
+      (subschema) =>
+        (declares(subschema.then) && holds(isSchemaObject(subschema.if) ? subschema.if.required : undefined)) ||
+        declares(subschema.else) ||
+        [subschema.dependencies, Reflect.get(subschema, 'dependentSchemas')].some(
+          (map) =>
+            isObject(map) && Object.entries(map).some(([trigger, branch]) => declares(branch) && holds([trigger])),
+        ),
+    );
+  };
   return (keyword: string, key?: string): boolean => {
     if (ITEM_KEYWORDS.includes(keyword)) {
       return least > Number(key ?? positions);
@@ -1582,38 +1608,55 @@ function mustHoldIn(
       const declaring = [0, 1].filter((side) => declarers(side, name).length > 0);
       return declaring.length === 0 || declaring.some((side) => extrasTakeFrom(name, extrasKeyword, side));
     };
+    // The `additionalProperties` of either side, or of a subschema it always meets, not declaring the key takes it too
+    const extrasOf = (side: JSONSchema7, name: string) =>
+      alwaysMet(side)
+        .filter((subschema) => !takesKey(subschema, name))
+        .flatMap(({ additionalProperties }) => (additionalProperties === undefined ? [] : [additionalProperties]));
     const extrasTakeFrom = (name: string, extrasKeyword: string, declaring: number) => {
       const extras = sides[1 - declaring];
-      // The `additionalProperties` of either side, or of a subschema it always meets, not declaring the key takes it too
-      const extrasOf = (side: JSONSchema7) =>
-        alwaysMet(side)
-          .filter((subschema) => !takesKey(subschema, name))
-          .flatMap(({ additionalProperties }) => (additionalProperties === undefined ? [] : [additionalProperties]));
-      const otherExtras = extrasOf(extras);
-      // An `additionalProperties` takes every key its own schema doesn't declare, whatever its subschemas declare
+      // An `additionalProperties` takes every key its own schema doesn't declare, whatever its subschemas declare. Data
+      // makes one of the extras side's choices, or triggers a declaration beside it (see `triggers()`), so the key is
+      // taken only where each choice it can make takes it and it triggers none. Past `MOST_CHOICES`, any subschema the
+      // side applies in place declaring it counts
       const seesOwnOnly = extrasKeyword === 'additionalProperties' && Reflect.get(extras, extrasKeyword) !== undefined;
-      const declaresToo = seesOwnOnly ? takesKey(extras, name) : declarers(1 - declaring, name).length > 0;
+      const triggered = !seesOwnOnly && triggers(1 - declaring, name);
+      const declaresToo = seesOwnOnly
+        ? [takesKey(extras, name)]
+        : (choicesBeside[1 - declaring]?.map(
+            (choice) => triggered || choice.some((subschema) => takesKey(subschema, name)),
+          ) ?? [declarers(1 - declaring, name).length > 0]);
+      return [...new Set(declaresToo)].every((declares) => extrasTakeWith(name, extrasKeyword, declaring, declares));
+    };
+    const extrasTakeWith = (name: string, extrasKeyword: string, declaring: number, declaresToo: boolean) => {
+      const extras = sides[1 - declaring];
+      const otherExtras = extrasOf(extras, name);
       if (declaresToo && otherExtras.length === 0) {
         return false;
       }
       // An object without extra keys closes the key with its `unevaluatedProperties`, if any, where nothing else it sees
-      // evaluates the key
-      const unevaluated = rejects(extras, (subschema) => takesKey(subschema, name), resolve)
-        ? Reflect.get(extras, 'unevaluatedProperties')
-        : undefined;
+      // evaluates the key, an `if` declaring it included
+      const unevaluated =
+        seenBy(extras, resolve)?.some(
+          (subschema) => !seen[1 - declaring].includes(subschema) && takesKey(subschema, name),
+        ) === false
+          ? Reflect.get(extras, 'unevaluatedProperties')
+          : undefined;
       // Where the extras side declares the key too, only an `additionalProperties` not seeing that declaration takes it.
       // Only a declaration data always meets is read, since data can avoid an `anyOf` member or `then` declaring the key,
-      // unless an `unevaluatedProperties` it always meets takes the key there, where every declaration is read.
+      // unless an `unevaluatedProperties` it always meets takes the key there, as it does where no subschema data always
+      // meets declares the key, and every declaration is read.
       // shortcut: one every member declares alike isn't read either, which offers the pair, and beside such an
       // `unevaluatedProperties` the declarations are read as taken; upgrade if a pair either misreads is reported
       const met = alwaysMet(sides[declaring]);
-      const avoidable = met.every((subschema) => Reflect.get(subschema, 'unevaluatedProperties') === undefined);
+      const metDeclaring = met.filter((subschema) => takesKey(subschema, name));
+      const avoidable =
+        metDeclaring.length > 0 ||
+        met.every((subschema) => Reflect.get(subschema, 'unevaluatedProperties') === undefined);
       const slots = [
         [
-          ...(avoidable ? met.filter((subschema) => takesKey(subschema, name)) : declarers(declaring, name)).flatMap(
-            propertySlot(name),
-          ),
-          ...extrasOf(sides[declaring]),
+          ...(avoidable ? metDeclaring : declarers(declaring, name)).flatMap(propertySlot(name)),
+          ...extrasOf(sides[declaring], name),
         ],
         [...(declaresToo ? [] : [Reflect.get(extras, extrasKeyword) ?? unevaluated]), ...otherExtras],
       ];
