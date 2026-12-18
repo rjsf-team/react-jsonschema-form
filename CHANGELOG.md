@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/validator-cfworker
+
+- Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)
+
 # 7.0.0-beta.5 (2026-12-17)
 
 - **Upgrade codemod:** a bare v6 `Form` type becomes `FormRef<any>` and type-checks, the `@rjsf` imports a rewrite leaves unused are removed, v6's `constIsAjvDataReference` import becomes `constIsDataReference()`, and an exact pin on a 6.x before 6.11.1 is reported, since the upgrade guide starts from the latest 6.x
