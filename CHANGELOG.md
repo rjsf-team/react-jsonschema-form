@@ -7,6 +7,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/core
+
+- Fix an array field holding items while the branch of its `if` lists only values that are no array, such as `then: { enum: ['a'] }` beside `if: { minItems: 1 }`, rendering a select of those values in place of its items ([#PRNUM](https://github.com/rjsf-team/react-jsonschema-form/pull/PRNUM), [#6232](https://github.com/rjsf-team/react-jsonschema-form/issues/6232))
+
+## @rjsf/utils
+
+- Fix `keepsOwnFields()` returning false for an array holding items while the branch of its `if` lists only values that are no array, where a field with no data takes that branch too ([#PRNUM](https://github.com/rjsf-team/react-jsonschema-form/pull/PRNUM), [#6232](https://github.com/rjsf-team/react-jsonschema-form/issues/6232))
+
 ## @rjsf/validator-cfworker
 
 - Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)

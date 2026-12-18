@@ -106,6 +106,13 @@ describe('keepsOwnFields()', () => {
     expect(keepsOwnFields(retrieved, schemaUtils, { k: 'x' })).toBe(true);
     expect(keepsOwnFields(retrieved, schemaUtils)).toBe(false);
   });
+  it('is true for an array holding items while its branch, which no data takes too, lists only strings (#6232)', () => {
+    const schema: RJSFSchema = { type: 'array', items: { type: 'string' }, if: { minItems: 1 }, then: { enum: ['a'] } };
+    const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
+    const retrieved = schemaUtils.retrieveSchema(schema, ['x']);
+    expect(keepsOwnFields(retrieved, schemaUtils, ['x'])).toBe(true);
+    expect(keepsOwnFields(retrieved, schemaUtils)).toBe(false);
+  });
   it.each(besideAnyOf)('is true for an object with %s while it holds the listed value', (_, schema) => {
     const schemaUtils = createSchemaUtils({ validator: miniValidator() }, schema);
     const keepsFor = (data: unknown) => keepsOwnFields(schemaUtils.retrieveSchema(schema, data), schemaUtils, data);
