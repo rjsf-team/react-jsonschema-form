@@ -476,55 +476,52 @@ describe.each([
 });
 
 describe('submit validation of a dynamic dependency (#4866)', () => {
-  it('reports only the errors of the selected dependency option', async () => {
-    const schema: RJSFSchema = {
-      title: 'Test form',
-      type: 'object',
-      required: ['reason_held'],
-      properties: {
-        reason_held: {
-          type: 'object',
-          title: 'Reason Held',
-          required: ['options'],
-          properties: {
-            options: {
-              type: 'string',
-              title: 'Select Reason',
-              enum: ['Warrant', 'Misdemeanor Probable Cause'],
-            },
+  const makeSchema = (optionsEnum = ['Warrant', 'Misdemeanor Probable Cause']): RJSFSchema => ({
+    title: 'Test form',
+    type: 'object',
+    required: ['reason_held'],
+    properties: {
+      reason_held: {
+        type: 'object',
+        title: 'Reason Held',
+        required: ['options'],
+        properties: {
+          options: {
+            type: 'string',
+            title: 'Select Reason',
+            enum: optionsEnum,
           },
-          dependencies: {
-            options: {
-              oneOf: [
-                {
-                  properties: {
-                    options: { enum: ['Misdemeanor Probable Cause'] },
-                    synopsis: { type: 'string', title: 'Synopsis' },
-                  },
-                  required: ['synopsis'],
+        },
+        dependencies: {
+          options: {
+            oneOf: [
+              {
+                properties: {
+                  options: { enum: ['Misdemeanor Probable Cause'] },
+                  synopsis: { type: 'string', title: 'Synopsis' },
                 },
-                {
-                  properties: {
-                    options: { enum: ['Warrant'] },
-                    reason_held_detail: {
-                      type: 'string',
-                      title: 'Reason held detail',
-                      enum: [
-                        'Failure to Appear',
-                        'Abscond/Runaway',
-                        'Failed Court Order Program',
-                        'Probation Violation',
-                      ],
-                    },
+                required: ['synopsis'],
+              },
+              {
+                properties: {
+                  options: { enum: ['Warrant'] },
+                  reason_held_detail: {
+                    type: 'string',
+                    title: 'Reason held detail',
+                    enum: ['Failure to Appear', 'Abscond/Runaway', 'Failed Court Order Program', 'Probation Violation'],
                   },
-                  required: ['reason_held_detail'],
                 },
-              ],
-            },
+                required: ['reason_held_detail'],
+              },
+            ],
           },
         },
       },
-    };
+    },
+  });
+  const schema = makeSchema();
+
+  it('reports only the errors of the selected dependency option', async () => {
     const { node, onSubmit, onError } = createFormComponent({
       schema,
       initialFormData: { reason_held: { options: 'Misdemeanor Probable Cause' } },
@@ -536,6 +533,63 @@ describe('submit validation of a dynamic dependency (#4866)', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledTimes(1);
     expect(errorListMessages(node)).toEqual(["must have required property 'Synopsis'"]);
+  });
+
+  it('reports only the errors of the other dependency option when it is selected', async () => {
+    const { node, onSubmit, onError } = createFormComponent({
+      schema,
+      initialFormData: { reason_held: { options: 'Warrant' } },
+      noHtml5Validate: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(errorListMessages(node)).toEqual(["must have required property 'Reason held detail'"]);
+  });
+
+  it('submits when the selected dependency option is valid', async () => {
+    const formData = { reason_held: { options: 'Misdemeanor Probable Cause', synopsis: 'Details' } };
+    const { node, onSubmit, onError } = createFormComponent({
+      schema,
+      initialFormData: formData,
+      noHtml5Validate: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.lastCall?.[0].formData).toEqual(formData);
+  });
+
+  it('keeps the dependency constraint when no option matches', async () => {
+    const unmatched = makeSchema(['Warrant', 'Misdemeanor Probable Cause', 'Other']);
+    const { node, onSubmit, onError } = createFormComponent({
+      schema: unmatched,
+      initialFormData: { reason_held: { options: 'Other' } },
+      noHtml5Validate: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(errorListMessages(node)).toContain("'Reason Held' must match exactly one schema in oneOf");
+  });
+
+  it('does not apply the dependency when its key is absent', async () => {
+    const { node, onError } = createFormComponent({
+      schema,
+      initialFormData: { reason_held: {} },
+      noHtml5Validate: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(errorListMessages(node)).toEqual(["must have required property 'Select Reason'"]);
   });
 });
 
