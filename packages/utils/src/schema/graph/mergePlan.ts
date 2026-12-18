@@ -2570,27 +2570,24 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     }
     let next = withoutList(part, ANY_OF_KEY, anyOf !== undefined);
     next = withoutList(next, ONE_OF_KEY, oneOf !== undefined);
+    const validOptions = (list: Provider<S> | undefined, keyword: 'anyOf' | 'oneOf') =>
+      this.policy.keepsUnmatchedDependencyLists && list !== undefined
+        ? this.graph
+            .subschemas(list.node.id, keyword)
+            .filter(
+              ([, option]) =>
+                this.read(validRead(this.context, targetOf(this.graph, option), this.graph.rawRoot)) === true,
+            ).length
+        : 0;
     if (anyOf !== undefined) {
-      const valid =
-        this.policy.keepsUnmatchedDependencyLists &&
-        this.read(validRead(this.context, targetOf(this.graph, anyOf.id), this.graph.rawRoot)) === true;
-      this.keepList(ANY_OF_KEY, anyOfList, key, !valid);
+      this.keepList(ANY_OF_KEY, anyOfList, key, validOptions(anyOfList, ANY_OF_KEY) === 0);
       const keyed = declaredProperties(this.graph, anyOf.id, key).length > 0;
       next = mergeBranch(next, keyed ? withoutProperty(anyOf.option, key) : anyOf.option, 'b', anyOf.id);
     }
     if (oneOf === undefined) {
       return next;
     }
-    const validCount =
-      this.policy.keepsUnmatchedDependencyLists && oneOfList !== undefined
-        ? this.graph
-            .subschemas(oneOfList.node.id, ONE_OF_KEY)
-            .filter(
-              ([, option]) =>
-                this.read(validRead(this.context, targetOf(this.graph, option), this.graph.rawRoot)) === true,
-            ).length
-        : 0;
-    this.keepList(ONE_OF_KEY, oneOfList, key, validCount !== 1);
+    this.keepList(ONE_OF_KEY, oneOfList, key, validOptions(oneOfList, ONE_OF_KEY) !== 1);
     return mergeBranch(next, oneOf.option, 'b', oneOf.id);
   }
 

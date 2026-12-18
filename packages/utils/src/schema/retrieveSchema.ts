@@ -997,6 +997,7 @@ function viewFinisher<S extends StrictRJSFSchema, F extends FormContextType>(
   holdsNoExtraKey?: (data: unknown) => boolean,
   option?: S,
   optionPath?: string,
+  forValidation = false,
 ): (data: unknown) => S {
   const { graph } = field;
   const describesExtraKeys = (schema: S) => EXTRA_KEY_KEYWORDS.some((keyword) => Object.hasOwn(schema, keyword));
@@ -1005,9 +1006,10 @@ function viewFinisher<S extends StrictRJSFSchema, F extends FormContextType>(
   // field renders
   const extraKeyOption = optionDescribesKeys && !describesExtraKeys(merged) ? optionPath : undefined;
   return (data) => {
-    const stubbed = holdsNoExtraKey
-      ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
-      : fieldSchema;
+    const stubbed =
+      holdsNoExtraKey && !forValidation
+        ? stubExistingAdditionalProperties<unknown, S, F>(context, merged, graph.rawRoot, data, option, extraKeyOption)
+        : fieldSchema;
     if (holdsNoExtraKey && !optionDescribesKeys && !holdsNoExtraKey(data)) {
       const extraKeyword = additionalPropertiesKeywordName<S>(merged);
       // `stubExistingAdditionalProperties()` always sets the stubs' `properties`
@@ -1342,6 +1344,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     holdsNoExtraKey,
     option,
     xxxOf && `${xxxOf.key}[${selectedOption}]`,
+    forValidation,
   );
   const view = finish(data);
   const resolvedOptions = resolveOptions && OPTION_KEYWORDS.some((keyword) => Array.isArray(merged[keyword]));
