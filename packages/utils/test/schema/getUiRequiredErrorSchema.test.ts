@@ -2381,7 +2381,9 @@ describe('getUiRequiredErrorSchema()', () => {
       const uiSchema: UiSchema = { p: { anyOf: [{ anyOf: [{ q: { 'ui:required': true } }] }] } };
       const missing = [".p.q must have required property 'q'"];
       expect(errorsFor(schema, uiSchema, { p: {} }, undefined, onTypes('object', 'number', 'object'))).toEqual(missing);
-      expect(errorsFor(schema, uiSchema, { p: {} }, undefined, onTypes('object', 'object', 'number'))).toEqual([]);
+      // With the option's own field on `object`, that field renders `q`, which both declare, with the shown option's
+      // entry merged over its own, whatever type the shown option's field is on
+      expect(errorsFor(schema, uiSchema, { p: {} }, undefined, onTypes('object', 'object', 'number'))).toEqual(missing);
     });
 
     it("reports an empty field from the `ui:required` of an option offering options of its own, which the option shown there doesn't override", () => {
@@ -2518,11 +2520,15 @@ describe('getUiRequiredErrorSchema()', () => {
       expect(errorsFor(zBesideOption(qOption), { anyOf: [{ z: { 'ui:required': true } }] })).toEqual([]);
     });
 
-    it('reports a property the object and its option both declare from either entry, as each field renders it', () => {
+    it("reports a property the object and its option both declare from the option's entry merged over the object's, which the object's field renders it with (#6223)", () => {
       expect(errorsFor(zBesideOption(zAndQOption), { z: { 'ui:required': true }, anyOf: [{ q: {} }] })).toEqual(
         missingZ,
       );
       expect(errorsFor(zBesideOption(zAndQOption), { anyOf: [{ z: { 'ui:required': true } }] })).toEqual(missingZ);
+      // The option's entry wins, as the field's label shows no `*`
+      expect(
+        errorsFor(zBesideOption(zAndQOption), { z: { 'ui:required': true }, anyOf: [{ z: { 'ui:required': false } }] }),
+      ).toEqual([]);
     });
   });
 });

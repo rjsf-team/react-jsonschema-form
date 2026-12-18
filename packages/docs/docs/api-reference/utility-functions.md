@@ -1903,6 +1903,29 @@ It is named through `aria-labelledby` by a label a `FieldTemplate` draws, since 
 
 - FieldPresentation: The selector's plan, with no control when the field has none on screen
 
+### getSharedOptionProperties\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Returns what the `anyOf`/`oneOf` option shown beside an object's own field says of each property both declare.
+The object's field renders such a property once, met with the option's declaration of it, and the option's field leaves it out.
+For each one it gives the uiSchema entry the property renders with and whether the option requires it.
+The entry is the option's entry, with its `ui:definitions` entry merged beneath it, merged over the object's entry, so the option's annotations win as a `then`'s do, or the object's entry alone where the option adds nothing to it.
+A `ui:enumNames` array names the values of the list it was written beside, so where the property offers another list, as one the option narrows, each of the object's names and the option's moves onto its own value, and a value neither names is left unnamed.
+`ObjectField`, a `LayoutGridField` cell, the field titles of validation errors, [`getUiRequiredErrorSchema()`](#getuirequirederrorschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) and `getDefaultFormState()` all read a shared property's entry through it, so the property is titled, required, labelled and filled alike in each.
+The entry stays the same object while what it is built from does, for each `schemaUtils` it is asked with, so a field can keep its memo by it.
+
+#### Parameters
+
+- schema: S - The object's schema, retrieved for its data, offering the options
+- uiSchema: UiSchema&lt;T, S, F> | undefined - The object's uiSchema
+- option: unknown - The option shown, with its own `$ref` resolved
+- index: number - The option's index in the list
+- registry: SharedOptionPropertiesRegistry&lt;T, S, F> - The form's `rootSchema`, its `uiSchemaDefinitions`, and a `schemaUtils` whose `retrieveSchema()` retrieves a schema for its data
+- [formData]: unknown - The object's data, which a property's nested objects are retrieved with to lay labels out on
+
+#### Returns
+
+- ReadonlyMap&lt;string, SharedOptionProperty&lt;T, S, F>> | undefined: Each property both declare, by name, with its `uiSchema` entry and whether the option `required`s it, or `undefined` where the object offers no options or the option is no schema
+
 ### getStaticItemsUiSchema\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns the plain-object form of `uiSchema.items` that applies at tuple position `index`, or `undefined` when `uiSchema.items` cannot be resolved without more context than the caller has.

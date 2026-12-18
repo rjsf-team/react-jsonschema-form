@@ -1,6 +1,7 @@
 import type { FocusEvent } from 'react';
 import { memo, use, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  getSharedOptionProperties,
   ADDITIONAL_PROPERTY_FLAG,
   enumOptionsIsDisabled,
   getByPath,
@@ -72,7 +73,6 @@ import {
   HELD_CONTAINER,
   namesSelectOrRadio,
   ownValueRejectedAt,
-  sharedOptionProperties,
   resolveStringFieldWidget,
   showsOwnHeadingWithoutPlan,
   storedValue,
@@ -533,7 +533,7 @@ export default function ObjectField<
   const sharedWithOption = useMemo(
     () =>
       shownOption &&
-      sharedOptionProperties<T, S, F>(
+      getSharedOptionProperties<T, S, F>(
         schema,
         uiSchema,
         shownOption.option,

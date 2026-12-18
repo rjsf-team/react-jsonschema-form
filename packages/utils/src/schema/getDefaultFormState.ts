@@ -37,6 +37,8 @@ import getRenderedOptionUiSchema from '../getRenderedOptionUiSchema.ts';
 import getSchemaOwnTypes from '../getSchemaOwnTypes.ts';
 import getSchemaType from '../getSchemaType.ts';
 import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
+import getSharedOptionProperties from '../getSharedOptionProperties.ts';
+import type { SharedOptionProperty } from '../getSharedOptionProperties.ts';
 import getStaticItemsUiSchema from '../getStaticItemsUiSchema.ts';
 import getUiOptions from '../getUiOptions.ts';
 import { getFieldTypeForUiSchema } from '../getWidget.tsx';
@@ -139,7 +141,7 @@ import isMultiSelect from './isMultiSelect.ts';
 import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import { allowsNoValueOfAny } from './omitExtraData.ts';
 import { resolveDeclaredConstantOptions } from './resolveConstantOptions.ts';
-import {
+import retrieveSchema, {
   dependencyOption,
   fieldOf,
   fieldTypeSchema,
@@ -2646,27 +2648,30 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
 }
 
 /** Returns the uiSchema `optionUiSchema` an object's option is folded with, where the option has an entry of its own,
- * with the object's `uiSchema` entry of each key the object declares itself and the option doesn't: `ObjectField`
- * renders those keys beside the option with the object's uiSchema, and the option's field only the keys it declares
+ * with the object's `uiSchema` entry of each key the object declares itself and the option doesn't, and the entry
+ * `shared` gives each key both declare: `ObjectField` renders those keys beside the option with those entries, and the
+ * option's field only the keys it alone declares
  */
 function withOwnPropertyEntries<T, S extends StrictRJSFSchema, F extends FormContextType>(
   optionUiSchema: UiSchema<T, S, F> | undefined,
   uiSchema: UiSchema<T, S, F>,
   ownProperties: S['properties'],
   optionProperties: S['properties'],
+  shared: ReadonlyMap<string, SharedOptionProperty<T, S, F>> | undefined,
 ): UiSchema<T, S, F> | undefined {
-  const keys = Object.keys(ownProperties ?? {}).filter(
-    (name) =>
-      Object.hasOwn(uiSchema, name) &&
-      Reflect.get(uiSchema, name) !== undefined &&
-      !(optionProperties && Object.hasOwn(optionProperties, name)),
-  );
-  if (keys.length === 0) {
+  const entries = Object.keys(ownProperties ?? {}).flatMap((name): [string, unknown][] => {
+    const entry: unknown =
+      optionProperties && Object.hasOwn(optionProperties, name)
+        ? shared?.get(name)?.uiSchema
+        : Object.hasOwn(uiSchema, name) && Reflect.get(uiSchema, name);
+    return entry === undefined || entry === false ? [] : [[name, entry]];
+  });
+  if (entries.length === 0) {
     return optionUiSchema;
   }
   const withEntries: UiSchema<T, S, F> = optionUiSchema ? { ...optionUiSchema } : {};
-  for (const name of keys) {
-    setOwn(withEntries, name, Reflect.get(uiSchema, name));
+  for (const [name, entry] of entries) {
+    setOwn(withEntries, name, entry);
   }
   return withEntries;
 }
@@ -2718,12 +2723,28 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
       : optionUiSchema;
   let uiSchema = withoutFieldOptions<T, S, F>(renderedUiSchema, props.uiSchema, key);
   if (rendersOwnField && props.uiSchema && optionUiSchema !== props.uiSchema) {
-    uiSchema = withOwnPropertyEntries<T, S, F>(
-      uiSchema,
-      props.uiSchema,
-      mergedSchemaOf<S, F>(context, view).properties,
-      retrievedOption?.().properties,
-    );
+    const merged = mergedSchemaOf<S, F>(context, view);
+    const option = retrievedOption?.();
+    // The object's field renders a key both declare with the entry `getSharedOptionProperties()` gives it, so it is
+    // filled by that entry too. Read against the object as merged here, whose own declaration of such a key lays out
+    // only the labels in the entry, which the fill doesn't read
+    const shared =
+      option &&
+      getSharedOptionProperties<T, S, F>(
+        merged,
+        props.uiSchema,
+        option,
+        index,
+        {
+          rootSchema,
+          uiSchemaDefinitions: props.uiSchemaDefinitions,
+          schemaUtils: {
+            retrieveSchema: (each: S, data?: T) => retrieveSchema<T, S, F>(context, each, rootSchema, data),
+          },
+        },
+        props.rawFormData,
+      );
+    uiSchema = withOwnPropertyEntries<T, S, F>(uiSchema, props.uiSchema, merged.properties, option?.properties, shared);
   }
   if (initialValue !== undefined && getUiOptions<T, S, F>(uiSchema).initialValue === undefined) {
     const carrying: UiSchema<T, S, F> = uiSchema ? { ...uiSchema } : {};
