@@ -2151,6 +2151,18 @@ describe('StringField', () => {
           formOf({ type: 'array', items: { type: 'string' }, if: { minItems: 1 }, then: lists(['a'], ['b']) });
           expect(offered()).toEqual(['["a"]', '["b"]']);
         });
+        it('keeps the items of an array it holds where that branch lists only strings (#6232)', async () => {
+          const { onChange } = formOf(
+            { type: 'array', items: { type: 'string' }, if: { minItems: 1 }, then: { enum: ['a'] } },
+            ['x'],
+          );
+          expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+          const item = screen.getByRole('textbox');
+          expect(item).toHaveValue('x');
+          await user.type(item, 'y');
+          expect(item).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: ['xy'] }, 'root_p_0');
+        });
         it.each<[string, RJSFSchema]>([
           ['an enum', listsA],
           ['an enum of an allOf', { allOf: [listsA] }],

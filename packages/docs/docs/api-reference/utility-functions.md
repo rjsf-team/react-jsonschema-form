@@ -2581,7 +2581,7 @@ Joins the class names of one element into its `className`, leaving out the condi
 
 Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it starts with, its own or those of the `anyOf`/`oneOf` options beside it, since a select would take the focus from the one typed into.
 One with no fields while its data takes that branch, such as where only the other branch gives them, shows its value only in a select, as does a field of several types whose list holds no object or array while it holds none either.
-One it holds is a value no listed constant is, so its fields keep it, as they would be overwritten by typing.
+One it holds while the list holds no object or array is a value no listed constant is, whichever branch a field with no data takes, so its fields keep it, as they would be overwritten by typing.
 
 #### Parameters
 
