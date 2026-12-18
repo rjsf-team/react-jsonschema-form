@@ -34,7 +34,7 @@ import isObject, { isSchemaObject } from '../../isObject.ts';
 import isPlainObject from '../../isPlainObject.ts';
 import logOnce from '../../logOnce.ts';
 import { getByPath } from '../../pathUtils.ts';
-import { MERGED_REFS_KEY } from '../../schemaMarkers.ts';
+import { DISPUTED_KEY, MERGED_REFS_KEY } from '../../schemaMarkers.ts';
 import setOwn from '../../setOwn.ts';
 import toConstant from '../../toConstant.ts';
 import type { CustomMergeAllOf, FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../types.ts';
@@ -48,12 +48,13 @@ import shallowAllOfMerge, {
   isRefPair,
   mergedPair,
   mergeOptionLists,
+  withoutConflicts,
   markedAs,
   sourcesOfOption,
   takesKey,
   withoutInPlaceKeys,
 } from '../shallowAllOfMerge.ts';
-import type { KeepsOpen, ResolveRef } from '../shallowAllOfMerge.ts';
+import type { GoneWithout, KeepsOpen, ResolveRef } from '../shallowAllOfMerge.ts';
 import KeyedMemo from './keyedMemo.ts';
 import type { NodeId, ObjectNode, SchemaGraph, SchemaNode } from './parseSchemaGraph.ts';
 import { booleanSchema, schemaFrom } from './schemaFrom.ts';
@@ -1423,8 +1424,8 @@ function meetsNothing(
   );
 }
 
-/** Returns the option two `allOf` members' `left` and `right` merge to, or undefined for a pair the merge rejects or, as
- * in the lists both hold, whose constraints no data meets
+/** Returns the option two `allOf` members' `left` and `right` merge to, without what conflicts in `right` that data
+ * can go without, or undefined for a pair whose constraints no data meets, as in the lists both hold
  */
 function conjoinedPair(
   left: JSONSchema7Definition,
@@ -1433,9 +1434,18 @@ function conjoinedPair(
   unchecked: readonly JSONSchema7[],
   resolve?: ResolveRef,
 ): JSONSchema7Definition | undefined {
-  return meetsNothing(left, right, resolve, [])
-    ? undefined
-    : mergedPair(left, right, outside, unchecked, resolve, conjoinedPair);
+  if (meetsNothing(left, right, resolve, [])) {
+    return undefined;
+  }
+  // What one merge of the pair goes without the others are checked against too
+  const gone: GoneWithout = [];
+  const pair = mergedPair(left, right, outside, unchecked, resolve, conjoinedPair, false, gone);
+  if (pair !== undefined || !isObject(left) || !isObject(right)) {
+    return pair;
+  }
+  // The merge rejects a conflict over a property data can leave out too, so the pair is merged again without those
+  const rest = withoutConflicts(left, right, outside, [], [[]], gone, resolve);
+  return rest === right ? undefined : mergedPair(left, rest, outside, unchecked, resolve, conjoinedPair, false, gone);
 }
 
 /** Returns the schemas beside the `keyword` lists of `schemas` that can close a property of a pair of their options:
@@ -1955,9 +1965,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     const ref = writtenRef(node.raw);
     if (ref !== undefined) {
       Reflect.set(schema, RJSF_REF_KEY, ref);
-      const refs: unknown = Reflect.get(node.raw, MERGED_REFS_KEY);
-      if (refs !== undefined) {
-        Reflect.set(schema, MERGED_REFS_KEY, refs);
+      for (const marker of [MERGED_REFS_KEY, DISPUTED_KEY]) {
+        const value: unknown = Reflect.get(node.raw, marker);
+        if (value !== undefined) {
+          Reflect.set(schema, marker, value);
+        }
       }
     }
     let part: Part<S> = { schema, chains: [keywords] };

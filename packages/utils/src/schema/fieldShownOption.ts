@@ -1,4 +1,3 @@
-import { UI_DEFINITION_ORIGIN_KEY } from '../constants.ts';
 import { TranslatableString } from '../enums.ts';
 import { fieldPathFromList } from '../fieldPath.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
@@ -7,7 +6,7 @@ import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import mergeObjects from '../mergeObjects.ts';
-import { definitionRef, definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
+import { definitionRef, definitionRefs, entryAsWritten, mergeOptionDefinitions } from '../resolveUiSchema.ts';
 import type {
   FieldPathList,
   FormContextType,
@@ -225,15 +224,6 @@ export function withOptionListEntries<
   const copy = [...entries];
   optionListEntries.set(copy, { declaration, entries: optionEntries });
   return copy;
-}
-
-/** Returns the uiSchema entry `entry` as it was before `resolveUiSchema()` merged `ui:definitions` entries under it, which
- * for a merged option are those of every option it was built from
- */
-function entryAsWritten(entry: unknown): unknown {
-  return isObject(entry) && UI_DEFINITION_ORIGIN_KEY in entry
-    ? entryAsWritten((entry[UI_DEFINITION_ORIGIN_KEY] as { local: unknown }).local)
-    : entry;
 }
 
 /** Returns, for each option `view`, a field's schema `retrieveSchema()` handed out, offers, the title of an option a

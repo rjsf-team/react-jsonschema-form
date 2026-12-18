@@ -4874,22 +4874,197 @@ describe('option selection as form state', () => {
       ]);
     });
 
-    it("renders an allOf pair whose definitions conflict without the ui:definitions entry of the entry's option", () => {
+    it.each([
+      ['two', []],
+      ['three', [{ oneOf: [{ title: 'Z', properties: { z: string } }] }]],
+    ])(
+      "leaves out what an allOf entry's ui:definitions entry says of a property %s lists dispute (#6210)",
+      (_, more) => {
+        const typed = (title: string, type: 'string' | 'number', name: string): RJSFSchema => ({
+          title,
+          type: 'object',
+          properties: { b: { type: 'object', properties: { k: { type }, [name]: string } }, [`own${name}`]: string },
+        });
+        const { node } = createFormComponent({
+          schema: {
+            definitions: { A: typed('A', 'string', 'a'), X: typed('X', 'number', 'x') },
+            type: 'object',
+            properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }, ...more] } },
+          },
+          uiSchema: {
+            'ui:definitions': {
+              [A.$ref!]: { b: { a: { 'ui:title': 'A a' } } },
+              [X.$ref!]: {
+                'ui:title': 'uiX',
+                b: { k: { 'ui:widget': 'updown' }, x: { 'ui:title': 'X x' } },
+                ownx: { 'ui:widget': 'textarea' },
+              },
+            },
+          },
+        });
+        expect(node.querySelector('#root_p_b_k')).toHaveAttribute('type', 'text');
+        expect(node.querySelector('label[for="root_p_b_a"]')).toHaveTextContent('A a');
+        expect(node.querySelector('label[for="root_p_b_x"]')).toHaveTextContent('X x');
+        expect(node.querySelector('textarea#root_p_ownx')).toBeInTheDocument();
+        expect(node.querySelector('select option')).toHaveTextContent(/^A, uiX/);
+      },
+    );
+
+    it("doesn't apply the allOf entry's ui:definitions entry to a disputed key the object also declares", () => {
+      const typed = (title: string, type: 'string' | 'number', name: string): RJSFSchema => ({
+        title,
+        type: 'object',
+        properties: { k: { type }, [name]: string },
+      });
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { A: typed('A', 'string', 'a'), X: typed('X', 'number', 'x') },
+          type: 'object',
+          properties: { p: { type: 'object', properties: { k: {} }, oneOf: [A], allOf: [{ oneOf: [X] }] } },
+        },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { k: { 'ui:widget': 'updown' } } } },
+      });
+      expect(node.querySelector('#root_p_k')).toHaveAttribute('type', 'text');
+    });
+
+    it("doesn't require a property two definitions dispute by the allOf entry's ui:definitions entry", async () => {
       const typed = (title: string, type: 'string' | 'number'): RJSFSchema => ({
         title,
         type: 'object',
         properties: { k: { type } },
       });
-      const { node } = createFormComponent({
+      const { node, onSubmit, onError } = createFormComponent({
         schema: {
           definitions: { A: typed('A', 'string'), X: typed('X', 'number') },
           type: 'object',
           properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] } },
         },
-        uiSchema: { 'ui:definitions': { [X.$ref!]: { 'ui:title': 'uiX', k: { 'ui:widget': 'updown' } } } },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { k: { 'ui:required': true } } } },
+        formData: { p: {} },
       });
-      expect(node.querySelector('#root_p_k')).toHaveAttribute('type', 'text');
-      expect(node.querySelector('select option')).toHaveTextContent(/^A, X$/);
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't apply the allOf entry's ui:definitions entry to a key two definitions dispute at a tuple position", async () => {
+      const holding = (type: 'string' | 'number', name: string): RJSFSchema => ({
+        properties: { l: { type: 'array', items: [{ type: 'object', properties: { k: { type }, [name]: string } }] } },
+      });
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          definitions: { A: holding('string', 'a'), X: holding('number', 'x') },
+          type: 'object',
+          properties: { p: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] } },
+        },
+        uiSchema: {
+          'ui:definitions': { [X.$ref!]: { l: { items: [{ k: { 'ui:widget': 'updown', 'ui:required': true } }] } } },
+        },
+        formData: { p: { l: [{}] } },
+      });
+      expect(node.querySelector('#root_p_l_0_k')).toHaveAttribute('type', 'text');
+      await submitForm(node, user);
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the ui:definitions entry of a field's own $ref where the option it shows has a dispute", () => {
+      const typed = (type: 'string' | 'number', name: string): RJSFSchema => ({
+        properties: { k: { type }, [name]: string },
+      });
+      const { node } = createFormComponent({
+        schema: {
+          definitions: {
+            P: { type: 'object', oneOf: [A], allOf: [{ oneOf: [X] }] },
+            A: typed('string', 'a'),
+            X: typed('number', 'x'),
+          },
+          type: 'object',
+          properties: { p: { $ref: '#/definitions/P' } },
+        },
+        uiSchema: { 'ui:definitions': { '#/definitions/P': { a: { 'ui:title': 'P a' } } } },
+      });
+      expect(node.querySelector('label[for="root_p_a"]')).toHaveTextContent(/^P a$/);
+    });
+
+    it("applies the ui:definitions entry of an allOf entry's $ref but where it conflicts with an inline option", () => {
+      const { node } = createFormComponent({
+        schema: {
+          definitions: { X: { title: 'X', properties: { k: { type: 'number' }, x: string } } },
+          type: 'object',
+          properties: {
+            p: {
+              type: 'object',
+              oneOf: [{ title: 'A', properties: { k: string, a: string } }],
+              allOf: [{ oneOf: [X] }],
+            },
+          },
+        },
+        uiSchema: { 'ui:definitions': { [X.$ref!]: { 'ui:title': 'uiX', x: { 'ui:title': 'X x' } } } },
+      });
+      expect(selectOf(node, 'root_p__oneof_select').options[0]).toHaveTextContent(/^A, uiX$/);
+      expect(node.querySelector('label[for="root_p_x"]')).toHaveTextContent(/^X x$/);
+    });
+
+    it('labels a property whose $refs conflict alike for options named by $ref and written inline', () => {
+      const holding = (name: string): RJSFSchema => ({ properties: { p: { $ref: `#/definitions/${name}` } } });
+      const definitions = {
+        C: { type: 'object', properties: { q: string, c: string } },
+        D: { type: 'object', properties: { q: { type: 'number' }, d: string } },
+        HoldsC: holding('C'),
+        HoldsD: holding('D'),
+      } satisfies RJSFSchema['definitions'];
+      for (const [own, other] of [
+        [{ $ref: '#/definitions/HoldsC' }, { $ref: '#/definitions/HoldsD' }],
+        [definitions.HoldsC, definitions.HoldsD],
+      ]) {
+        const { node } = createFormComponent({
+          schema: {
+            definitions,
+            type: 'object',
+            properties: { top: { type: 'object', oneOf: [own], allOf: [{ oneOf: [other] }] } },
+          },
+          uiSchema: { 'ui:definitions': { '#/definitions/D': { d: { 'ui:title': 'D d' } } } },
+        });
+        expect(node.querySelector('label[for="root_top_p_d"]')).toHaveTextContent(/^D d$/);
+      }
+    });
+
+    it.each<[string, RJSFSchema, RJSFSchema]>([
+      [
+        'a property an anyOf of required lists names',
+        { properties: { a: string, b: string }, anyOf: [{ required: ['a'] }, { required: ['b'] }] },
+        { properties: { a: { type: 'number' } } },
+      ],
+      [
+        'a property of a closed object under minProperties',
+        { properties: { k: string, a: string }, additionalProperties: false, minProperties: 1 },
+        { properties: { k: { type: 'number' } } },
+      ],
+      [
+        'extra keys taking a required property the other option declares alike',
+        { properties: { x: { type: 'number' } }, additionalProperties: string },
+        { additionalProperties: { type: 'number' }, required: ['x'] },
+      ],
+    ])('offers a pair of $refs disputing %s, which data can go without', (_, own, other) => {
+      const { node } = createFormComponent({
+        schema: {
+          definitions: {
+            Own: { title: 'Own', type: 'object', ...own },
+            Other: { title: 'Other', type: 'object', ...other },
+          },
+          type: 'object',
+          properties: {
+            p: {
+              type: 'object',
+              oneOf: [{ $ref: '#/definitions/Own' }],
+              allOf: [{ oneOf: [{ $ref: '#/definitions/Other' }, { title: 'any' }] }],
+            },
+          },
+        },
+      });
+      const select = selectOf(node, 'root_p__oneof_select');
+      expect([...select.options].map(({ text }) => text)).toEqual(['Own, Other', 'Own, any']);
     });
 
     it("labels an option a then only relabels as it is headed, without the then's ui:definitions entry", () => {

@@ -181,7 +181,7 @@ import replaceEqualDeep from './replaceEqualDeep.ts';
 import resolveDefaultWidget from './resolveDefaultWidget.ts';
 import resolveFieldPresentation from './resolveFieldPresentation.ts';
 import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
-import resolveUiSchema, { definitionRefs, mergeOptionDefinitions } from './resolveUiSchema.ts';
+import resolveUiSchema, { definitionDisputes, definitionRefs, mergeOptionDefinitions } from './resolveUiSchema.ts';
 import {
   findFieldInSchema as findFieldInSchemaApi,
   findSelectedOptionInXxxOf as findSelectedOptionInXxxOfApi,
@@ -285,6 +285,7 @@ export {
 } from './constants.ts';
 export { RESERVED_UI_OPTION_NAMES } from './globalUiOptionsKeys.ts';
 export type { SchemaMap } from './parser/schemaParser.ts';
+export type { Dispute } from './schemaMarkers.ts';
 export { getValidationSchemas } from './parser/schemaParser.ts';
 export {
   constrainsAlikeAsideDefault,
@@ -419,6 +420,7 @@ export {
   deepEquals,
   deepEqualsUndefinedAsMissing,
   DEFAULT_BOOLEAN_WIDGET,
+  definitionDisputes,
   definitionRefs,
   describeUnresolvedComponent,
   descriptionId,

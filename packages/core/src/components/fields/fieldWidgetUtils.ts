@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   deepEquals,
+  definitionDisputes,
   definitionRefs,
   JSON_SCHEMA_TYPES,
   ADDITIONAL_PROPERTY_FLAG,
@@ -995,6 +996,7 @@ export function withOptionDefinitions<T, S extends StrictRJSFSchema, F extends F
       listed.options.map((option) => optionDefinitionRefs<S>(option, registry.uiSchemaDefinitions)),
       entries,
       registry,
+      listed.options.map(definitionDisputes),
     );
   return !listed || merged === entries ? uiSchema : { ...uiSchema, [listed.key]: merged };
 }
@@ -1117,10 +1119,12 @@ export function sharedOptionProperties<T, S extends StrictRJSFSchema, F extends 
   const written =
     selectOptionUiSchema<T, S, F>(renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema), undefined, index) ??
     {};
-  const [entry] = mergeOptionDefinitions<T, S, F>([optionDefinitionRefs<S>(option, uiSchemaDefinitions)], [written], {
-    rootSchema,
-    uiSchemaDefinitions,
-  });
+  const [entry] = mergeOptionDefinitions<T, S, F>(
+    [optionDefinitionRefs<S>(option, uiSchemaDefinitions)],
+    [written],
+    { rootSchema, uiSchemaDefinitions },
+    [definitionDisputes(option)],
+  );
   const shared = new Map<string, SharedOptionProperty<T, S, F>>();
   for (const key of Object.keys(option.properties ?? {})) {
     if (declaresProperty<S>(schema.properties ?? {}, key)) {
