@@ -7,6 +7,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/core
+
+- Fix `Form` submit validation listing the errors of a dynamic `dependencies` option the data does not select beside those of the one it does ([#6239](https://github.com/rjsf-team/react-jsonschema-form/pull/6239), [#4866](https://github.com/rjsf-team/react-jsonschema-form/issues/4866))
+
+## @rjsf/utils
+
+- Add a `forValidation` argument to `retrieveSchema()` and `SchemaUtilsType.retrieveSchema()` for resolving dynamic `dependencies` options for validation rather than rendering ([#6239](https://github.com/rjsf-team/react-jsonschema-form/pull/6239), [#4866](https://github.com/rjsf-team/react-jsonschema-form/issues/4866))
+
 # 7.0.0-beta.5 (2026-12-17)
 
 - **Upgrade codemod:** a bare v6 `Form` type becomes `FormRef<any>` and type-checks, the `@rjsf` imports a rewrite leaves unused are removed, v6's `constIsAjvDataReference` import becomes `constIsDataReference()`, and an exact pin on a 6.x before 6.11.1 is reported, since the upgrade guide starts from the latest 6.x

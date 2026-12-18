@@ -443,14 +443,22 @@ class SchemaUtils<
    * @param [rawFormData] - The current formData, if any, to assist retrieving a schema
    * @param [resolveAnyOfOrOneOfRefs] - Optional flag indicating whether to resolved refs in anyOf/oneOf lists
    * @param [selectedOption] - The index of the `anyOf`/`oneOf` option selected for the field, see `retrieveSchema()`
+   * @param [forValidation=false] - Whether the schema is resolved for validation, which keeps a draft-07
+   *        `dependencies` entry's `anyOf`/`oneOf` under that keyword when no option applies
    * @returns - The schema having its conditions, additional properties, references and dependencies resolved
    */
-  retrieveSchema(schema: S, rawFormData?: T, resolveAnyOfOrOneOfRefs?: boolean, selectedOption?: number) {
+  retrieveSchema(
+    schema: S,
+    rawFormData?: T,
+    resolveAnyOfOrOneOfRefs?: boolean,
+    selectedOption?: number,
+    forValidation = false,
+  ) {
     // `Form` renders an error for a non-object schema instead of throwing, so one reaches here despite the type, and a
     // `WeakMap` refuses it as a key
     const read = this.read(schema);
     const cacheKey = read !== null && typeof read === 'object' ? read : undefined;
-    const slot = `${Boolean(resolveAnyOfOrOneOfRefs)}|${selectedOption}`;
+    const slot = `${Boolean(resolveAnyOfOrOneOfRefs)}|${selectedOption}|${forValidation}`;
     const results = cacheKey && this.lastRetrievedSchemas.get(cacheKey);
     const retrieved = retrieveSchema<T, S, F>(
       this.context,
@@ -459,6 +467,7 @@ class SchemaUtils<
       rawFormData,
       resolveAnyOfOrOneOfRefs,
       selectedOption,
+      forValidation,
     );
     let result = this.seenResults.get(retrieved);
     if (!result) {

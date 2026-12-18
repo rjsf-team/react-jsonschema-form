@@ -1,3 +1,4 @@
+import type { JSONSchema7Type } from 'json-schema';
 import type { MockInstance } from 'vitest';
 
 import { EXTRA_KEYS_ELSEWHERE_FLAG } from '../../src/constants.ts';
@@ -164,6 +165,135 @@ export default function retrieveSchemaTest(testValidator: TestValidatorType) {
       });
     });
   });
+  describe('retrieveSchema() for validation', () => {
+    const validator = miniValidator();
+    const retrieveForValidation = (schema: RJSFSchema, formData: unknown) =>
+      retrieveSchema({ validator }, schema, schema, formData, false, undefined, true);
+    const keyedSchema = (modeEnum: JSONSchema7Type[] = ['a', 'b'], oneOf?: RJSFSchema[]): RJSFSchema => ({
+      type: 'object',
+      properties: {
+        parent: {
+          type: 'object',
+          required: ['mode'],
+          properties: { mode: { type: 'string', enum: modeEnum } },
+          dependencies: {
+            mode: {
+              oneOf: oneOf ?? [
+                { properties: { mode: { enum: ['a'] }, first: { type: 'string' } }, required: ['first'] },
+                { properties: { mode: { enum: ['b'] }, second: { type: 'string' } }, required: ['second'] },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    it('resolves the selected keyed dependency option recursively and drops its list', () => {
+      const schema = keyedSchema();
+      const resolved = retrieveForValidation(schema, { parent: { mode: 'a' } });
+      const parent = schemaOf(resolved.properties?.parent);
+
+      expect(parent.required).toEqual(['mode', 'first']);
+      expect(parent.properties).toMatchObject({ first: { type: 'string' } });
+      expect(parent.dependencies).toBeUndefined();
+
+      const rendered = retrieveSchema({ validator }, schema, schema, { parent: { mode: 'a' } });
+      expect(schemaOf(rendered.properties?.parent).dependencies).toEqual(
+        schemaOf(schema.properties?.parent).dependencies,
+      );
+    });
+
+    it('keeps an unmatched keyed dependency list recursively', () => {
+      const schema = keyedSchema(['a', 'b', 'other']);
+      const resolved = retrieveForValidation(schema, { parent: { mode: 'other' } });
+      const parent = schemaOf(resolved.properties?.parent);
+
+      expect(parent.required).toEqual(['mode']);
+      expect(parent.properties).not.toHaveProperty('first');
+      expect(parent.dependencies).toEqual(schemaOf(schema.properties?.parent).dependencies);
+    });
+
+    it('drops a keyed dependency list whose key the data lacks', () => {
+      const resolved = retrieveForValidation(keyedSchema(), { parent: {} });
+
+      expect(schemaOf(resolved.properties?.parent).dependencies).toBeUndefined();
+    });
+
+    it('does not stub additional properties for validation', () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { known: { type: 'number' } },
+        additionalProperties: true,
+      };
+      const formData = { known: 1, extra: null };
+      const rendered = retrieveSchema({ validator }, schema, schema, formData);
+      const resolved = retrieveForValidation(schema, formData);
+
+      expect(schemaOf(rendered.properties?.extra).type).toBe('null');
+      expect(resolved.properties).not.toHaveProperty('extra');
+      expect(resolved.additionalProperties).toBe(true);
+    });
+
+    it('keeps a keyed dependency list several options match', () => {
+      const schema = keyedSchema(
+        ['a', 'b'],
+        [
+          { properties: { mode: { enum: ['a', 'b'] }, first: { type: 'string' } }, required: ['first'] },
+          { properties: { mode: { enum: ['a'] }, second: { type: 'string' } }, required: ['second'] },
+        ],
+      );
+      const resolved = retrieveForValidation(schema, { parent: { mode: 'a', first: 'x', second: 'y' } });
+
+      expect(schemaOf(resolved.properties?.parent).dependencies).toEqual(
+        schemaOf(schema.properties?.parent).dependencies,
+      );
+    });
+
+    describe('unkeyed dependency lists', () => {
+      const listSchema = (keyword: 'anyOf' | 'oneOf'): RJSFSchema => ({
+        type: 'object',
+        properties: { trigger: { type: 'boolean' } },
+        dependencies: {
+          trigger: {
+            [keyword]: [
+              { properties: { a: { const: 'x' } }, required: ['a'] },
+              { properties: { b: { const: 'y' } }, required: ['b'] },
+            ],
+          },
+        },
+      });
+
+      it('drops an anyOf whose chosen option is valid', () => {
+        const resolved = retrieveForValidation(listSchema('anyOf'), { trigger: true, a: 'x' });
+
+        expect(resolved.dependencies).toBeUndefined();
+      });
+
+      it('keeps an anyOf no option is valid against', () => {
+        const schema = listSchema('anyOf');
+        const resolved = retrieveForValidation(schema, { trigger: true });
+
+        expect(resolved.dependencies).toEqual(schema.dependencies);
+      });
+
+      it('drops a oneOf exactly one option is valid against', () => {
+        const resolved = retrieveForValidation(listSchema('oneOf'), { trigger: true, a: 'x' });
+
+        expect(resolved.dependencies).toBeUndefined();
+      });
+
+      it.each([
+        ['no', { trigger: true }],
+        ['several', { trigger: true, a: 'x', b: 'y' }],
+      ])('keeps a oneOf %s options are valid against', (_case, formData) => {
+        const schema = listSchema('oneOf');
+        const resolved = retrieveForValidation(schema, formData);
+
+        expect(resolved.dependencies).toEqual(schema.dependencies);
+      });
+    });
+  });
+
   describe('resolveOwnRef()', () => {
     const components = {
       schemas: {
