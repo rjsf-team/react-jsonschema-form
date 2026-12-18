@@ -1,6 +1,6 @@
 import { Profiler, StrictMode, useState } from 'react';
 import { noop } from '@rjsf/utils';
-import type { RJSFSchema, WidgetProps } from '@rjsf/utils';
+import type { FieldTemplateProps, RJSFSchema, WidgetProps } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -66,6 +66,26 @@ function countingText(renders: Map<string, number>) {
 }
 
 describe('a form controlled through formData', () => {
+  it('keeps focus while typing after a field template is replaced', async () => {
+    const FirstTemplate = ({ children }: FieldTemplateProps) => <div data-testid='first-template'>{children}</div>;
+    const SecondTemplate = ({ children }: FieldTemplateProps) => <div data-testid='second-template'>{children}</div>;
+    const { container, rerender } = render(
+      <Parent<Pair> schema={pair} initial={{ a: '' }} uiSchema={{ a: { 'ui:FieldTemplate': FirstTemplate } }} />,
+    );
+
+    rerender(
+      <Parent<Pair> schema={pair} initial={{ a: '' }} uiSchema={{ a: { 'ui:FieldTemplate': SecondTemplate } }} />,
+    );
+    const field = input(container, 'root_a');
+    expect(screen.getByTestId('second-template')).toContainElement(field);
+    await user.click(field);
+    await user.type(field, 'xyz');
+
+    expect(input(container, 'root_a')).toBe(field);
+    expect(field).toHaveValue('xyz');
+    expect(field).toHaveFocus();
+  });
+
   it('shows an edit the parent stores, in one commit per keystroke', async () => {
     const onRender = vi.fn();
     const { container } = render(
