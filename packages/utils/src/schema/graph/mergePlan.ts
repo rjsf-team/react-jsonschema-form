@@ -280,6 +280,10 @@ export interface PlanPolicy<S extends StrictRJSFSchema = RJSFSchema> {
    * it isn't asked about another list and a plan that meets no flagged list reads no data for its options
    */
   readonly dependencyOptionsOnly?: boolean;
+  /** Whether a draft-07 `dependencies` entry's `anyOf`/`oneOf` stays under that keyword when no option applies, so a
+   * schema resolved for validation retains the constraint a rendering resolves away
+   */
+  readonly keepsUnmatchedDependencyLists?: boolean;
   /** Whether the chosen option keeps the ref path of the node offering it instead of restarting it. A restart is
    * bounded by the data only where the data reaches the option, so an option the defaults choose without data keeps the
    * path and its recursion collapses like any other.
@@ -2512,9 +2516,11 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
    * option of or several, so the schema the plan builds would otherwise pass data the list rejects. A list of a
    * `dependencies` entry is left out, as that keyword is whole
    */
-  private keepList(keyword: 'anyOf' | 'oneOf', provider: Provider<S> | undefined, key: string): void {
+  private keepList(keyword: 'anyOf' | 'oneOf', provider: Provider<S> | undefined, key: string, unmatched = true): void {
     if (this.keepsLists && provider !== undefined) {
       this.keep(DEPENDENT_SCHEMAS_KEY, key, { [keyword]: Reflect.get(provider.node.raw, keyword) });
+    } else if (unmatched && this.policy.keepsUnmatchedDependencyLists && provider !== undefined) {
+      this.keep(DEPENDENCIES_KEY, key, { [keyword]: Reflect.get(provider.node.raw, keyword) });
     }
   }
 
@@ -2565,14 +2571,26 @@ class PlanBuilder<S extends StrictRJSFSchema, F extends FormContextType> {
     let next = withoutList(part, ANY_OF_KEY, anyOf !== undefined);
     next = withoutList(next, ONE_OF_KEY, oneOf !== undefined);
     if (anyOf !== undefined) {
-      this.keepList(ANY_OF_KEY, anyOfList, key);
+      const valid =
+        this.policy.keepsUnmatchedDependencyLists &&
+        this.read(validRead(this.context, targetOf(this.graph, anyOf.id), this.graph.rawRoot)) === true;
+      this.keepList(ANY_OF_KEY, anyOfList, key, !valid);
       const keyed = declaredProperties(this.graph, anyOf.id, key).length > 0;
       next = mergeBranch(next, keyed ? withoutProperty(anyOf.option, key) : anyOf.option, 'b', anyOf.id);
     }
     if (oneOf === undefined) {
       return next;
     }
-    this.keepList(ONE_OF_KEY, oneOfList, key);
+    const validCount =
+      this.policy.keepsUnmatchedDependencyLists && oneOfList !== undefined
+        ? this.graph
+            .subschemas(oneOfList.node.id, ONE_OF_KEY)
+            .filter(
+              ([, option]) =>
+                this.read(validRead(this.context, targetOf(this.graph, option), this.graph.rawRoot)) === true,
+            ).length
+        : 0;
+    this.keepList(ONE_OF_KEY, oneOfList, key, validCount !== 1);
     return mergeBranch(next, oneOf.option, 'b', oneOf.id);
   }
 
@@ -2743,6 +2761,7 @@ export default function buildPlan<S extends StrictRJSFSchema = RJSFSchema, F ext
     selectOption: policy?.selectOption,
     optionsInheritRefPath: policy?.optionsInheritRefPath ?? false,
     dependencyOptionsOnly: policy?.dependencyOptionsOnly ?? false,
+    keepsUnmatchedDependencyLists: policy?.keepsUnmatchedDependencyLists ?? false,
     optionPolicy: policy?.optionPolicy,
     declared: policy?.declared,
   };
@@ -2757,6 +2776,7 @@ export default function buildPlan<S extends StrictRJSFSchema = RJSFSchema, F ext
     resolved.selectOption,
     resolved.optionsInheritRefPath,
     resolved.dependencyOptionsOnly,
+    resolved.keepsUnmatchedDependencyLists,
     resolved.optionPolicy?.allOf,
     resolved.optionPolicy?.conditions,
     // By content: each build of the plan offering an option reads its `type`s into a new object

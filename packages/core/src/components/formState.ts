@@ -884,13 +884,15 @@ export function validateFormData<T, S extends StrictRJSFSchema, F extends FormCo
 ): ValidationData<T> {
   const { schemaUtils, schema } = context;
   const { customValidate, transformErrors, uiSchema, formContext } = props;
-  // When a pre-resolved schema is provided (e.g., from live validation), use it directly.
-  // Otherwise validate against the original schema so AJV sees the full constraint set.
-  const validationSchema = retrievedSchema ?? schema;
   // JSON.stringify drops keys with `undefined` values; JSON.parse on the result gives AJV a clean
   // object that avoids spurious type errors for `type: "string"` fields that were cleared (#4518).
   // Falsy root values (`false`, `0`, `''`) are valid data, so only `undefined` skips the round trip (#5404).
   const validationFormData = jsonCopyOf(formData) as T | undefined;
+  // When a pre-resolved schema is provided (e.g., from live validation), use it directly. Otherwise resolve the
+  // schema for validation: the dependency option the data selects is the only one merged in, while an unmatched
+  // draft-07 dependency keeps its constraint so the full schema's validation semantics are preserved.
+  const validationSchema =
+    retrievedSchema ?? schemaUtils.retrieveSchema(schema, validationFormData, false, undefined, true);
   // The committed registry's fields, not the props', since whether an option is hidden is a question of what renders.
   // A selection holding for the data the form shows holds for the validated data and its copy too, as the ui:required
   // walk reads the one and the defaults for `customValidate` are taken from the other

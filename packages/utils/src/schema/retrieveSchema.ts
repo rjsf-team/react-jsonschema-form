@@ -127,6 +127,8 @@ import { ANNOTATION_KEYS } from './shallowAllOfMerge.ts';
  *          keyword `getXxxOfKey()` reads. The extra keys of the data are then stubbed once for the field and that
  *          option together: a key the option declares is left to it, and any other key is described by both the
  *          field's and the option's extra-key keywords. Without it, the extra keys are stubbed for the field alone
+ * @param [forValidation=false] - Whether the schema is resolved for validation, which keeps a draft-07
+ *          `dependencies` entry's `anyOf`/`oneOf` under that keyword when no option applies
  * @returns - The schema having its conditions, additional properties, references and dependencies resolved
  */
 export default function retrieveSchema<
@@ -140,6 +142,7 @@ export default function retrieveSchema<
   rawFormData?: T,
   resolveAnyOfOrOneOfRefs = false,
   selectedOption?: number,
+  forValidation = false,
 ): S {
   if (!isObject(schema)) {
     // A field that is a boolean reaches here as one, though `S` can't say so
@@ -155,6 +158,8 @@ export default function retrieveSchema<
     resolveAnyOfOrOneOfRefs,
     undefined,
     selectedOption,
+    undefined,
+    forValidation,
   );
 }
 
@@ -476,16 +481,23 @@ export function expandRefCycle<S extends StrictRJSFSchema = RJSFSchema>(schema: 
 function renderPolicy<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   graph: SchemaGraph<S>,
+  forValidation = false,
 ): PlanPolicy<S> {
   // A constant per setting, since this runs on every view retrieved
-  return cachedPolicy<S>(context.validator, graph, RENDER_POLICY_KEYS[optionMatchKey(context)], () => {
-    const matchContext = optionMatchContext(context);
-    return {
-      allOf: true,
-      selectOption: (request) => dependencyOption(matchContext, request, request.depData),
-      dependencyOptionsOnly: true,
-    };
-  });
+  return cachedPolicy<S>(
+    context.validator,
+    graph,
+    `${RENDER_POLICY_KEYS[optionMatchKey(context)]}|${forValidation ? 'validation' : 'render'}`,
+    () => {
+      const matchContext = optionMatchContext(context);
+      return {
+        allOf: true,
+        selectOption: (request) => dependencyOption(matchContext, request, request.depData),
+        dependencyOptionsOnly: true,
+        keepsUnmatchedDependencyLists: forValidation,
+      };
+    },
+  );
 }
 
 /** The policy `field` itself is planned with: `renderPolicy()`, with what the field offering an option declares of its
@@ -495,8 +507,9 @@ function ownPolicy<S extends StrictRJSFSchema, F extends FormContextType>(
   context: SchemaContext<S, F>,
   graph: SchemaGraph<S>,
   { declared }: Provenance<S>,
+  forValidation = false,
 ): PlanPolicy<S> {
-  const policy = renderPolicy(context, graph);
+  const policy = renderPolicy(context, graph, forValidation);
   return declared === undefined ? policy : { ...policy, declared };
 }
 
@@ -1036,11 +1049,12 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
   planned?: MergePlan<S>,
   selectedOption?: number,
   onBuilt?: OnBuilt,
+  forValidation = false,
 ): S {
   const { graph, seeds } = field;
   // An option is retrieved as part of the field offering it, so an empty field's option takes neither branch of its
   // `if`s, as the field does. Its properties are fields of their own, planned with their own types
-  const policy = renderPolicy(context, root);
+  const policy = renderPolicy(context, root, forValidation);
   const planOf = (seedsToPlan: readonly Seed[], dataToPlan: unknown, planGraph = graph) =>
     buildPlan({ context, graph: planGraph, seeds: seedsToPlan, data: dataToPlan, policy });
   const seedNode = graph.node(seeds[0].node);
@@ -1064,6 +1078,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     resolveOptions,
     simple || data === undefined,
     selectedOption,
+    forValidation,
     readsAbsentAsAllowed<S, F>(context),
   ];
   const kept = views.peek(viewKey) ?? [];
@@ -1077,7 +1092,8 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
     onBuilt?.(holds, !rebuilt);
     return (rebuilt ? view(data) : view) as S;
   }
-  const plan = planned ?? buildPlan({ context, graph, seeds, data, policy: ownPolicy(context, root, field) });
+  const plan =
+    planned ?? buildPlan({ context, graph, seeds, data, policy: ownPolicy(context, root, field, forValidation) });
   const holds: ((dataToCheck: unknown) => boolean)[] = [];
   // Whether each property built for its data holds for other data its checks hold for
   let keepsProperties = true;
@@ -1144,7 +1160,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         if (!isSchemaObject<S>(value)) {
           return [key, value];
         }
-        if (mergesNothing(keyGraph, propertySeeds)) {
+        if (!forValidation && mergesNothing(keyGraph, propertySeeds)) {
           return [key, stubOf(value, child(propertySeeds, edge, false, keyGraph).provenance)];
         }
       }
@@ -1164,15 +1180,25 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
         const shown = isSchemaObject<S>(value) ? value : schemaFrom(graph.rawRoot, {});
         return [key, handOut({ ...shown, [RJSF_REF_CYCLE_KEY]: true }, provenance)];
       }
-      if (!patterned && !annotated && isSchemaObject<S>(value)) {
+      if (!forValidation && !patterned && !annotated && isSchemaObject<S>(value)) {
         return [key, stubOf(value, provenance)];
       }
       // Built for the value at its key, so the view holds where the property would be built alike for the value there
       let propertyHolds: MemoizedView['holds'] = [];
-      const propertyView = buildView(context, root, provenance, own, false, childPlan, undefined, (built, keptToo) => {
-        propertyHolds = built;
-        keepsProperties &&= keptToo;
-      });
+      const propertyView = buildView(
+        context,
+        root,
+        provenance,
+        own,
+        false,
+        childPlan,
+        undefined,
+        (built, keptToo) => {
+          propertyHolds = built;
+          keepsProperties &&= keptToo;
+        },
+        forValidation,
+      );
       holds.push(propertyHoldsAsBefore(childPlan, key, propertyHolds));
       if (annotated) {
         const declared = withoutKeys(value, ...ANNOTATION_KEYS);
@@ -1250,7 +1276,9 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
             },
             adopted.graph,
           );
-          return resolveOptions ? buildView(context, root, provenance, data, false) : stubOf(option, provenance);
+          return resolveOptions
+            ? buildView(context, root, provenance, data, false, undefined, undefined, undefined, forValidation)
+            : stubOf(option, provenance);
         }),
       );
     }
@@ -1273,6 +1301,7 @@ function buildView<S extends StrictRJSFSchema, F extends FormContextType>(
       (_, keptToo) => {
         keepsOption = keptToo;
       },
+      forValidation,
     );
     // The option's extra-key keywords are joined in as it is retrieved for the data, so the view holds where the option
     // is retrieved as the same view, which it can be only where the option's view is kept
