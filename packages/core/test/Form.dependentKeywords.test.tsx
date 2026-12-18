@@ -475,6 +475,70 @@ describe.each([
   );
 });
 
+describe('submit validation of a dynamic dependency (#4866)', () => {
+  it('reports only the errors of the selected dependency option', async () => {
+    const schema: RJSFSchema = {
+      title: 'Test form',
+      type: 'object',
+      required: ['reason_held'],
+      properties: {
+        reason_held: {
+          type: 'object',
+          title: 'Reason Held',
+          required: ['options'],
+          properties: {
+            options: {
+              type: 'string',
+              title: 'Select Reason',
+              enum: ['Warrant', 'Misdemeanor Probable Cause'],
+            },
+          },
+          dependencies: {
+            options: {
+              oneOf: [
+                {
+                  properties: {
+                    options: { enum: ['Misdemeanor Probable Cause'] },
+                    synopsis: { type: 'string', title: 'Synopsis' },
+                  },
+                  required: ['synopsis'],
+                },
+                {
+                  properties: {
+                    options: { enum: ['Warrant'] },
+                    reason_held_detail: {
+                      type: 'string',
+                      title: 'Reason held detail',
+                      enum: [
+                        'Failure to Appear',
+                        'Abscond/Runaway',
+                        'Failed Court Order Program',
+                        'Probation Violation',
+                      ],
+                    },
+                  },
+                  required: ['reason_held_detail'],
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const { node, onSubmit, onError } = createFormComponent({
+      schema,
+      initialFormData: { reason_held: { options: 'Misdemeanor Probable Cause' } },
+      noHtml5Validate: true,
+    });
+
+    await submitForm(node, user);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(errorListMessages(node)).toEqual(["must have required property 'Synopsis'"]);
+  });
+});
+
 describe('an object const over the oneOf option a draft-07 dependencies entry picks (#6160)', () => {
   const p: RJSFSchema = {
     type: 'object',
