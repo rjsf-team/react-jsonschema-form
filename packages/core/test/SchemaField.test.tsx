@@ -2489,6 +2489,77 @@ describe('SchemaField', () => {
         );
       });
 
+      it('should not warn where ui:enumNames names every value the select lists, leaving unnamed one the options rule out (#6234)', () => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              size: {
+                type: 'string',
+                enum: ['a', 'b', 'c'],
+                oneOf: [
+                  { const: 'b', title: 'Bee' },
+                  { const: 'c', title: 'Cee' },
+                ],
+              },
+            },
+          },
+          uiSchema: { size: { 'ui:enumNames': ['', 'Bee', 'Cee'] } },
+          formData: { size: 'b' },
+        });
+
+        expect(Array.from(node.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
+          '',
+          'Bee',
+          'Cee',
+        ]);
+        expect(consoleWarnSuppression.consoleSpy).not.toHaveBeenCalledWith(hiddenTitles);
+      });
+
+      it('should still warn where ui:enumNames leaves unnamed a value the select lists (#6234)', () => {
+        createFormComponent({
+          schema: {
+            type: 'object',
+            properties: {
+              size: {
+                type: 'string',
+                enum: ['a', 'b', 'c'],
+                oneOf: [
+                  { const: 'b', title: 'Bee' },
+                  { const: 'c', title: 'Cee' },
+                ],
+              },
+            },
+          },
+          uiSchema: { size: { 'ui:enumNames': ['A', '', 'Cee'] } },
+        });
+
+        expect(consoleWarnSuppression.consoleSpy).toHaveBeenCalledExactlyOnceWith(hiddenTitles);
+      });
+
+      it("should not warn for a property an object and its shown option both declare, whose option's constants name the values the select lists (#6234)", () => {
+        const { node } = createFormComponent({
+          schema: {
+            type: 'object',
+            properties: { size: { type: 'string', enum: ['a', 'b', 'c'] } },
+            oneOf: [
+              {
+                properties: { size: { oneOf: [{ const: 'b', title: 'Bee' }, { const: 'c' }] }, x: { type: 'string' } },
+              },
+            ],
+          },
+          uiSchema: { oneOf: [{ size: { oneOf: [{}, { 'ui:title': 'Cee' }] } }] },
+          formData: { size: 'b' },
+        });
+
+        expect(Array.from(node.querySelectorAll('#root_size option')).map((option) => option.textContent)).toEqual([
+          '',
+          'Bee',
+          'Cee',
+        ]);
+        expect(consoleWarnSuppression.consoleSpy).not.toHaveBeenCalledWith(hiddenTitles);
+      });
+
       it('should name the field and show the enum', () => {
         const { node } = createFormComponent({ schema: enumBesideTitles });
 

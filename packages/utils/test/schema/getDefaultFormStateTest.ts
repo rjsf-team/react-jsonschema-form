@@ -478,6 +478,28 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
           });
         }
       });
+      it("fills a property the object and its shown option both declare from the option's entry merged over the object's, which the object's field renders it with (#6223)", () => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { p: { type: 'string' }, q: { type: 'string' } },
+          oneOf: [{ title: 'R', properties: { p: { type: 'string' }, r: { type: 'string' } } }],
+        };
+        const fillOf = (uiSchema: UiSchema) => getDefaultFormState({ validator: testValidator }, { schema, uiSchema });
+        // An entry of the option's for another key leaves the object's for this one in place
+        expect(fillOf({ p: { 'ui:initialValue': 'own' }, oneOf: [{ r: { 'ui:help': 'h' } }] })).toStrictEqual({
+          p: 'own',
+        });
+        expect(fillOf({ p: { 'ui:initialValue': 'own' }, oneOf: [{ p: { 'ui:help': 'h' } }] })).toStrictEqual({
+          p: 'own',
+        });
+        expect(
+          fillOf({
+            p: { 'ui:initialValue': 'own' },
+            q: { 'ui:initialValue': 'q' },
+            oneOf: [{ p: { 'ui:initialValue': 'opt' } }],
+          }),
+        ).toStrictEqual({ p: 'opt', q: 'q' });
+      });
       it("leaves out a key the const doesn't name under includeUndefinedValues too, as a validator rejects it listed as undefined (#6116)", () => {
         const schema: RJSFSchema = {
           type: 'object',

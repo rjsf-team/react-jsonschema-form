@@ -87,6 +87,8 @@ import getSchemaOwnTypes from './getSchemaOwnTypes.ts';
 import getSchemaType from './getSchemaType.ts';
 import getSelectFieldType from './getSelectFieldType.ts';
 import getSelectorPresentation from './getSelectorPresentation.ts';
+import getSharedOptionProperties from './getSharedOptionProperties.ts';
+import type { SharedOptionPropertiesRegistry, SharedOptionProperty } from './getSharedOptionProperties.ts';
 import getStaticItemsUiSchema, { getItemsUiSchemaKey } from './getStaticItemsUiSchema.ts';
 import getSubmitButtonOptions from './getSubmitButtonOptions.ts';
 import getTemplates from './getTemplates.ts';
@@ -253,7 +255,6 @@ export {
   ID_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
-  OPTION_VALUES_FLAG,
   PATTERN_PROPERTIES_KEY,
   PINNED_TYPE_FLAG,
   PROPERTIES_KEY,
@@ -299,7 +300,6 @@ export {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
-  withOptionListEntries,
   formatChangeClears,
   typeChangeClears,
 } from './schema/index.ts';
@@ -366,6 +366,8 @@ export const sanitizeDataForNewSchema = sanitizeDataForNewSchemaApi;
 
 export type {
   AdditionalPropertyKeySelectProps,
+  SharedOptionPropertiesRegistry,
+  SharedOptionProperty,
   DateElementFormat,
   DateElementProp,
   DateElementProps,
@@ -482,6 +484,7 @@ export {
   getOptionValueFormat,
   getRenderedOptionSchema,
   getRenderedOptionUiSchema,
+  getSharedOptionProperties,
   getSchemaOwnTypes,
   getSchemaType,
   getSelectFieldType,
@@ -643,6 +646,14 @@ export { RJSF_PLAN_KEY } from './constants.ts';
  * recognises such a part, as `sharedCopyParts()` does
  */
 export { SHARED_COPY_ID } from './constants.ts';
+/** @public The mark `retrieveSchema()` leaves on the list of every option's values it offers a property an object and its
+ * options declare, which a custom field labelling those values by the shown option's entry reads
+ */
+export { OPTION_VALUES_FLAG } from './constants.ts';
+/** @public The entries of a list an option pairs with the object's, which a custom field rendering a shared property
+ * from its own uiSchema rather than through `getSharedOptionProperties()` records with it
+ */
+export { withOptionListEntries } from './schema/fieldShownOption.ts';
 /** @public Ids RJSF renders that no other RJSF package's source needs, by which consumers' code and tests find those
  * parts
  */

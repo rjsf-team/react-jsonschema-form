@@ -1,6 +1,7 @@
 import { use, useCallback, useMemo, memo } from 'react';
 import type { ReactElement } from 'react';
 import {
+  enumOptionsIsSelected,
   allowsNoValueUntyped,
   ANY_OF_KEY,
   besideOptionsId,
@@ -306,8 +307,12 @@ function warnOfUnshownOptionLabels<
     unnamedValues.add(value);
     return undefined;
   });
-  // Checked on the options left once `ui:enumOrder` has dropped any, since an unnamed value it drops isn't shown
-  if (shownOptions?.some(({ value }) => unnamedValues.has(value))) {
+  // Checked on the options the select lists, which the `anyOf`/`oneOf` beside the `enum` can narrow, and that are left
+  // once `ui:enumOrder` has dropped any, since a value either leaves out isn't shown and needs no name
+  const listed = readListedOptions<T, S, F>(schema, undefined, uiSchema, registry)?.filter((each) => each.listed);
+  const isListed = (value: unknown) =>
+    !listed || listed.some(({ option }) => enumOptionsIsSelected<S>(option.value, value, false));
+  if (shownOptions?.some(({ value }) => unnamedValues.has(value) && isListed(value))) {
     const makeConstants = constantOptions ? '' : ` and make every \`${keyword}\` option a \`const\` schema`;
     logOnce(
       hidesOwnLabels

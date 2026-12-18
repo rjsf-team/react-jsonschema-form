@@ -1,6 +1,8 @@
 import { ADDITIONAL_PROPERTIES_KEY, ITEMS_KEY, UI_DEFINITIONS_KEY } from './constants.ts';
 import getFieldLabel from './getFieldLabel.ts';
 import { selectOptionUiSchema } from './getOptionUiSchema.ts';
+import getSharedOptionProperties from './getSharedOptionProperties.ts';
+import type { SharedOptionProperty } from './getSharedOptionProperties.ts';
 import getStaticItemsUiSchema, { getItemsUiSchemaKey } from './getStaticItemsUiSchema.ts';
 import getUiOptions from './getUiOptions.ts';
 import { getFieldTypeForUiSchema } from './getWidget.tsx';
@@ -13,7 +15,7 @@ import { findChildField, retrieveParent } from './schema/findFieldInSchema.ts';
 import type { RetrievedParent, SelectedOption } from './schema/findFieldInSchema.ts';
 import { rendersAsOneField } from './schema/getDisplayLabel.ts';
 import keepsOwnFieldsIn from './schema/keepsOwnFieldsIn.ts';
-import { retrievedRootOf } from './schema/retrieveSchema.ts';
+import retrieveSchema, { retrievedRootOf } from './schema/retrieveSchema.ts';
 import type {
   FieldPathList,
   FormContextType,
@@ -26,6 +28,8 @@ import type {
 
 /** A field as its `SchemaField` reads it, worked out once for its title and the keys looked up in it */
 interface FieldRead<S extends StrictRJSFSchema, F extends FormContextType> {
+  /** The field's schema as its parent declares it */
+  field: S;
   /** The field's schema retrieved for its data, with the option it renders */
   retrieved: RetrievedParent<S>;
   /** The field's uiSchema, with the `ui:definitions` entry its schema's `$ref` names merged in */
@@ -119,7 +123,11 @@ export default function createFieldTitleLookup<
                   : shown.index;
               }),
           );
-          read = { retrieved, uiSchema: resolveUiSchema<unknown, S, F>(step.field, step.uiSchema, registry) };
+          read = {
+            field: step.field,
+            retrieved,
+            uiSchema: resolveUiSchema<unknown, S, F>(step.field, step.uiSchema, registry),
+          };
         } catch {
           // Such a field is `null`, as above
         }
@@ -143,6 +151,36 @@ export default function createFieldTitleLookup<
       optionEntries.set(read, entries);
     }
     return selectOptionUiSchema<unknown, S, F>(entries, read.uiSchema, index);
+  };
+
+  // What the option each field shows says of the properties it declares beside the field's own, once read. The object's
+  // field renders such a property once, with the entry `getSharedOptionProperties()` gives, so it is titled by it too
+  const resolver = {
+    retrieveSchema: (schema: S, data?: unknown) => retrieveSchema<unknown, S, F>(context, schema, rootSchema, data),
+  };
+  const sharedEntries = new Map<
+    FieldRead<S, F>,
+    ReadonlyMap<string, SharedOptionProperty<unknown, S, F>> | undefined
+  >();
+  const sharedOf = (step: FieldStep<S, F>, read: FieldRead<S, F>) => {
+    if (!sharedEntries.has(read)) {
+      const selected = read.retrieved.selected();
+      sharedEntries.set(
+        read,
+        selected
+          ? getSharedOptionProperties<unknown, S, F>(
+              // Retrieved with the option shown, as the object's field is, which meets each property it shares with it
+              retrieveSchema<unknown, S, F>(context, read.field, rootSchema, step.data, false, selected.index),
+              read.uiSchema,
+              selected.option,
+              selected.index,
+              { ...registry, schemaUtils: resolver },
+              step.data,
+            )
+          : undefined,
+      );
+    }
+    return sharedEntries.get(read);
   };
 
   const childOf = (parent: FieldStep<S, F>, key: string): FieldStep<S, F> | null => {
@@ -176,8 +214,10 @@ export default function createFieldTitleLookup<
             }
           } else if (origin.kind === 'option') {
             fieldUiSchema = getByPath(optionUiSchemaOf(read, origin.selected), [key]);
+          } else if (origin.kind === 'property') {
+            fieldUiSchema = sharedOf(parent, read)?.get(key)?.uiSchema ?? getByPath(read.uiSchema, [key]);
           } else {
-            fieldUiSchema = getByPath(read.uiSchema, [origin.kind === 'additional' ? ADDITIONAL_PROPERTIES_KEY : key]);
+            fieldUiSchema = getByPath(read.uiSchema, [ADDITIONAL_PROPERTIES_KEY]);
           }
           // `ArrayField` hands an item a title after the array's schema title, then the title handed to the array, then
           // the array's key. One after the key labels the item by the key, no title, as the key's own label isn't one

@@ -18,6 +18,8 @@ import getInheritedOptionUiSchema from '../getInheritedOptionUiSchema.ts';
 import getItemUiSchemaForItem from '../getItemUiSchemaForItem.ts';
 import { selectOptionUiSchema } from '../getOptionUiSchema.ts';
 import getRenderedOptionSchema, { renderOption } from '../getRenderedOptionSchema.ts';
+import getSharedOptionProperties from '../getSharedOptionProperties.ts';
+import type { SharedOptionPropertiesRegistry } from '../getSharedOptionProperties.ts';
 import getUiOptions from '../getUiOptions.ts';
 import { getFieldTypeForUiSchema } from '../getWidget.tsx';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
@@ -68,6 +70,8 @@ import retrieveSchema, { expandRefCycle, getValidationTarget, withOptionExtraKey
 interface SelectedBranch<T, S extends StrictRJSFSchema, F extends FormContextType> {
   schema: S;
   option?: S;
+  /** The option's index in the list, for an object node */
+  index?: number;
   uiSchema: UiSchema<T, S, F>;
   shown?: S;
 }
@@ -119,7 +123,7 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
   if (!rendersOwnFieldBesideOption<S>(schema, option)) {
     return { schema: getRenderedOptionSchema<S>(schema, option), uiSchema: optionUiSchema, shown: option };
   }
-  return { schema: mergeSchemas(remaining, option) as S, option, uiSchema: optionUiSchema, shown: option };
+  return { schema: mergeSchemas(remaining, option) as S, option, index, uiSchema: optionUiSchema, shown: option };
 }
 
 interface WalkContext<T, S extends StrictRJSFSchema, F extends FormContextType> {
@@ -130,6 +134,8 @@ interface WalkContext<T, S extends StrictRJSFSchema, F extends FormContextType> 
   formContext?: F;
   fieldState?: FormFieldState<S>;
   builder: ErrorSchemaBuilder<T>;
+  /** Retrieves a schema for its data, as `getSharedOptionProperties()` asks */
+  resolver: SharedOptionPropertiesRegistry<T, S, F>['schemaUtils'];
 }
 
 /** Whether the object at `path`, offering `anyOf`/`oneOf` options, draws its Optional Data Controls beside them, as
@@ -365,6 +371,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const {
     schema: retrieved,
     option,
+    index: optionIndex,
     uiSchema: branchUiSchema,
     shown,
   }: SelectedBranch<T, S, F> = xxxOf
@@ -504,9 +511,21 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const ownProperties = resolvedSchema.properties ?? {};
   const optionProperties = option?.properties ?? {};
   // An object's `ObjectField` renders its own properties with its own uiSchema, whether the object is a field or an
-  // option walked as a node of its own, and the option beside them with the option's entry, so a property both declare
-  // is rendered twice, once with each
+  // option walked as a node of its own, and the option's beside them with the option's entry. A property both declare
+  // renders once, in the object's field, with the entry `getSharedOptionProperties()` gives it
   const ownPropertiesUiSchema = option ? uiSchema : branchUiSchema;
+  const sharedWithOption =
+    option && optionIndex !== undefined
+      ? getSharedOptionProperties<T, S, F>(
+          // Retrieved with the option shown, as the object's field is, which meets each property it shares with it
+          retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true, optionIndex),
+          uiSchema,
+          option,
+          optionIndex,
+          { rootSchema, uiSchemaDefinitions, schemaUtils: ctx.resolver },
+          formData,
+        )
+      : undefined;
   if (shownType === 'object' || optionShownType === 'object') {
     // Matches computeDefaults()'s own `isObject(rawFormData)` handling: when the schema resolves to an object here
     // but `formData` still holds a primitive (e.g. a leftover string from a previous oneOf/anyOf branch, or mismatched
@@ -524,12 +543,19 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
       // Each field renders the property on the type its own type selector is on, and an entry both read is walked once
       const childUiSchemas = new Set<UiSchema<T, S, F> | undefined>();
       const inOption = key in optionProperties;
-      if ((!inOption || key in ownProperties) && shownType === 'object') {
-        childUiSchemas.add(getByPath(ownPropertiesUiSchema, uiKey));
-      }
-      // A property the option declares is the option's field's too, which an option offering options of its own walks
-      if (inOption && !nestsOptions && optionShownType === 'object' && !optionFieldHidden) {
-        childUiSchemas.add(getByPath(branchUiSchema, uiKey));
+      const shared = sharedWithOption?.get(key);
+      // A property both declare renders in the object's field, with the entry they share, while that field is on
+      // `object`; otherwise the option's field renders it as its own, as it does a property only the option declares
+      if (shared && shownType === 'object') {
+        childUiSchemas.add(shared.uiSchema);
+      } else {
+        if ((!inOption || (!shared && key in ownProperties)) && shownType === 'object') {
+          childUiSchemas.add(getByPath(ownPropertiesUiSchema, uiKey));
+        }
+        // An option offering options of its own walks them
+        if (inOption && !nestsOptions && optionShownType === 'object' && !optionFieldHidden) {
+          childUiSchemas.add(getByPath(branchUiSchema, uiKey));
+        }
       }
       const childRequired = Boolean(retrieved.required?.includes(key));
       childUiSchemas.forEach((childUiSchema) =>
@@ -669,6 +695,9 @@ export default function getUiRequiredErrorSchema<
       formContext,
       fieldState,
       builder,
+      resolver: {
+        retrieveSchema: (schema: S, data?: T) => retrieveSchema<T, S, F>(context, schema, rootSchema, data),
+      },
     },
     rootSchema,
     uiSchema,

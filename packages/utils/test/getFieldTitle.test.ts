@@ -229,6 +229,24 @@ describe('getFieldTitle()', () => {
     ).toEqual('Option UI a');
   });
 
+  it("reads a property the object and its shown option both declare from the option's entry merged over the object's, which the object's field renders it with (#6223)", () => {
+    const shared: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'string', title: 'Schema p' } },
+      oneOf: [{ title: 'R', properties: { p: { minLength: 3 } }, required: ['p'] }],
+    };
+    expect(titleOf(shared, ['p'], { p: 'a' }, { p: { 'ui:title': 'Object UI p' } })).toEqual('Object UI p');
+    expect(
+      titleOf(
+        shared,
+        ['p'],
+        { p: 'a' },
+        { p: { 'ui:title': 'Object UI p' }, oneOf: [{ p: { 'ui:title': 'Option UI p' } }] },
+      ),
+    ).toEqual('Option UI p');
+    expect(titleOf(shared, ['p'], { p: 'a' }, { oneOf: [{ p: { 'ui:help': 'help' } }] })).toEqual('Schema p');
+  });
+
   it("reads an item of an array option from the option's uiSchema entry", () => {
     const options: RJSFSchema = {
       type: 'object',

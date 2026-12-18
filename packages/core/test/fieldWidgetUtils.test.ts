@@ -1,8 +1,8 @@
-import { ADDITIONAL_PROPERTY_FLAG, createSchemaUtils, getUiOptions } from '@rjsf/utils';
+import { ADDITIONAL_PROPERTY_FLAG, createSchemaUtils, getSharedOptionProperties, getUiOptions } from '@rjsf/utils';
 import type { RJSFSchema, UiSchema } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
-import { sharedOptionProperties, withoutAdditionalFlag } from '../src/components/fields/fieldWidgetUtils.ts';
+import { withoutAdditionalFlag } from '../src/components/fields/fieldWidgetUtils.ts';
 
 describe('withoutAdditionalFlag()', () => {
   it('returns a boolean subschema as it is', () => {
@@ -27,7 +27,7 @@ describe('withoutAdditionalFlag()', () => {
   });
 });
 
-describe('sharedOptionProperties()', () => {
+describe('getSharedOptionProperties()', () => {
   it("relabels by value an enum the object's data changes, with the entries unchanged", () => {
     const schema: RJSFSchema = {
       type: 'object',
@@ -41,7 +41,7 @@ describe('sharedOptionProperties()', () => {
     const registry = { rootSchema: schema, uiSchemaDefinitions: undefined, schemaUtils };
     const option = schemaUtils.retrieveSchema(schema.oneOf![0] as RJSFSchema);
     const namesFor = (data: object) => {
-      const shared = sharedOptionProperties(
+      const shared = getSharedOptionProperties(
         schemaUtils.retrieveSchema(schema, data, false, 0),
         uiSchema,
         option,
@@ -90,7 +90,7 @@ describe('sharedOptionProperties()', () => {
     const option = schemaUtils.retrieveSchema(schema.oneOf![0] as RJSFSchema);
     const retrieved = schemaUtils.retrieveSchema(schema, {}, false, 0);
     const entryFor = (p: object) =>
-      sharedOptionProperties(retrieved, undefined, option, 0, registry, { p })?.get('p')?.uiSchema;
+      getSharedOptionProperties(retrieved, undefined, option, 0, registry, { p })?.get('p')?.uiSchema;
 
     const first = entryFor({ kind: 'a' });
     expect(entryFor({ kind: 'ab' })).toBe(first);

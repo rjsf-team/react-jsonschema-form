@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { use, useCallback, useEffect, useInsertionEffect, useMemo, useRef } from 'react';
 import {
+  getSharedOptionProperties,
   ADDITIONAL_PROPERTY_FLAG,
   getByPath,
   hasSchemaMarker,
@@ -60,7 +61,6 @@ import {
   declaresItems,
   declaresProperty,
   ownValueRejectedAt,
-  sharedOptionProperties,
   storedValue,
   subschemaOf,
   withoutAdditionalFlag,
@@ -1003,7 +1003,7 @@ function LayoutGridFieldComponent<
   const fromOption = useMemo(() => {
     const beside = shown?.beside;
     return beside?.fieldPath === parentFieldPath
-      ? sharedOptionProperties<T, S, F>(
+      ? getSharedOptionProperties<T, S, F>(
           registry.schemaUtils.retrieveSchema(initialSchema, formData, false, beside.selectedOption),
           uiSchema,
           beside.options[beside.selectedOption],

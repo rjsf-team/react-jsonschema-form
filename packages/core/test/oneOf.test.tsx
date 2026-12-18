@@ -28,6 +28,7 @@ import {
   createFormComponent,
   createFormRef,
   elementOf,
+  errorListMessages,
   expectToHaveBeenCalledWithFormData,
   fieldErrorsById,
   getSelectedOptionValue,
@@ -8974,6 +8975,62 @@ describe('oneOf with a precompiled validator', () => {
         uiSchema: { p: { 'ui:widget': 'textarea' }, oneOf: [{ p: 'text' }] },
       });
       expect(elementOf(node, 'textarea#root_p')).toBeInTheDocument();
+    });
+
+    describe("the option's entry merged over the object's, which the object's field renders it with (#6223)", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { p: { type: 'string' } },
+        oneOf: [{ title: 'R', properties: { p: { minLength: 3 } } }],
+      };
+
+      it('names it so in the error list, as its label does', async () => {
+        const { node } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:title': 'Object title' }, oneOf: [{ p: { 'ui:title': 'Option title' } }] },
+        });
+        expect(node.querySelector('label[for="root_p"]')).toHaveTextContent('Option title');
+
+        await user.type(elementOf(node, '#root_p'), 'a');
+        await submitForm(node, user);
+
+        expect(errorListMessages(node)).toContain("'Option title' must NOT have fewer than 3 characters");
+      });
+
+      it("submits it empty where the option's entry unmarks a ui:required the object's sets, as its label shows", async () => {
+        const { node, onSubmit } = createFormComponent({
+          schema,
+          uiSchema: { p: { 'ui:required': true }, oneOf: [{ p: { 'ui:required': false } }] },
+        });
+        expect(node.querySelector('label[for="root_p"]')).toHaveTextContent(/^p$/);
+
+        await submitForm(node, user);
+
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+      });
+
+      it("starts it from the object's ui:initialValue where the option's entry names none", () => {
+        const { node } = createFormComponent({
+          schema: { ...schema, oneOf: [{ title: 'R', properties: { p: { minLength: 3 }, r: { type: 'string' } } }] },
+          uiSchema: { p: { 'ui:initialValue': 'own' }, oneOf: [{ r: { 'ui:help': 'help' } }] },
+        });
+        expect(elementOf(node, '#root_p')).toHaveValue('own');
+      });
+    });
+
+    it("labels the values of an enum the option narrows by the object's names for them, not by their places (#6230)", () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: { size: { type: 'string', enum: ['a', 'b', 'c'] } },
+        oneOf: [{ properties: { size: { enum: ['c', 'b'] } } }],
+      };
+      const labels = (uiSchema: UiSchema) => {
+        const { node } = createFormComponent({ schema, uiSchema, formData: { size: 'b' } });
+        return [...elementOf(node, 'select#root_size', HTMLSelectElement).options].map(({ text }) => text);
+      };
+      const own: UiSchema = { size: { 'ui:enumNames': ['A', 'B', 'C'] } };
+      expect(labels(own)).toEqual(['', 'C', 'B']);
+      expect(labels({ ...own, oneOf: [{ size: { 'ui:help': 'pick' } }] })).toEqual(['', 'C', 'B']);
     });
   });
 });
