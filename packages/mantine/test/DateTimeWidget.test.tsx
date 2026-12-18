@@ -535,9 +535,7 @@ describe('DateTimeWidget', () => {
 
   test.each([
     ["the picker's modalProps", { returnFocus: false }, false],
-    ["the picker's modalProps", { trapFocus: false }, false],
     ["the theme's Modal defaults", { returnFocus: false }, true],
-    ["the theme's Modal defaults", { trapFocus: false }, true],
   ])(
     'DateTimeWidget reports a blur when its modal closes after a click inside it with %s %o, and a focus when clicked again',
     async (_, modalProps, inTheme) => {
@@ -569,6 +567,44 @@ describe('DateTimeWidget', () => {
       await user.click(button);
 
       expect(onFocus).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  test.each([
+    ["the picker's modalProps", false],
+    ["the theme's Modal defaults", true],
+  ])(
+    'DateTimeWidget reports no blur when its modal closes after a click inside it with %s { trapFocus: false }, which Mantine 10 returns focus after',
+    async (_, inTheme) => {
+      const onBlur = vi.fn();
+      const onFocus = vi.fn();
+      const modalProps = { trapFocus: false };
+      const { container } = renderWidget(
+        {
+          onBlur,
+          onFocus,
+          schema: isoDateTime,
+          value: '2024-01-10T08:00:00',
+          options: {
+            dropdownType: 'modal',
+            submitButtonProps: { 'aria-label': 'Submit' },
+            ...(inTheme ? {} : { modalProps }),
+          },
+        },
+        inTheme ? createTheme({ components: { Modal: { defaultProps: modalProps } } }) : undefined,
+      );
+      const button = container.querySelector('button#root')!;
+
+      await pickDay(container, '10 January 2024');
+      await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+      await waitFor(() => expect(document.activeElement).toBe(button));
+      expect(onBlur).not.toHaveBeenCalled();
+      expect(onFocus).toHaveBeenCalledOnce();
+
+      await user.click(document.body);
+
+      expect(onBlur).toHaveBeenCalledExactlyOnceWith('root', '2024-01-10T08:00:00');
     },
   );
 

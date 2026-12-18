@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/mantine
+
+- Support Mantine 10: `NumberInput`'s new `controlsPosition` and `InputWrapper`'s new `withBlockChildren` in `ui:options` go only to the components that take them, and the theme's tests and types run against Mantine 10
+
 ## @rjsf/validator-cfworker
 
 - Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)

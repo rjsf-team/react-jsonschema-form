@@ -33,10 +33,10 @@ exports[`nameGenerator > bracketNameGenerator > nested object 1`] = `
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_nf_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_nj_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_nf_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_nj_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -68,10 +68,10 @@ exports[`nameGenerator > bracketNameGenerator > nested object 1`] = `
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_nk_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+                  .__m__-_r_no_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
                 </style>
                 <div
-                  class="m_2415a157 mantine-SimpleGrid-root __m__-_r_nk_"
+                  class="m_2415a157 mantine-SimpleGrid-root __m__-_r_no_"
                   style="margin-bottom: var(--mantine-spacing-sm);"
                 >
                   <div
@@ -141,10 +141,10 @@ exports[`nameGenerator > bracketNameGenerator > nested object 1`] = `
                         <style
                           data-mantine-styles="inline"
                         >
-                          .__m__-_r_nv_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+                          .__m__-_r_o3_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
                         </style>
                         <div
-                          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_nv_"
+                          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_o3_"
                           style="margin-bottom: var(--mantine-spacing-sm);"
                         >
                           <div
@@ -275,7 +275,7 @@ exports[`nameGenerator > bracketNameGenerator > nested object 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -325,10 +325,10 @@ exports[`nameGenerator > bracketNameGenerator > object with additionalProperties
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_om_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_oq_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_om_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_oq_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -376,16 +376,16 @@ exports[`nameGenerator > bracketNameGenerator > object with additionalProperties
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_ov_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_p1_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_p5_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_p1_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_p5_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -394,10 +394,10 @@ exports[`nameGenerator > bracketNameGenerator > object with additionalProperties
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_p3_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_p7_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_p3_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_p7_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -431,10 +431,10 @@ exports[`nameGenerator > bracketNameGenerator > object with additionalProperties
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_pa_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_pe_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_pa_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_pe_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -475,7 +475,7 @@ exports[`nameGenerator > bracketNameGenerator > object with additionalProperties
                     data-size="sm"
                     data-variant="subtle"
                     id="root_customField__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -522,7 +522,7 @@ exports[`nameGenerator > bracketNameGenerator > object with additionalProperties
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -561,7 +561,7 @@ exports[`nameGenerator > bracketNameGenerator > object with additionalProperties
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -611,10 +611,10 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_pp_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_pt_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_pp_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_pt_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -758,7 +758,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                 data-checked="true"
                 data-label-position="right"
                 data-variant="filled"
-                style="--checkbox-radius: var(--mantine-radius-sm); --checkbox-color: var(--mantine-color-blue-filled);"
+                style="--checkbox-radius: var(--mantine-radius-sm); --checkbox-color: var(--mantine-color-blue-filled); --checkbox-icon-color: var(--mantine-color-blue-contrast);"
               >
                 <div
                   class="m_5f6e695e mantine-Checkbox-body"
@@ -839,7 +839,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                     style="margin-bottom: var(--mantine-spacing-xs);"
                   >
                     <div
-                      class="m_8bffd616 mantine-Flex-root __m__-_r_qm_"
+                      class="m_8bffd616 mantine-Flex-root"
                       style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
                     >
                       <div
@@ -900,7 +900,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                           data-variant="subtle"
                           disabled=""
                           id="root_tags_0__moveUp"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move up"
                           type="button"
                         >
@@ -935,7 +935,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                           data-size="sm"
                           data-variant="subtle"
                           id="root_tags_0__moveDown"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move down"
                           type="button"
                         >
@@ -970,7 +970,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                           data-size="sm"
                           data-variant="subtle"
                           id="root_tags_0__remove"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Remove"
                           type="button"
                         >
@@ -1011,7 +1011,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                     style="margin-bottom: var(--mantine-spacing-xs);"
                   >
                     <div
-                      class="m_8bffd616 mantine-Flex-root __m__-_r_r6_"
+                      class="m_8bffd616 mantine-Flex-root"
                       style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
                     >
                       <div
@@ -1070,7 +1070,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                           data-size="sm"
                           data-variant="subtle"
                           id="root_tags_1__moveUp"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move up"
                           type="button"
                         >
@@ -1107,7 +1107,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                           data-variant="subtle"
                           disabled=""
                           id="root_tags_1__moveDown"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move down"
                           type="button"
                         >
@@ -1142,7 +1142,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                           data-size="sm"
                           data-variant="subtle"
                           id="root_tags_1__remove"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Remove"
                           type="button"
                         >
@@ -1188,7 +1188,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
                     data-size="md"
                     data-variant="subtle"
                     id="root_tags__add"
-                    style="--ai-size: var(--ai-size-md); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-md); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Add Item"
                     type="button"
                   >
@@ -1231,7 +1231,7 @@ exports[`nameGenerator > bracketNameGenerator > object with mixed types 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -1281,10 +1281,10 @@ exports[`nameGenerator > bracketNameGenerator > simple object 1`] = `
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_mm_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_mq_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_mm_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_mq_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -1461,7 +1461,7 @@ exports[`nameGenerator > bracketNameGenerator > simple object 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -1511,10 +1511,10 @@ exports[`nameGenerator > dotNotationNameGenerator > nested object 1`] = `
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_sk_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_so_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_sk_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_so_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -1546,10 +1546,10 @@ exports[`nameGenerator > dotNotationNameGenerator > nested object 1`] = `
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_sp_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+                  .__m__-_r_st_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
                 </style>
                 <div
-                  class="m_2415a157 mantine-SimpleGrid-root __m__-_r_sp_"
+                  class="m_2415a157 mantine-SimpleGrid-root __m__-_r_st_"
                   style="margin-bottom: var(--mantine-spacing-sm);"
                 >
                   <div
@@ -1619,10 +1619,10 @@ exports[`nameGenerator > dotNotationNameGenerator > nested object 1`] = `
                         <style
                           data-mantine-styles="inline"
                         >
-                          .__m__-_r_t4_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+                          .__m__-_r_t8_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
                         </style>
                         <div
-                          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_t4_"
+                          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_t8_"
                           style="margin-bottom: var(--mantine-spacing-sm);"
                         >
                           <div
@@ -1715,7 +1715,7 @@ exports[`nameGenerator > dotNotationNameGenerator > nested object 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -1765,10 +1765,10 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_tl_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_tp_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_tl_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_tp_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -1936,7 +1936,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                     style="margin-bottom: var(--mantine-spacing-xs);"
                   >
                     <div
-                      class="m_8bffd616 mantine-Flex-root __m__-_r_ub_"
+                      class="m_8bffd616 mantine-Flex-root"
                       style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
                     >
                       <div
@@ -1997,7 +1997,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                           data-variant="subtle"
                           disabled=""
                           id="root_items_0__moveUp"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move up"
                           type="button"
                         >
@@ -2032,7 +2032,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                           data-size="sm"
                           data-variant="subtle"
                           id="root_items_0__moveDown"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move down"
                           type="button"
                         >
@@ -2067,7 +2067,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                           data-size="sm"
                           data-variant="subtle"
                           id="root_items_0__remove"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Remove"
                           type="button"
                         >
@@ -2108,7 +2108,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                     style="margin-bottom: var(--mantine-spacing-xs);"
                   >
                     <div
-                      class="m_8bffd616 mantine-Flex-root __m__-_r_ur_"
+                      class="m_8bffd616 mantine-Flex-root"
                       style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
                     >
                       <div
@@ -2167,7 +2167,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                           data-size="sm"
                           data-variant="subtle"
                           id="root_items_1__moveUp"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move up"
                           type="button"
                         >
@@ -2204,7 +2204,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                           data-variant="subtle"
                           disabled=""
                           id="root_items_1__moveDown"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Move down"
                           type="button"
                         >
@@ -2239,7 +2239,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                           data-size="sm"
                           data-variant="subtle"
                           id="root_items_1__remove"
-                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                          style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                           title="Remove"
                           type="button"
                         >
@@ -2285,7 +2285,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
                     data-size="md"
                     data-variant="subtle"
                     id="root_items__add"
-                    style="--ai-size: var(--ai-size-md); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-md); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Add Item"
                     type="button"
                   >
@@ -2328,7 +2328,7 @@ exports[`nameGenerator > dotNotationNameGenerator > object with mixed types 1`] 
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -2378,10 +2378,10 @@ exports[`nameGenerator > dotNotationNameGenerator > simple object 1`] = `
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_rr_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_rv_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_rr_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_rv_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -2558,7 +2558,7 @@ exports[`nameGenerator > dotNotationNameGenerator > simple object 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -2621,7 +2621,7 @@ exports[`object fields > additionalProperties 1`] = `
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_n_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
@@ -2639,7 +2639,7 @@ exports[`object fields > additionalProperties 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_r_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_r_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_r_"
@@ -2676,7 +2676,7 @@ exports[`object fields > additionalProperties 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_12_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_12_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_12_"
@@ -2720,7 +2720,7 @@ exports[`object fields > additionalProperties 1`] = `
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -2767,7 +2767,7 @@ exports[`object fields > additionalProperties 1`] = `
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -2806,7 +2806,7 @@ exports[`object fields > additionalProperties 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -2856,10 +2856,10 @@ exports[`object fields > additionalProperties with a description, propertyNames 
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_6t_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_6u_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_6t_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_6u_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -2869,16 +2869,16 @@ exports[`object fields > additionalProperties with a description, propertyNames 
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_70_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_72_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_73_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_72_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_73_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -2887,10 +2887,10 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_74_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_75_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_74_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_75_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-Select-root"
@@ -2913,6 +2913,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                           style="--input-height: var(--input-height-sm); --input-fz: var(--mantine-font-size-sm); --input-right-section-pointer-events: none;"
                         >
                           <input
+                            aria-autocomplete="list"
                             aria-expanded="false"
                             aria-haspopup="listbox"
                             autocomplete="off"
@@ -2948,9 +2949,11 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                       <div
                         class="m_38a85659 mantine-Popover-dropdown m_88b62a41 mantine-Select-dropdown"
                         data-composed="true"
+                        data-floating-ui-focusable=""
                         data-position="bottom"
                         role="presentation"
-                        style="display: none; z-index: 300; top: 0px; left: 0px; --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                        style="display: none; z-index: 300; top: 0px; left: 0px; width: var(--popover-target-width); --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                        tabindex="-1"
                       >
                         <div
                           aria-labelledby="root_foo__key-label"
@@ -2958,6 +2961,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                           id="mantine-i"
                           role="listbox"
                           style="--combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                          tabindex="-1"
                         >
                           <div
                             class=""
@@ -2988,7 +2992,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                                       data-checked="true"
                                       data-combobox-active="true"
                                       data-combobox-option="true"
-                                      id="_r_7m_"
+                                      id="_r_7o_"
                                       role="option"
                                       value="0"
                                     >
@@ -3014,7 +3018,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                                       aria-selected="false"
                                       class="m_92253aa5 mantine-Select-option m_390b5f4"
                                       data-combobox-option="true"
-                                      id="_r_7o_"
+                                      id="_r_7q_"
                                       role="option"
                                       value="1"
                                     >
@@ -3026,7 +3030,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                                       aria-selected="false"
                                       class="m_92253aa5 mantine-Select-option m_390b5f4"
                                       data-combobox-option="true"
-                                      id="_r_7q_"
+                                      id="_r_7s_"
                                       role="option"
                                       value="2"
                                     >
@@ -3069,10 +3073,10 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_7t_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_7v_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_7t_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_7v_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -3129,7 +3133,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -3176,7 +3180,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -3215,7 +3219,7 @@ exports[`object fields > additionalProperties with a description, propertyNames 
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -3278,7 +3282,7 @@ exports[`object fields > additionalProperties, array type 1`] = `
               class="rjsf-field rjsf-field-array"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_4j_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
@@ -3296,7 +3300,7 @@ exports[`object fields > additionalProperties, array type 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_4n_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_4n_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_4n_"
@@ -3333,7 +3337,7 @@ exports[`object fields > additionalProperties, array type 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_4u_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_4u_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_4u_"
@@ -3371,7 +3375,7 @@ exports[`object fields > additionalProperties, array type 1`] = `
                             data-size="md"
                             data-variant="subtle"
                             id="root_foo__add"
-                            style="--ai-size: var(--ai-size-md); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                            style="--ai-size: var(--ai-size-md); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                             title="Add Item"
                             type="button"
                           >
@@ -3415,7 +3419,7 @@ exports[`object fields > additionalProperties, array type 1`] = `
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -3462,7 +3466,7 @@ exports[`object fields > additionalProperties, array type 1`] = `
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -3501,7 +3505,7 @@ exports[`object fields > additionalProperties, array type 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -3564,7 +3568,7 @@ exports[`object fields > additionalProperties, description 1`] = `
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_2h_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
@@ -3582,7 +3586,7 @@ exports[`object fields > additionalProperties, description 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_2l_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_2l_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_2l_"
@@ -3627,7 +3631,7 @@ exports[`object fields > additionalProperties, description 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_2t_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_2t_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_2t_"
@@ -3687,7 +3691,7 @@ exports[`object fields > additionalProperties, description 1`] = `
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -3734,7 +3738,7 @@ exports[`object fields > additionalProperties, description 1`] = `
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -3773,7 +3777,7 @@ exports[`object fields > additionalProperties, description 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -3836,7 +3840,7 @@ exports[`object fields > additionalProperties, label off 1`] = `
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_1k_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
@@ -3854,7 +3858,7 @@ exports[`object fields > additionalProperties, label off 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_1o_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_1o_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_1o_"
@@ -3891,7 +3895,7 @@ exports[`object fields > additionalProperties, label off 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_1v_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_1v_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_1v_"
@@ -3935,7 +3939,7 @@ exports[`object fields > additionalProperties, label off 1`] = `
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -3982,7 +3986,7 @@ exports[`object fields > additionalProperties, label off 1`] = `
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -4021,7 +4025,7 @@ exports[`object fields > additionalProperties, label off 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -4084,7 +4088,7 @@ exports[`object fields > additionalProperties, object type 1`] = `
               class="rjsf-field rjsf-field-object"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_3h_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
@@ -4102,7 +4106,7 @@ exports[`object fields > additionalProperties, object type 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_3l_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_3l_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_3l_"
@@ -4139,7 +4143,7 @@ exports[`object fields > additionalProperties, object type 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_3s_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_3s_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_3s_"
@@ -4222,7 +4226,7 @@ exports[`object fields > additionalProperties, object type 1`] = `
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -4269,7 +4273,7 @@ exports[`object fields > additionalProperties, object type 1`] = `
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -4308,7 +4312,7 @@ exports[`object fields > additionalProperties, object type 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -4371,7 +4375,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_5i_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
@@ -4389,7 +4393,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_5m_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_5m_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
                       class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_5m_"
@@ -4415,6 +4419,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                           style="--input-height: var(--input-height-sm); --input-fz: var(--mantine-font-size-sm); --input-right-section-pointer-events: none;"
                         >
                           <input
+                            aria-autocomplete="list"
                             aria-expanded="false"
                             aria-haspopup="listbox"
                             autocomplete="off"
@@ -4450,9 +4455,11 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                       <div
                         class="m_38a85659 mantine-Popover-dropdown m_88b62a41 mantine-Select-dropdown"
                         data-composed="true"
+                        data-floating-ui-focusable=""
                         data-position="bottom"
                         role="presentation"
-                        style="display: none; z-index: 300; top: 0px; left: 0px; --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                        style="display: none; z-index: 300; top: 0px; left: 0px; width: var(--popover-target-width); --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                        tabindex="-1"
                       >
                         <div
                           aria-labelledby="root_foo__key-label"
@@ -4460,6 +4467,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                           id="mantine-i"
                           role="listbox"
                           style="--combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                          tabindex="-1"
                         >
                           <div
                             class=""
@@ -4490,7 +4498,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                                       data-checked="true"
                                       data-combobox-active="true"
                                       data-combobox-option="true"
-                                      id="_r_68_"
+                                      id="_r_69_"
                                       role="option"
                                       value="0"
                                     >
@@ -4516,7 +4524,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                                       aria-selected="false"
                                       class="m_92253aa5 mantine-Select-option m_390b5f4"
                                       data-combobox-option="true"
-                                      id="_r_6a_"
+                                      id="_r_6b_"
                                       role="option"
                                       value="1"
                                     >
@@ -4528,7 +4536,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                                       aria-selected="false"
                                       class="m_92253aa5 mantine-Select-option m_390b5f4"
                                       data-combobox-option="true"
-                                      id="_r_6c_"
+                                      id="_r_6d_"
                                       role="option"
                                       value="2"
                                     >
@@ -4566,10 +4574,10 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_6e_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_6f_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_6e_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_6f_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -4610,7 +4618,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -4657,7 +4665,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -4696,7 +4704,7 @@ exports[`object fields > additionalProperties, propertyNames enum 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -4746,10 +4754,10 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_9t_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_9v_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_9t_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_9v_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -4759,16 +4767,16 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_a0_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_a2_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_a4_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_a2_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_a4_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -4777,10 +4785,10 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_a4_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_a6_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_a4_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_a6_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-Select-root"
@@ -4803,6 +4811,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                           style="--input-height: var(--input-height-sm); --input-fz: var(--mantine-font-size-sm); --input-right-section-pointer-events: none;"
                         >
                           <input
+                            aria-autocomplete="list"
                             aria-expanded="false"
                             aria-haspopup="listbox"
                             autocomplete="off"
@@ -4838,9 +4847,11 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                       <div
                         class="m_38a85659 mantine-Popover-dropdown m_88b62a41 mantine-Select-dropdown"
                         data-composed="true"
+                        data-floating-ui-focusable=""
                         data-position="bottom"
                         role="presentation"
-                        style="display: none; z-index: 300; top: 0px; left: 0px; --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                        style="display: none; z-index: 300; top: 0px; left: 0px; width: var(--popover-target-width); --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                        tabindex="-1"
                       >
                         <div
                           aria-labelledby="root_foo__key-label"
@@ -4848,6 +4859,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                           id="mantine-i"
                           role="listbox"
                           style="--combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+                          tabindex="-1"
                         >
                           <div
                             class=""
@@ -4878,7 +4890,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                                       data-checked="true"
                                       data-combobox-active="true"
                                       data-combobox-option="true"
-                                      id="_r_am_"
+                                      id="_r_ap_"
                                       role="option"
                                       value="0"
                                     >
@@ -4904,7 +4916,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                                       aria-selected="false"
                                       class="m_92253aa5 mantine-Select-option m_390b5f4"
                                       data-combobox-option="true"
-                                      id="_r_ao_"
+                                      id="_r_ar_"
                                       role="option"
                                       value="1"
                                     >
@@ -4916,7 +4928,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                                       aria-selected="false"
                                       class="m_92253aa5 mantine-Select-option m_390b5f4"
                                       data-combobox-option="true"
-                                      id="_r_aq_"
+                                      id="_r_at_"
                                       role="option"
                                       value="2"
                                     >
@@ -4954,10 +4966,10 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_as_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_av_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_as_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_av_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -4998,7 +5010,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -5045,7 +5057,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -5084,7 +5096,7 @@ exports[`object fields > deprecated additionalProperties, propertyNames enum 1`]
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -5276,7 +5288,7 @@ exports[`object fields > object 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -5326,10 +5338,10 @@ exports[`object fields > patternProperties, a key additionalProperties false for
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_8e_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_8g_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_8e_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_8g_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -5339,16 +5351,16 @@ exports[`object fields > patternProperties, a key additionalProperties false for
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_8h_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_8j_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_8l_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_8j_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_8l_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -5357,10 +5369,10 @@ exports[`object fields > patternProperties, a key additionalProperties false for
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_8l_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_8n_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_8l_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_8n_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -5394,10 +5406,10 @@ exports[`object fields > patternProperties, a key additionalProperties false for
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_8s_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_8u_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_8s_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_8u_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -5438,7 +5450,7 @@ exports[`object fields > patternProperties, a key additionalProperties false for
                     data-size="sm"
                     data-variant="subtle"
                     id="root_abc__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -5482,16 +5494,16 @@ exports[`object fields > patternProperties, a key additionalProperties false for
               class="rjsf-field rjsf-field-null rjsf-field-error"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_96_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_98_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_9a_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_98_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_9a_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -5500,10 +5512,10 @@ exports[`object fields > patternProperties, a key additionalProperties false for
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_9a_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_9c_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_9a_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_9c_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -5542,10 +5554,10 @@ exports[`object fields > patternProperties, a key additionalProperties false for
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_9h_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_9j_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_9h_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_9j_"
                     >
                       <fieldset
                         aria-labelledby="root_a__title"
@@ -5579,7 +5591,7 @@ exports[`object fields > patternProperties, a key additionalProperties false for
                     data-size="sm"
                     data-variant="subtle"
                     id="root_a__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -5626,7 +5638,7 @@ exports[`object fields > patternProperties, a key additionalProperties false for
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -5665,7 +5677,7 @@ exports[`object fields > patternProperties, a key additionalProperties false for
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -5729,6 +5741,7 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
             style="--input-height: var(--input-height-sm); --input-fz: var(--mantine-font-size-sm); --input-right-section-pointer-events: none;"
           >
             <input
+              aria-autocomplete="list"
               aria-expanded="false"
               aria-haspopup="listbox"
               autocomplete="off"
@@ -5764,9 +5777,11 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
         <div
           class="m_38a85659 mantine-Popover-dropdown m_88b62a41 mantine-Select-dropdown"
           data-composed="true"
+          data-floating-ui-focusable=""
           data-position="bottom"
           role="presentation"
-          style="display: none; z-index: 300; top: 0px; left: 0px; --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+          style="display: none; z-index: 300; top: 0px; left: 0px; width: var(--popover-target-width); --combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+          tabindex="-1"
         >
           <div
             aria-labelledby="root__anyof_select-label"
@@ -5774,6 +5789,7 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
             id="mantine-i"
             role="listbox"
             style="--combobox-option-fz: var(--mantine-font-size-sm); --combobox-option-padding: var(--combobox-option-padding-sm);"
+            tabindex="-1"
           >
             <div
               class=""
@@ -5804,7 +5820,7 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
                         data-checked="true"
                         data-combobox-active="true"
                         data-combobox-option="true"
-                        id="_r_co_"
+                        id="_r_cs_"
                         role="option"
                         value="0"
                       >
@@ -5830,7 +5846,7 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
                         aria-selected="false"
                         class="m_92253aa5 mantine-Select-option m_390b5f4"
                         data-combobox-option="true"
-                        id="_r_cq_"
+                        id="_r_cu_"
                         role="option"
                         value="1"
                       >
@@ -5890,10 +5906,10 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
             <style
               data-mantine-styles="inline"
             >
-              .__m__-_r_cu_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+              .__m__-_r_d2_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
             </style>
             <div
-              class="m_2415a157 mantine-SimpleGrid-root __m__-_r_cu_"
+              class="m_2415a157 mantine-SimpleGrid-root __m__-_r_d2_"
               style="margin-bottom: var(--mantine-spacing-sm);"
             >
               <div
@@ -5942,7 +5958,7 @@ exports[`object fields > pure anyOf union, with no frame of its own beside the o
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -5992,10 +6008,10 @@ exports[`object fields > show add button and fields if additionalProperties is t
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_bb_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_be_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_bb_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_be_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -6005,16 +6021,16 @@ exports[`object fields > show add button and fields if additionalProperties is t
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_be_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_bg_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_bj_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_bg_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_bj_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -6023,10 +6039,10 @@ exports[`object fields > show add button and fields if additionalProperties is t
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_bi_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_bl_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_bi_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_bl_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -6060,10 +6076,10 @@ exports[`object fields > show add button and fields if additionalProperties is t
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_bp_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_bs_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_bp_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_bs_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -6104,7 +6120,7 @@ exports[`object fields > show add button and fields if additionalProperties is t
                     data-size="sm"
                     data-variant="subtle"
                     id="root_additionalProperty__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -6151,7 +6167,7 @@ exports[`object fields > show add button and fields if additionalProperties is t
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Item"
             type="button"
           >
@@ -6190,7 +6206,7 @@ exports[`object fields > show add button and fields if additionalProperties is t
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -6261,10 +6277,10 @@ exports[`object fields > with title and description > additionalProperties 1`] =
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_e4_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_e8_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_e4_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_e8_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -6274,16 +6290,16 @@ exports[`object fields > with title and description > additionalProperties 1`] =
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_e7_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_e9_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_ed_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_e9_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_ed_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -6292,10 +6308,10 @@ exports[`object fields > with title and description > additionalProperties 1`] =
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_eb_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_ef_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_eb_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_ef_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -6329,10 +6345,10 @@ exports[`object fields > with title and description > additionalProperties 1`] =
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_ei_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_em_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_ei_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_em_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -6373,7 +6389,7 @@ exports[`object fields > with title and description > additionalProperties 1`] =
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -6420,7 +6436,7 @@ exports[`object fields > with title and description > additionalProperties 1`] =
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Test field"
             type="button"
           >
@@ -6459,7 +6475,7 @@ exports[`object fields > with title and description > additionalProperties 1`] =
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -6530,10 +6546,10 @@ exports[`object fields > with title and description > object 1`] = `
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_db_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_df_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_db_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_df_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -6704,7 +6720,7 @@ exports[`object fields > with title and description > object 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -6775,10 +6791,10 @@ exports[`object fields > with title and description > show add button and fields
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_f3_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_f7_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_f3_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_f7_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -6788,16 +6804,16 @@ exports[`object fields > with title and description > show add button and fields
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_f6_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_f8_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_fc_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_f8_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_fc_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -6806,10 +6822,10 @@ exports[`object fields > with title and description > show add button and fields
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_fa_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_fe_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_fa_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_fe_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -6843,10 +6859,10 @@ exports[`object fields > with title and description > show add button and fields
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_fh_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_fl_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_fh_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_fl_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -6887,7 +6903,7 @@ exports[`object fields > with title and description > show add button and fields
                     data-size="sm"
                     data-variant="subtle"
                     id="root_additionalProperty__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -6934,7 +6950,7 @@ exports[`object fields > with title and description > show add button and fields
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Test field"
             type="button"
           >
@@ -6973,7 +6989,7 @@ exports[`object fields > with title and description > show add button and fields
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -7044,10 +7060,10 @@ exports[`object fields > with title and description from both > additionalProper
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_ji_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_jm_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_ji_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_jm_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -7057,16 +7073,16 @@ exports[`object fields > with title and description from both > additionalProper
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_jl_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_jn_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_jr_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_jn_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_jr_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -7075,10 +7091,10 @@ exports[`object fields > with title and description from both > additionalProper
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_jp_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_jt_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_jp_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_jt_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -7112,10 +7128,10 @@ exports[`object fields > with title and description from both > additionalProper
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_k0_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_k4_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_k0_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_k4_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -7156,7 +7172,7 @@ exports[`object fields > with title and description from both > additionalProper
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -7203,7 +7219,7 @@ exports[`object fields > with title and description from both > additionalProper
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add My Field"
             type="button"
           >
@@ -7242,7 +7258,7 @@ exports[`object fields > with title and description from both > additionalProper
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -7313,10 +7329,10 @@ exports[`object fields > with title and description from both > object 1`] = `
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_ip_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_it_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_ip_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_it_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -7487,7 +7503,7 @@ exports[`object fields > with title and description from both > object 1`] = `
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -7558,10 +7574,10 @@ exports[`object fields > with title and description from uiSchema > additionalPr
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_gr_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_gv_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_gr_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_gv_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -7571,16 +7587,16 @@ exports[`object fields > with title and description from uiSchema > additionalPr
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_gu_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_h0_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_h4_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_h0_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_h4_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -7589,10 +7605,10 @@ exports[`object fields > with title and description from uiSchema > additionalPr
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_h2_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_h6_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_h2_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_h6_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -7626,10 +7642,10 @@ exports[`object fields > with title and description from uiSchema > additionalPr
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_h9_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_hd_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_h9_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_hd_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -7670,7 +7686,7 @@ exports[`object fields > with title and description from uiSchema > additionalPr
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -7717,7 +7733,7 @@ exports[`object fields > with title and description from uiSchema > additionalPr
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add My Field"
             type="button"
           >
@@ -7756,7 +7772,7 @@ exports[`object fields > with title and description from uiSchema > additionalPr
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -7827,10 +7843,10 @@ exports[`object fields > with title and description from uiSchema > object 1`] =
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_g2_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_g6_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_g2_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_g6_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -8001,7 +8017,7 @@ exports[`object fields > with title and description from uiSchema > object 1`] =
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -8072,10 +8088,10 @@ exports[`object fields > with title and description from uiSchema > show add but
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_hq_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_hu_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_hq_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_hu_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -8085,16 +8101,16 @@ exports[`object fields > with title and description from uiSchema > show add but
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_ht_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_hv_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_i3_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_hv_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_i3_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -8103,10 +8119,10 @@ exports[`object fields > with title and description from uiSchema > show add but
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_i1_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_i5_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_i1_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_i5_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -8140,10 +8156,10 @@ exports[`object fields > with title and description from uiSchema > show add but
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_i8_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_ic_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_i8_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_ic_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -8184,7 +8200,7 @@ exports[`object fields > with title and description from uiSchema > show add but
                     data-size="sm"
                     data-variant="subtle"
                     id="root_additionalProperty__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -8231,7 +8247,7 @@ exports[`object fields > with title and description from uiSchema > show add but
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add My Field"
             type="button"
           >
@@ -8270,7 +8286,7 @@ exports[`object fields > with title and description from uiSchema > show add but
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -8320,10 +8336,10 @@ exports[`object fields > with title and description with global label off > addi
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_l0_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_l4_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_l0_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_l4_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -8333,16 +8349,16 @@ exports[`object fields > with title and description with global label off > addi
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_l3_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_l5_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_l9_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_l5_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_l9_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -8351,10 +8367,10 @@ exports[`object fields > with title and description with global label off > addi
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_l7_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_lb_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_l7_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_lb_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -8380,10 +8396,10 @@ exports[`object fields > with title and description with global label off > addi
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_ld_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_lh_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_ld_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_lh_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -8416,7 +8432,7 @@ exports[`object fields > with title and description with global label off > addi
                     data-size="sm"
                     data-variant="subtle"
                     id="root_foo__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -8463,7 +8479,7 @@ exports[`object fields > with title and description with global label off > addi
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Test field"
             type="button"
           >
@@ -8502,7 +8518,7 @@ exports[`object fields > with title and description with global label off > addi
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -8552,10 +8568,10 @@ exports[`object fields > with title and description with global label off > obje
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_kf_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_kj_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_kf_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_kj_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -8678,7 +8694,7 @@ exports[`object fields > with title and description with global label off > obje
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
@@ -8728,10 +8744,10 @@ exports[`object fields > with title and description with global label off > show
         <style
           data-mantine-styles="inline"
         >
-          .__m__-_r_lr_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
+          .__m__-_r_lv_{--sg-spacing-x:var(--mantine-spacing-md);--sg-spacing-y:var(--mantine-spacing-md);--sg-cols:1;}
         </style>
         <div
-          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_lr_"
+          class="m_2415a157 mantine-SimpleGrid-root __m__-_r_lv_"
           style="margin-bottom: var(--mantine-spacing-sm);"
         >
           <div
@@ -8741,16 +8757,16 @@ exports[`object fields > with title and description with global label off > show
               class="rjsf-field rjsf-field-string"
             >
               <div
-                class="m_8bffd616 mantine-Flex-root __m__-_r_lu_"
+                class="m_8bffd616 mantine-Flex-root"
                 style="gap: var(--mantine-spacing-xs); align-items: end; justify-content: center;"
               >
                 <style
                   data-mantine-styles="inline"
                 >
-                  .__m__-_r_m0_{--grid-gap:var(--mantine-spacing-md);}
+                  .__m__-_r_m4_{--grid-gap:var(--mantine-spacing-md);}
                 </style>
                 <div
-                  class="m_410352e9 mantine-Grid-root __m__-_r_m0_"
+                  class="m_410352e9 mantine-Grid-root __m__-_r_m4_"
                   style="--grid-align: center; width: 100%;"
                 >
                   <div
@@ -8759,10 +8775,10 @@ exports[`object fields > with title and description with global label off > show
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_m2_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_m6_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_m2_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_m6_"
                     >
                       <div
                         class="form-group m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -8788,10 +8804,10 @@ exports[`object fields > with title and description with global label off > show
                     <style
                       data-mantine-styles="inline"
                     >
-                      .__m__-_r_m8_{--col-flex-grow:auto;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
+                      .__m__-_r_mc_{--col-flex-grow:0;--col-flex-basis:calc(50% - 0.5 * var(--grid-column-gap));--col-max-width:calc(50% - 0.5 * var(--grid-column-gap));}
                     </style>
                     <div
-                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_m8_"
+                      class="m_96bdd299 mantine-Grid-col form-additional __m__-_r_mc_"
                     >
                       <div
                         class="m_46b77525 mantine-InputWrapper-root mantine-TextInput-root"
@@ -8824,7 +8840,7 @@ exports[`object fields > with title and description with global label off > show
                     data-size="sm"
                     data-variant="subtle"
                     id="root_additionalProperty__remove"
-                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-light-hover); --ai-color: var(--mantine-color-red-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+                    style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-red-subtle-hover); --ai-color: var(--mantine-color-red-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
                     title="Remove"
                     type="button"
                   >
@@ -8871,7 +8887,7 @@ exports[`object fields > with title and description with global label off > show
             data-size="sm"
             data-variant="subtle"
             id="root__add"
-            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-light-hover); --ai-color: var(--mantine-color-blue-light-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+            style="--ai-size: var(--ai-size-sm); --ai-bg: transparent; --ai-hover: var(--mantine-color-blue-subtle-hover); --ai-color: var(--mantine-color-blue-subtle-color); --ai-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
             title="Add Test field"
             type="button"
           >
@@ -8910,7 +8926,7 @@ exports[`object fields > with title and description with global label off > show
     <button
       class="mantine-focus-auto mantine-active m_77c9d27d mantine-Button-root m_87cf2631 mantine-UnstyledButton-root"
       data-variant="filled"
-      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-white); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
+      style="--button-bg: var(--mantine-color-blue-filled); --button-hover: var(--mantine-color-blue-filled-hover); --button-color: var(--mantine-color-blue-contrast); --button-bd: calc(0.0625rem * var(--mantine-scale)) solid transparent;"
       type="submit"
     >
       <span
