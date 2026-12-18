@@ -9,11 +9,11 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/core
 
-- Fix an array field holding items while the branch of its `if` lists only values that are no array, such as `then: { enum: ['a'] }` beside `if: { minItems: 1 }`, rendering a select of those values in place of its items ([#PRNUM](https://github.com/rjsf-team/react-jsonschema-form/pull/PRNUM), [#6232](https://github.com/rjsf-team/react-jsonschema-form/issues/6232))
+- Fix an array field holding items while the branch of its `if` lists only values that are no array, such as `then: { enum: ['a'] }` beside `if: { minItems: 1 }`, rendering a select of those values in place of its items ([#6245](https://github.com/rjsf-team/react-jsonschema-form/pull/6245), [#6232](https://github.com/rjsf-team/react-jsonschema-form/issues/6232))
 
 ## @rjsf/utils
 
-- Fix `keepsOwnFields()` returning false for an array holding items while the branch of its `if` lists only values that are no array, where a field with no data takes that branch too ([#PRNUM](https://github.com/rjsf-team/react-jsonschema-form/pull/PRNUM), [#6232](https://github.com/rjsf-team/react-jsonschema-form/issues/6232))
+- Fix `keepsOwnFields()` returning false for an array holding items while the branch of its `if` lists only values that are no array, where a field with no data takes that branch too ([#6245](https://github.com/rjsf-team/react-jsonschema-form/pull/6245), [#6232](https://github.com/rjsf-team/react-jsonschema-form/issues/6232))
 
 ## @rjsf/validator-cfworker
 
