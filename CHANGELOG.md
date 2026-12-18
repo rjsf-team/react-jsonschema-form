@@ -13,7 +13,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/utils
 
-- Add a `forValidation` argument to `retrieveSchema()`, which resolves dynamic `dependencies` options for validation rather than rendering ([#6239](https://github.com/rjsf-team/react-jsonschema-form/pull/6239), [#4866](https://github.com/rjsf-team/react-jsonschema-form/issues/4866))
+- Add a `forValidation` argument to `retrieveSchema()` and `SchemaUtilsType.retrieveSchema()` for resolving dynamic `dependencies` options for validation rather than rendering ([#6239](https://github.com/rjsf-team/react-jsonschema-form/pull/6239), [#4866](https://github.com/rjsf-team/react-jsonschema-form/issues/4866))
 
 # 7.0.0-beta.5 (2026-12-17)
 
