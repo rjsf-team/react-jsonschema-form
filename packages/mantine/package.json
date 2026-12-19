@@ -34,9 +34,9 @@
     "react": ">=19.2"
   },
   "devDependencies": {
-    "@mantine/core": "^9.9.1",
-    "@mantine/dates": "^9.9.1",
-    "@mantine/hooks": "^9.9.1",
+    "@mantine/core": "10.0.0-alpha.1",
+    "@mantine/dates": "10.0.0-alpha.1",
+    "@mantine/hooks": "10.0.0-alpha.1",
     "@rjsf/core": "workspace:^",
     "@rjsf/snapshot-tests": "workspace:^",
     "@rjsf/utils": "workspace:^",

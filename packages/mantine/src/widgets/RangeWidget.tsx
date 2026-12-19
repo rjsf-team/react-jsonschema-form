@@ -71,6 +71,7 @@ const sliderExcludedKeyRecord: Record<SliderExcludedKey, true> = {
   successProps: true,
   withAria: true,
   withAsterisk: true,
+  withBlockChildren: true,
   withErrorStyles: true,
   withSuccessStyles: true,
   wrapperProps: true,

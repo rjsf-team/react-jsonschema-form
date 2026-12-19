@@ -487,7 +487,9 @@ describe('mantine WrapIfAdditionalTemplate and SelectWidget', () => {
       />,
     );
 
-    expect(container.querySelector('#root_pets')).toHaveAttribute('aria-required', 'true');
+    // Mantine 10 puts a native `required` on the empty search input and drops the `aria-required` Mantine 9 passed on
+    const input = container.querySelector<HTMLInputElement>('#root_pets')!;
+    expect(input.required || input.getAttribute('aria-required') === 'true').toBe(true);
   });
 });
 

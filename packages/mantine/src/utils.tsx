@@ -778,6 +778,7 @@ const numberInputOwnKeyRecord: Record<
   allowNegative: true,
   allowedDecimalSeparators: true,
   clampBehavior: true,
+  controlsPosition: true,
   decimalScale: true,
   decimalSeparator: true,
   fixedDecimalScale: true,
@@ -822,6 +823,7 @@ const fieldWrapperOptionKeyRecord: Record<FieldWrapperOptionKey, true> = {
   success: true,
   successProps: true,
   withAsterisk: true,
+  withBlockChildren: true,
 };
 // They style the title, description and errors too, which only the field's wrapper renders
 const stylesApiKeyRecord: Record<keyof StylesApiProps<InputWrapperFactory>, true> = {
