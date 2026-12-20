@@ -2976,9 +2976,17 @@ export interface SchemaUtilsType<
    * @param [resolveAnyOfOrOneOfRefs] - Optional flag indicating whether to resolved refs in anyOf/oneOf lists
    * @param [selectedOption] - The index of the `anyOf`/`oneOf` option selected for the field, whose declared
    *        properties are left to it and whose extra-key keywords describe the extra keys with the field's own
+   * @param [forValidation=false] - Whether the schema is resolved for validation, which keeps a draft-07
+   *        `dependencies` entry's `anyOf`/`oneOf` under that keyword when no option applies
    * @returns - The schema having its conditions, additional properties, references and dependencies resolved
    */
-  retrieveSchema(schema: S, formData?: T, resolveAnyOfOrOneOfRefs?: boolean, selectedOption?: number): S;
+  retrieveSchema(
+    schema: S,
+    formData?: T,
+    resolveAnyOfOrOneOfRefs?: boolean,
+    selectedOption?: number,
+    forValidation?: boolean,
+  ): S;
   /** Returns an `ErrorSchema` holding a required error for every field marked `ui:required: true` (via
    * `ui:options.required` or its shorthand) in `uiSchema` whose value is missing from `formData`.
    *

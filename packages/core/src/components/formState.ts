@@ -858,6 +858,23 @@ function mergeErrors<T>(
   return { errors, errorSchema };
 }
 
+/** Returns whether the errors include one from a dependency's `anyOf`/`oneOf`, which is the signal that validating
+ * the schema as written enforced options besides the one the data selects
+ */
+function hasDependencyOptionError<T>({ errors }: ValidationData<T>): boolean {
+  return errors.some(({ schemaPath }) => {
+    if (!schemaPath) {
+      return false;
+    }
+    const parts = schemaPath.split('/');
+    return parts.some(
+      (part, index) =>
+        (part === 'dependencies' || part === 'dependentSchemas') &&
+        (parts[index + 2] === 'oneOf' || parts[index + 2] === 'anyOf'),
+    );
+  });
+}
+
 /** Validates the `formData` against the `schema` using the `schemaUtils` and the validation props, returning the
  * results.
  *
@@ -884,13 +901,13 @@ export function validateFormData<T, S extends StrictRJSFSchema, F extends FormCo
 ): ValidationData<T> {
   const { schemaUtils, schema } = context;
   const { customValidate, transformErrors, uiSchema, formContext } = props;
-  // When a pre-resolved schema is provided (e.g., from live validation), use it directly.
-  // Otherwise validate against the original schema so AJV sees the full constraint set.
-  const validationSchema = retrievedSchema ?? schema;
   // JSON.stringify drops keys with `undefined` values; JSON.parse on the result gives AJV a clean
   // object that avoids spurious type errors for `type: "string"` fields that were cleared (#4518).
   // Falsy root values (`false`, `0`, `''`) are valid data, so only `undefined` skips the round trip (#5404).
   const validationFormData = jsonCopyOf(formData) as T | undefined;
+  // When a pre-resolved schema is provided (e.g., from live validation), use it directly. Otherwise validate against
+  // the original schema so AJV sees the full constraint set.
+  const validationSchema = retrievedSchema ?? schema;
   // The committed registry's fields, not the props', since whether an option is hidden is a question of what renders.
   // A selection holding for the data the form shows holds for the validated data and its copy too, as the ui:required
   // walk reads the one and the defaults for `customValidate` are taken from the other
@@ -938,30 +955,45 @@ export function validateFormData<T, S extends StrictRJSFSchema, F extends FormCo
   // `customValidate` holding its initial value. A field offering options takes the defaults of the option it shows, as
   // the form's own do. Passed as a function so the work happens only if the validator uses it, and so defaults that
   // come out `undefined` are still an answer rather than looking like no answer at all
-  const getCustomValidateFormData = customValidate
-    ? () =>
-        schemaUtils.getDefaultFormState(
-          validationSchema,
-          validationFormData,
-          true,
-          undefined,
-          uiSchema,
-          undefined,
-          fieldState,
-        ) as T
-    : undefined;
-  const schemaValidation = schemaUtils.getValidator().validateFormData(
-    validationFormData,
-    validationSchema,
-    customValidate,
-    transformErrors,
-    uiSchema,
-    getCustomValidateFormData,
-    // The titles the errors name their fields by follow this form's settings and the option each field shows, which
-    // a validator has no way to know. They are read off `labelledData` rather than the copy a validator set to coerce
-    // types changes, so a title taken from a value is the one the form shows. Nothing is read until an error asks
-    schemaUtils.getFieldTitleLookup(labelledData, uiSchema, formContext ?? ({} as F), fieldState),
-  );
+  const validateWith = (schemaToValidate: S) => {
+    const getCustomValidateFormData = customValidate
+      ? () =>
+          schemaUtils.getDefaultFormState(
+            schemaToValidate,
+            validationFormData,
+            true,
+            undefined,
+            uiSchema,
+            undefined,
+            fieldState,
+          ) as T
+      : undefined;
+    return schemaUtils.getValidator().validateFormData(
+      validationFormData,
+      schemaToValidate,
+      customValidate,
+      transformErrors,
+      uiSchema,
+      getCustomValidateFormData,
+      // The titles the errors name their fields by follow this form's settings and the option each field shows, which
+      // a validator has no way to know. They are read off `labelledData` rather than the copy a validator set to coerce
+      // types changes, so a title taken from a value is the one the form shows. Nothing is read until an error asks
+      schemaUtils.getFieldTitleLookup(labelledData, uiSchema, formContext ?? ({} as F), fieldState),
+    );
+  };
+  let schemaValidation = validateWith(validationSchema);
+  if (retrievedSchema === undefined && hasDependencyOptionError(schemaValidation)) {
+    // A dependency option error can mean the validator enforced the options beside the one the data selects. Validate
+    // the schema resolved for the data instead, which merges only that option while keeping an unmatched dependency's
+    // constraint. A valid resolved result does not override the original schema's errors, since the resolution of an
+    // unrelated keyword is not a validation semantic.
+    const resolvedValidation = validateWith(
+      schemaUtils.retrieveSchema(schema, validationFormData, false, undefined, true),
+    );
+    if (resolvedValidation.errors.length > 0) {
+      schemaValidation = resolvedValidation;
+    }
+  }
   // ui:required only exists in the uiSchema, so it is enforced here rather than by rewriting the schema the
   // validator sees: that keeps the submit and live paths, precompiled validators and AJV error paths unchanged.
   // Read off the same props as `uiSchema`, not the context's registry, which lags the props until the form commits

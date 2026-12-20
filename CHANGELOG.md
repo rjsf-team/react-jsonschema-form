@@ -7,6 +7,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/core
+
+- Fix `Form` submit validation listing the errors of a dynamic `dependencies` option the data does not select beside those of the one it does ([#6239](https://github.com/rjsf-team/react-jsonschema-form/pull/6239), [#4866](https://github.com/rjsf-team/react-jsonschema-form/issues/4866))
+
+## @rjsf/utils
+
+- Add a `forValidation` argument to `retrieveSchema()` and `SchemaUtilsType.retrieveSchema()` for resolving dynamic `dependencies` options for validation rather than rendering ([#6239](https://github.com/rjsf-team/react-jsonschema-form/pull/6239), [#4866](https://github.com/rjsf-team/react-jsonschema-form/issues/4866))
+
 ## @rjsf/validator-cfworker
 
 - Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)
