@@ -1,4 +1,10 @@
-import { ADDITIONAL_PROPERTY_FLAG, getByPath, getRenderedOptionSchema, mergeSchemas } from '../src/index.ts';
+import {
+  ADDITIONAL_PROPERTY_FLAG,
+  getByPath,
+  getRenderedOptionSchema,
+  mergeSchemas,
+  RJSF_PLAN_KEY,
+} from '../src/index.ts';
 import type { FieldFill, RJSFSchema, SchemaContext } from '../src/index.ts';
 import {
   childFillOf,
@@ -678,6 +684,65 @@ describe('getFilledDefault() reads what the fill writes', () => {
       root: { type: 'object', ...root } satisfies RJSFSchema,
       path: whose === 'the root' ? ['k'] : ['p', 'k'],
     })),
+    {
+      name: "an option's own const that its object const wins over where a draft-07 dependencies entry picks the option by a key the const names, read by itself (#6160)",
+      root: {
+        type: 'object',
+        required: ['p'],
+        properties: {
+          p: {
+            type: 'object',
+            const: { t: 'x', k: 'a' },
+            properties: { t: { type: 'string', enum: ['x', 'y'] }, k: { type: 'string' } },
+            dependencies: {
+              t: {
+                oneOf: [
+                  { properties: { t: { const: 'x' }, k: { const: 'b', if: { minLength: 1 }, then: {} } } },
+                  { properties: { t: { const: 'y' } } },
+                ],
+              },
+            },
+          },
+        },
+      },
+      path: ['p', 'k'],
+    },
+    ...(
+      [
+        ['its own', { required: ['p'], properties: { p: { ...withOptions, const: { k: 'a' } } } }, ['p', 'k']],
+        ["an ancestor's", { const: { p: { k: 'a' } }, properties: { p: withOptions } }, ['p', 'k']],
+        [
+          'its own, beside an option list in a dependencies entry whose key the const names,',
+          {
+            required: ['p'],
+            properties: {
+              p: {
+                ...decidingKey,
+                const: { k: 'a', zz: 'z' },
+                properties: { ...decidingKey.properties, zz: { type: 'string' } },
+                dependencies: { zz: { anyOf: [{ properties: { q: { default: 'Q' } } }] } },
+              },
+            },
+          },
+          ['p', 'k'],
+        ],
+        [
+          "an ancestor's, for a select the data picks no option of,",
+          {
+            const: { f: 'a' },
+            properties: {
+              f: { type: 'string', oneOf: [{ const: 'b' }, { const: 'c' }], if: { minLength: 1 }, then: {} },
+            },
+          },
+          ['f'],
+        ],
+      ] satisfies [string, RJSFSchema, string[]][]
+    ).map(([whose, root, path]) => ({
+      name: `a const that ${whose} object const wins over under constAsDefaults: 'always', where no data picks an option, read by itself (#6158)`,
+      context: { ...descendantWins, defaultFormStateBehavior: { constAsDefaults: 'always' as const } },
+      root: { type: 'object', ...root } satisfies RJSFSchema,
+      path,
+    })),
   ])('reads $name as the fill writes it', ({ context = descendantWins, root, path }) => {
     const filled = filledAt(context, root, path);
     expect(filled).not.toBeUndefined();
@@ -697,6 +762,297 @@ describe('getFilledDefault() reads what the fill writes', () => {
         childFillOf(descendantWins, copy, besideDependencies, fill, 'k'),
       ),
     ).toBe('a');
+  });
+
+  it.each<[string, RJSFSchema]>([
+    [
+      'an anyOf',
+      {
+        anyOf: [
+          { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+          { properties: { r: { default: 'R' } } },
+        ],
+      },
+    ],
+    [
+      'a oneOf keyed on the entry',
+      {
+        oneOf: [
+          { properties: { d: { const: 'x' }, k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+          { properties: { d: { const: 'y' }, k: { type: 'string', const: 'c', if: { minLength: 1 }, then: {} } } },
+        ],
+      },
+    ],
+  ])(
+    "reads an option's own const that its object const wins over through a copy of a schema whose option %s in a draft-07 dependencies entry merged for its data (#6155)",
+    (_case, entry) => {
+      const root: RJSFSchema = {
+        type: 'object',
+        properties: {
+          p: {
+            type: 'object',
+            const: { k: 'a', d: 'x' },
+            properties: { d: { type: 'string' } },
+            dependencies: { d: entry },
+          },
+        },
+      };
+      const data = { d: 'x' };
+      const fill = childFillOf(descendantWins, root, root, {}, 'p');
+      const p = retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data);
+      const read = (schema: RJSFSchema) =>
+        getFilledDefault(
+          descendantWins,
+          retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, root),
+          root,
+          childFillOf(descendantWins, schema, root, fill, 'k'),
+        );
+      expect(
+        getByPath(getDefaultFormState(descendantWins, { schema: root, rootSchema: root, formData: { p: data } }), [
+          'p',
+          'k',
+        ]),
+      ).toBe('a');
+      expect(read(p)).toBe('a');
+      expect(read({ ...p, title: 'P' })).toBe('a');
+    },
+  );
+
+  it('fills a schema handed out for one root and written into another from its keywords, not the plan it carries (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const data = { d: 'x' };
+    const outer: RJSFSchema = {
+      type: 'object',
+      properties: { p: { ...retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data) } },
+    };
+    const p = retrieveSchema(descendantWins, outer, outer, { p: data }).properties!.p as RJSFSchema;
+    const read = (schema: RJSFSchema) =>
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, outer),
+        outer,
+        childFillOf(descendantWins, schema, outer, childFillOf(descendantWins, outer, outer, {}, 'p'), 'k'),
+      );
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: outer, rootSchema: outer, formData: { p: data } }), [
+        'p',
+        'k',
+      ]),
+    ).toBe('b');
+    expect(RJSF_PLAN_KEY in p).toBe(false);
+    expect(read(p)).toBe('b');
+    expect(read({ ...p })).toBe('b');
+    expect(read(outer.properties!.p as RJSFSchema)).toBe('b');
+  });
+
+  it('fills a schema handed out for one root and written as it is into another from its keywords (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const data = { d: 'x' };
+    const view = retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data);
+    const outer: RJSFSchema = { type: 'object', properties: { p: view } };
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: outer, rootSchema: outer, formData: { p: data } }), [
+        'p',
+        'k',
+      ]),
+    ).toBe('b');
+    expect(
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, view.properties!.k as RJSFSchema, outer),
+        outer,
+        childFillOf(descendantWins, view, outer, childFillOf(descendantWins, outer, outer, {}, 'p'), 'k'),
+      ),
+    ).toBe('b');
+  });
+
+  it('fills the stub of an extra key retrieved for its data as the defaults fill it (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      definitions: {
+        P: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+      additionalProperties: { $ref: '#/definitions/P' },
+    };
+    const formData = { e: { d: 'x' } };
+    const top = retrieveSchema(descendantWins, root, root, formData);
+    const e = top.properties!.e as RJSFSchema;
+    const read = (schema: RJSFSchema) =>
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, root),
+        root,
+        childFillOf(descendantWins, schema, root, childFillOf(descendantWins, top, root, {}, 'e'), 'k'),
+      );
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: root, rootSchema: root, formData }), ['e', 'k']),
+    ).toBe('a');
+    expect(read(e)).toBe('a');
+    expect(read({ ...e })).toBe('a');
+  });
+
+  it('carries RJSF_PLAN_KEY only on a schema it merged an anyOf/oneOf option into (#6155)', () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: { d: { type: 'string' } },
+      dependencies: { d: { anyOf: [{ properties: { k: { type: 'string' } } }] } },
+    };
+    const merged = retrieveSchema(descendantWins, root, root, { d: 'x' });
+    expect(RJSF_PLAN_KEY in merged).toBe(true);
+    expect(RJSF_PLAN_KEY in retrieveSchema(descendantWins, root, root, {})).toBe(false);
+    expect(RJSF_PLAN_KEY in retrieveSchema(descendantWins, { ...merged, title: 'T' }, root, {})).toBe(false);
+  });
+
+  it("drops the plan a copy carries where retrieving it for the same data merges no option beside dependencies, so a copy's fill differs from its view's (#6155)", () => {
+    const root: RJSFSchema = {
+      type: 'object',
+      properties: {
+        p: {
+          type: 'object',
+          const: { k: 'a', d: 'x' },
+          properties: { d: { type: 'string' } },
+          dependencies: {
+            d: {
+              anyOf: [
+                { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+                { properties: { r: { default: 'R' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const data = { d: 'x' };
+    const fill = childFillOf(descendantWins, root, root, {}, 'p');
+    const copy = { ...retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data), title: 'T' };
+    const view = retrieveSchema(descendantWins, copy, root, data);
+    const read = (schema: RJSFSchema) =>
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, schema.properties!.k as RJSFSchema, root),
+        root,
+        childFillOf(descendantWins, schema, root, fill, 'k'),
+      );
+    expect(RJSF_PLAN_KEY in view).toBe(false);
+    expect(read(copy)).toBe('a');
+    expect(read(view)).toBe('b');
+  });
+
+  it.each<[string, RJSFSchema, Record<string, unknown>]>([
+    [
+      'offered beside draft-07 dependencies with no data',
+      {
+        type: 'object',
+        anyOf: [{ properties: { a: { type: 'string' } } }],
+        dependencies: { x: { properties: { y: {} } } },
+      },
+      {},
+    ],
+    [
+      'of a dependentSchemas entry',
+      {
+        type: 'object',
+        properties: { d: { type: 'string' } },
+        dependentSchemas: { d: { anyOf: [{ properties: { k: { type: 'string' } } }] } },
+      },
+      { d: 'x' },
+    ],
+  ])('carries RJSF_PLAN_KEY on a schema it merged an option %s into (#6155)', (_case, root, data) => {
+    expect(RJSF_PLAN_KEY in retrieveSchema(descendantWins, root, root, data)).toBe(true);
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["the const's value picks", { t: 'x' }, 'a'],
+    ['data holding another value at the key picks', { t: 'y' }, 'c'],
+  ])(
+    'reads the const of the option a draft-07 dependencies entry merged into a retrieved schema where %s (#6160)',
+    (_case, data, expected) => {
+      const root: RJSFSchema = {
+        type: 'object',
+        required: ['p'],
+        properties: {
+          p: {
+            type: 'object',
+            const: { t: 'x', k: 'a' },
+            properties: { t: { type: 'string', enum: ['x', 'y'] }, k: { type: 'string' } },
+            dependencies: {
+              t: {
+                oneOf: [
+                  { properties: { t: { const: 'x' }, k: { const: 'b', if: { minLength: 1 }, then: {} } } },
+                  { properties: { t: { const: 'y' }, k: { const: 'c', if: { minLength: 1 }, then: {} } } },
+                ],
+              },
+            },
+          },
+        },
+      };
+      const p = retrieveSchema(descendantWins, root.properties!.p as RJSFSchema, root, data);
+      const fill = childFillOf(descendantWins, p, root, childFillOf(descendantWins, root, root, {}, 'p'), 'k');
+      const k = retrieveSchema(descendantWins, p.properties!.k as RJSFSchema, root);
+      expect(getFilledDefault(descendantWins, k, root, fill)).toBe(expected);
+    },
+  );
+
+  it("reads the const of a then the data picks for a key the option a draft-07 dependencies entry merged into a retrieved schema doesn't declare (#6160)", () => {
+    const p: RJSFSchema = {
+      type: 'object',
+      const: { t: 'x', m: '1', j: 'jj' },
+      properties: { t: { type: 'string', enum: ['x', 'y'] }, m: { type: 'string' }, j: { type: 'string' } },
+      dependencies: { t: { oneOf: [{ properties: { t: { const: 'x' } } }, { properties: { t: { const: 'y' } } }] } },
+      if: { required: ['m'], properties: { m: { const: '2' } } },
+      then: { properties: { j: { const: 'j2', if: { minLength: 1 }, then: {} } } },
+    };
+    const root: RJSFSchema = { type: 'object', required: ['p'], properties: { p } };
+    const retrieved = retrieveSchema(descendantWins, p, root, { t: 'x', m: '2' });
+    const fill = childFillOf(descendantWins, retrieved, root, childFillOf(descendantWins, root, root, {}, 'p'), 'j');
+    const j = retrieveSchema(descendantWins, getByPath(retrieved.properties, ['j']), root);
+    expect(getFilledDefault(descendantWins, j, root, fill)).toBe('j2');
   });
 
   it("reads an option's own const that an ancestor's object const wins over through the option merged into its field", () => {
@@ -725,6 +1081,36 @@ describe('getFilledDefault() reads what the fill writes', () => {
     const k = retrieveSchema(descendantWins, shown.properties!.k as RJSFSchema, root);
     expect(filledAt(descendantWins, root, ['p', 'k'])).toBe('a');
     expect(getFilledDefault(descendantWins, k, root, fill)).toBe('a');
+  });
+
+  it("reads the const's value for the own const of the option an object's data picked, which only the data that picked it keeps (#6158)", () => {
+    const always: SchemaContext = { ...descendantWins, defaultFormStateBehavior: { constAsDefaults: 'always' } };
+    const root: RJSFSchema = {
+      type: 'object',
+      const: { p: { k: 'a' } },
+      properties: {
+        p: {
+          type: 'object',
+          properties: { k: { type: 'string' } },
+          oneOf: [
+            { title: 'B', properties: { k: { const: 'b' } } },
+            { title: 'C', properties: { k: { const: 'c' } } },
+          ],
+        },
+      },
+    };
+    const formData = { p: { k: 'c' } };
+    const p = retrieveSchema(always, root.properties!.p as RJSFSchema, root, formData.p);
+    const option = getRenderedOptionSchema(p, (p.oneOf as RJSFSchema[])[1]);
+    // As a form merges the option it shows into its field, see `sanitizeFieldTree()`
+    const shown: RJSFSchema = {
+      ...option,
+      properties: mergeSchemas(p.properties!, option.properties!) as RJSFSchema['properties'],
+    };
+    const fill = childFillOf(always, shown, root, childFillOf(always, root, root, {}, 'p'), 'k');
+    const k = retrieveSchema(always, shown.properties!.k as RJSFSchema, root, formData.p.k);
+    expect(getDefaultFormState(always, { schema: root, rootSchema: root, formData })).toEqual(formData);
+    expect(getFilledDefault(always, k, root, fill)).toBe('a');
   });
 
   it('reads nothing for a value the fill only computes for a field no default reaches', () => {

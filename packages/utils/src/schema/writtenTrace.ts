@@ -3,6 +3,7 @@ import getUiOptions from '../getUiOptions.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
 import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
+import mergeObjects from '../mergeObjects.ts';
 import type { StrictRJSFSchema } from '../types.ts';
 import { isHandedOut, isHandedOutList } from './graph/handedOut.ts';
 import { refDefinition } from './graph/mergePlan.ts';
@@ -11,6 +12,7 @@ import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
 import { copiedFieldOf, readProvenance } from './graph/provenance.ts';
+import { writtenRef } from './graph/staticRefs.ts';
 import {
   equalButForAnnotations,
   isHandedBack,
@@ -64,9 +66,7 @@ export function writtenIndices<S extends StrictRJSFSchema>(
   const relabels = (option: unknown, source: unknown) => equalButForAnnotations(option, source, resolve);
   // A select of constants hands out each `$ref` option as a copy of the definition it names, marked with that `$ref`,
   // so a copy of one the field's own list writes stands for it, as the option handed back does
-  const refs = new Set(
-    options.flatMap((option) => (isSchemaObject<S>(option) && option[REF_KEY] ? [option[REF_KEY]] : [])),
-  );
+  const refs = new Set(options.flatMap((option) => writtenRef(option) || []));
   const resolvesOwnRef = (source: unknown) =>
     isSchemaObject<S>(source) && refs.has(Reflect.get(source, RJSF_REF_KEY) as string);
   const passes: [(option: unknown, source: unknown) => boolean, boolean][] = [
@@ -122,6 +122,12 @@ export function writtenListOf<S extends StrictRJSFSchema>(
     if (declared.kind !== 'schema') {
       return undefined;
     }
+    // An option a merge of lists built stands for the first option it was built from, as the one its entry describes
+    const [source] = sourcesOf(declared.raw);
+    if (source !== declared.raw && isSchemaObject<S>(source)) {
+      const { graph: holder, node } = graph.adopt(source);
+      return writtenListOf<S>(holder, node, keyword);
+    }
     const list: unknown = Reflect.get(declared.raw, keyword);
     if (Array.isArray(list)) {
       return list as readonly unknown[];
@@ -146,9 +152,37 @@ export function seedsWrittenList<S extends StrictRJSFSchema>(
   seeds: readonly Seed[],
   keyword: string,
 ): readonly unknown[] | undefined {
-  const own = seeds.filter(({ scope }) => !scope?.some((step) => step.startsWith('b')));
-  return [...own, ...[...seeds].reverse()]
+  return [...ownSeeds(seeds), ...[...seeds].reverse()]
     .map(({ node }) => writtenListOf<S>(graph, node, keyword))
+    .find((list) => list !== undefined);
+}
+
+/** Returns the seeds of `seeds` outside a parent's `then`, `else` or `dependencies`, the field's own declarations */
+function ownSeeds(seeds: readonly Seed[]): Seed[] {
+  return seeds.filter(({ scope }) => !scope?.some((step) => step.startsWith('b')));
+}
+
+/** Returns the list `keyword` holds where `view`, a field's schema `retrieveSchema()` handed out, is declared as its own
+ * rather than by a parent's branch, or the option shown beside its object, or undefined where no such declaration holds
+ * one
+ *
+ * @param view - The field's schema as `retrieveSchema()` handed it out, traced to its list as written already
+ * @param rootSchema - The root schema
+ * @param keyword - The `anyOf` or `oneOf` keyword
+ * @returns - The list as written, or undefined
+ */
+export function ownWrittenList<S extends StrictRJSFSchema>(
+  view: S,
+  rootSchema: S,
+  keyword: string,
+): readonly unknown[] | undefined {
+  const stamped = readProvenance<S>(view, parseSchemaGraph<S>(rootSchema));
+  /* v8 ignore next -- a view traced to its list as written was traced through its provenance */
+  if (!stamped) {
+    return undefined;
+  }
+  return ownSeeds(stamped.seeds)
+    .map(({ node }) => writtenListOf<S>(stamped.graph, node, keyword))
     .find((list) => list !== undefined);
 }
 
@@ -156,6 +190,51 @@ export function seedsWrittenList<S extends StrictRJSFSchema>(
  * `mergeOptionDefinitions()` merged from them
  */
 export const orderedEntries = new WeakSet<object>();
+
+/** For an entry list `resolveUiSchema()` ordered by merging the entries of several lists, the entry of each written
+ * option alone, since the merged one can take its title from an option of another list
+ */
+export const entriesByOption = new WeakMap<object, ReadonlyMap<unknown, unknown>>();
+
+/** For a copy of a field's entry list `withOptionListEntries()` made, the declaration of the field the `anyOf`/`oneOf`
+ * option shown beside its object makes and that option's entries for the list it writes
+ */
+export const optionListEntries = new WeakMap<
+  object,
+  { readonly declaration: unknown; readonly entries: readonly unknown[] }
+>();
+
+/** Returns the entries of the lists `sources` keys them by, each list as written, in the order of `options`, each of
+ * which takes the entry of every list it was built from an option of, the first list's winning, with the entry of each
+ * written option alone; or undefined where an option can't be traced to every list
+ *
+ * @param options - The options the field offers
+ * @param sources - The entries of each list, by the list as written
+ * @param rootSchema - The root schema
+ * @returns - The entries and each written option's own entry, or undefined
+ */
+export function pairedEntries<S extends StrictRJSFSchema>(
+  options: readonly unknown[],
+  sources: ReadonlyMap<readonly unknown[] | undefined, readonly unknown[]>,
+  rootSchema: S,
+): { entries: unknown[]; byOption: ReadonlyMap<unknown, unknown> } | undefined {
+  const ordered = [...sources].map(
+    ([written, entries]) =>
+      written && writtenOptionIndices<S>(options, written, rootSchema)?.map((index) => entries[index]),
+  );
+  if (!ordered.every((entries) => entries !== undefined)) {
+    return undefined;
+  }
+  return {
+    entries: options.map((_, i) => {
+      const held = ordered.map((entries) => entries[i]).filter(isObject);
+      return held.length > 0 ? held.reduceRight((merged, entry) => mergeObjects(merged, entry)) : undefined;
+    }),
+    byOption: new Map(
+      [...sources].flatMap(([written = [], entries]) => written.map((option, i) => [option, entries[i]] as const)),
+    ),
+  };
+}
 
 /** The options a field `retrieveSchema()` handed out offers, what each was built from, see `builtFrom()`, and the
  * field's list as written with the index in it of the option each stands for, where they trace to it
@@ -209,7 +288,7 @@ export function writtenTrace<S extends StrictRJSFSchema>(view: S, rootSchema: S)
  * reading no uiSchema entry: of the options relabelling one option of the field's, the one as written keeps its
  * entry, else those a later list repeats under its title, else the first; any other is another option of that list
  */
-export function entryIndices<S extends StrictRJSFSchema>(
+function entryIndices<S extends StrictRJSFSchema>(
   built: readonly (readonly unknown[])[],
   written: readonly unknown[],
   traced: readonly number[],
@@ -235,6 +314,25 @@ export function entryIndices<S extends StrictRJSFSchema>(
       ].find((keep) => alike.some(keep)) ?? ((sources: readonly unknown[]) => sources === alike[0]);
     return keeps(built[at]) ? index : -1;
   });
+}
+
+/** Returns the index in `written`, a field's list as written, of the uiSchema entry each of `options` reads, as
+ * `renderedOptionsUiSchema()` reads them, -1 for one reading none, or undefined where an option can't be traced to one
+ * of them
+ *
+ * @param options - The options the field renders, or a list a plan merged them into
+ * @param written - The field's list as written
+ * @param rootSchema - The root schema
+ * @returns - The index of each option's entry in `written`, or undefined
+ */
+export function writtenOptionIndices<S extends StrictRJSFSchema>(
+  options: readonly unknown[],
+  written: readonly unknown[],
+  rootSchema: S,
+): number[] | undefined {
+  const built = options.map((option) => builtFrom<S>(option, rootSchema));
+  const traced = writtenIndices<S>(built, written, rootSchema);
+  return traced && entryIndices<S>(built, written, traced, rootSchema);
 }
 
 /** Returns the name the option `source` is labelled with: its `title`, or that of the definition its `$ref` names, or

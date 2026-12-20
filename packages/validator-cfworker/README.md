@@ -38,19 +38,19 @@ const validator = customizeValidator({
 
 Unknown keywords are annotations to the underlying engine, so unsupported extensions are not validation constraints.
 
-| Keyword or extension             | Status      | Notes                                                                                              |
-| -------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
-| `$dynamicRef` / `$dynamicAnchor` | Unsupported | Tracked upstream in [`cfworker/json-schema#150`](https://github.com/cfworker/cfworker/issues/150). |
-| AJV `$data` references           | Unsupported | AJV-specific extension; use literal schema values.                                                 |
-| OpenAPI `discriminator`          | Unsupported | Use standard `oneOf` constraints without discriminator semantics.                                  |
-| `errorMessage` from `ajv-errors` | Unsupported | Use RJSF's `transformErrors` hook instead.                                                         |
+| Keyword or extension             | Status      | Notes                                                                                                                                                                                                                                                                                                |
+| -------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$dynamicRef` / `$dynamicAnchor` | Unsupported | Tracked upstream in [`cfworker/json-schema#150`](https://github.com/cfworker/cfworker/issues/150). A form validates a schema holding them all the same, since it hands the validator the schema with `$ref`s alone it reads the root as; only a direct call with the schema as written ignores them. |
+| AJV `$data` references           | Unsupported | AJV-specific extension; use literal schema values.                                                                                                                                                                                                                                                   |
+| OpenAPI `discriminator`          | Unsupported | Use standard `oneOf` constraints without discriminator semantics.                                                                                                                                                                                                                                    |
+| `errorMessage` from `ajv-errors` | Unsupported | Use RJSF's `transformErrors` hook instead.                                                                                                                                                                                                                                                           |
 
 Precompiled-validator mode is intentionally outside this initial package. Runtime error messages also differ from AJV, and there is no `ajv-i18n` equivalent.
 
 ## Upstream state and provenance
 
 This package is ported from [`glama-ai/rjsf-validator-cfworker`](https://github.com/glama-ai/rjsf-validator-cfworker), whose structure was intentionally kept compatible with RJSF.
-The original MIT copyright and license are preserved in [LICENSE](./LICENSE); the RJSF integration and subsequent changes are distributed under the monorepo's Apache-2.0 license.
+The original MIT copyright and license are preserved in [LICENSE](./LICENSE); the RJSF integration and subsequent changes are also distributed under the MIT license.
 
 The underlying `@cfworker/json-schema` package's latest release is from January 2025. Its tracker includes open correctness reports for duplicate schema URIs ([#335](https://github.com/cfworker/cfworker/issues/335)) and `additionalProperties` behavior ([#336](https://github.com/cfworker/cfworker/issues/336)), as well as the `$dynamicRef` gap above.
 This wrapper's per-schema cache avoids repeat registration on RJSF's `isValid` path, but it does not change the upstream engine's other semantics.

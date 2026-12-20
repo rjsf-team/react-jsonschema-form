@@ -3,13 +3,15 @@ import {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  resolveUiSchema,
+  withOptionListEntries,
 } from '../../src/index.ts';
 import type { CustomMergeAllOf, FormFieldState, RJSFSchema, UiSchema } from '../../src/index.ts';
-import fieldShownOption, { writtenOptionIndices } from '../../src/schema/fieldShownOption.ts';
+import fieldShownOption from '../../src/schema/fieldShownOption.ts';
 import parseSchemaGraph from '../../src/schema/graph/parseSchemaGraph.ts';
 import { retrieveSchema } from '../../src/schema/index.ts';
 import shallowAllOfMerge from '../../src/schema/shallowAllOfMerge.ts';
-import { writtenListOf } from '../../src/schema/writtenTrace.ts';
+import { writtenListOf, writtenOptionIndices } from '../../src/schema/writtenTrace.ts';
 import getTestValidator from '../testUtils/getTestValidator.ts';
 
 const testValidator = getTestValidator({});
@@ -81,7 +83,7 @@ describe('renderedOptionsUiSchema()', () => {
     },
   );
 
-  it("hands back the entries as they stand where every pair of a then's list with the field's names different $refs", () => {
+  it("gives each option built from two $refs the entry of the field's option, under a then (#6033)", () => {
     const field: RJSFSchema = {
       definitions: { A, B, C, D },
       type: 'object',
@@ -89,7 +91,7 @@ describe('renderedOptionsUiSchema()', () => {
       if: true,
       then: { oneOf: [{ $ref: '#/definitions/C' }, { $ref: '#/definitions/D' }] },
     };
-    expect(entriesOf(field)).toEqual([uiA, uiB]);
+    expect(entriesOf(field)).toEqual([uiA, uiA, uiB, uiB]);
   });
 
   it("gives each option a then's list rebuilds over an allOf entry's the entry of the field's option it was built from", () => {
@@ -446,6 +448,90 @@ describe('renderedOptionsUiSchema()', () => {
     expect(renderedOptionsUiSchema(undefined, view, view)).toBeUndefined();
     const plain: RJSFSchema = { type: 'object' };
     expect(renderedOptionsUiSchema(uiSchema, plain, plain)).toBeUndefined();
+  });
+});
+
+describe('withOptionListEntries()', () => {
+  const uiC: UiSchema = { 'ui:title': 'C' };
+  const uiD: UiSchema = { 'ui:title': 'D', d: { 'ui:placeholder': 'D' } };
+  const optionDeclaration: RJSFSchema = { oneOf: [C, D] };
+  const root: RJSFSchema = {
+    type: 'object',
+    properties: { p: { type: 'object', oneOf: [A, B] } },
+    oneOf: [{ properties: { p: optionDeclaration } }],
+  };
+  /** The view of `p` its field reads, met with the declaration of the option selected beside the object */
+  function viewOfP(schema: RJSFSchema = root) {
+    const field = retrieveSchema({ validator: testValidator }, schema, schema, {}, false, 0);
+    return retrieveSchema({ validator: testValidator }, field.properties!.p as RJSFSchema, schema, {});
+  }
+
+  it("reads each pair's entry from both lists, the option's over the object's, and names each half by its own", () => {
+    const view = viewOfP();
+    const entries = withOptionListEntries([uiA, uiB], optionDeclaration, [uiC, uiD]);
+    const paired = renderedOptionsUiSchema({ oneOf: entries }, view, root);
+    expect(paired).toEqual([uiC, uiD, { ...uiB, ...uiC }, { ...uiB, ...uiD }]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, view, root)).toBe(paired);
+    expect(renderedOptionTitles({ oneOf: entries }, view, root, englishStringTranslator)).toEqual([
+      'A, C',
+      'A, D',
+      'B, C',
+      'B, D',
+    ]);
+  });
+
+  it("reads the option's entries alone where the object declares no list of its own, whatever entries it gives", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      properties: { p: { type: 'object' } },
+      oneOf: [{ properties: { p: optionDeclaration } }],
+    };
+    const stray: UiSchema = { 'ui:description': 'Stray' };
+    const entries = withOptionListEntries([stray, stray], optionDeclaration, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(schema), schema)).toEqual([uiC, uiD]);
+  });
+
+  it('keeps the record on the copy resolveUiSchema() merges the ui:definitions entries of the options into', () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      definitions: { A },
+      properties: { p: { type: 'object', oneOf: [{ $ref: '#/definitions/A' }, B] } },
+      oneOf: [{ properties: { p: optionDeclaration } }],
+    };
+    const uiSchemaDefinitions = { '#/definitions/A': { 'ui:title': 'DefA' } };
+    const entries = withOptionListEntries([], optionDeclaration, [uiC, uiD]);
+    const resolved = resolveUiSchema(
+      schema.properties!.p as RJSFSchema,
+      { oneOf: entries },
+      {
+        rootSchema: schema,
+        uiSchemaDefinitions,
+      },
+    );
+    expect(resolved.oneOf).not.toBe(entries);
+    expect(
+      renderedOptionTitles(resolved, viewOfP(schema), schema, englishStringTranslator, uiSchemaDefinitions),
+    ).toEqual(['DefA, C', 'DefA, D', 'Option 2, C', 'Option 2, D']);
+  });
+
+  it("merges the option's entries over the object's where the option's declaration writes no list", () => {
+    const declaration: RJSFSchema = { title: 'P' };
+    const schema: RJSFSchema = { ...root, oneOf: [{ properties: { p: declaration } }] };
+    const entries = withOptionListEntries([uiA, uiB], declaration, [uiC]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(schema), schema)).toEqual([{ ...uiA, ...uiC }, uiB]);
+    const fewer = withOptionListEntries([uiA], declaration, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: fewer }, viewOfP(schema), schema)).toEqual([{ ...uiA, ...uiC }, uiD]);
+  });
+
+  it("reads the object's entries as for any field where an option can't be traced to the option's list", () => {
+    const view = retrieveSchema({ validator: testValidator }, root.properties!.p as RJSFSchema, root, {});
+    const entries = withOptionListEntries([uiA, uiB], optionDeclaration, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, view, root)).toEqual([uiA, uiB]);
+  });
+
+  it("reads the object's entries as for any field where the declaration isn't one the root holds", () => {
+    const entries = withOptionListEntries([uiA, uiB], true, [uiC, uiD]);
+    expect(renderedOptionsUiSchema({ oneOf: entries }, viewOfP(), root)).toEqual([uiA, uiA, uiB, uiB]);
   });
 });
 
@@ -1428,8 +1514,8 @@ describe('renderedOptionTitles()', () => {
     const root: RJSFSchema = {
       type: 'object',
       definitions: {
-        X: titled('X', { properties: { x: { type: 'string' } } }),
-        Y: titled('Y', { properties: { y: { type: 'string' } } }),
+        X: titled('X', { properties: { x: { const: 1 } } }),
+        Y: titled('Y', { properties: { x: { const: 2 } } }),
       },
       oneOf: [option({ $ref: '#/definitions/X' })],
       if: true,

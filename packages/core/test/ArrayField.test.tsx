@@ -251,27 +251,58 @@ describe('ArrayField', () => {
     function ItemField({ id }: FieldProps) {
       return <input id={id} />;
     }
-    const lists: [string, RJSFSchema, UiSchema][] = [
-      ['whose items is false', { type: 'array', items: false }, { items: { 'ui:field': ItemField } }],
+    const lists: [string, RJSFSchema, UiSchema, string[], string][] = [
+      ['whose items is false', { type: 'array', items: false }, { items: { 'ui:field': ItemField } }, ['a'], 'root_0'],
       [
         'at a tuple position that is false',
         { type: 'array', prefixItems: [false], items: false },
         { prefixItems: [{ 'ui:field': ItemField }] },
+        ['a'],
+        'root_0',
+      ],
+      [
+        'past a tuple whose additionalItems is false',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: false },
+        { additionalItems: { 'ui:field': ItemField } },
+        ['a', 'b'],
+        'root_1',
+      ],
+      [
+        'past a tuple whose unevaluatedItems is false',
+        { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: false },
+        { items: { 'ui:field': ItemField } },
+        ['a', 'b'],
+        'root_1',
       ],
     ];
 
-    it.each(lists)('renders nothing for an item with a ui:field %s', (_, schema, uiSchema) => {
-      const { node } = createFormComponent({ schema, uiSchema, formData: ['a'] });
+    it.each(lists)(
+      'renders the ui:field of an item %s, since its row stays for the user to remove',
+      (_, schema, uiSchema, formData, id) => {
+        const { node } = createFormComponent({ schema, uiSchema, formData });
 
-      expect(node.querySelector('#root_0')).toBeNull();
-    });
+        expect(node.querySelector(`input#${id}`)).not.toBeNull();
+      },
+    );
 
-    it.each(lists)('renders nothing for an item under the fallback UI %s', (_, schema) => {
-      const { node } = createFormComponent({ schema, formData: ['a'], useFallbackUiForUnsupportedType: true });
+    it.each(lists)(
+      'renders the fallback UI of an item %s, since its row stays for the user to remove',
+      (_, schema, _uiSchema, formData, id) => {
+        const { node } = createFormComponent({ schema, formData, useFallbackUiForUnsupportedType: true });
 
-      expect(node.querySelector('#root_0__internalTypeSelector')).toBeNull();
-      expect(node.querySelector('#root_0')).toBeNull();
-    });
+        expect(node.querySelector(`#${id}__internalTypeSelector`)).not.toBeNull();
+      },
+    );
+
+    it.each(lists)(
+      'renders the unsupported-field message in the row of an item %s',
+      (_, schema, _uiSchema, formData, id) => {
+        const { node } = createFormComponent({ schema, formData });
+
+        expect(node.querySelectorAll('.rjsf-array-item')).toHaveLength(formData.length);
+        expect(node.querySelector('.rjsf-unsupported-field')).toHaveTextContent(`for field ${id}:`);
+      },
+    );
 
     it('keeps the ui:field of an item whose own value its then rejects', () => {
       const { node } = createFormComponent({
@@ -795,6 +826,115 @@ describe('ArrayField', () => {
 
       expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
     });
+
+    it.each<[string, RJSFSchema, unknown]>([
+      ['items is false', { type: 'array', items: false }, ['a']],
+      ['items is not: {}', { type: 'array', items: { type: 'string', not: {} } }, ['a']],
+      ['items is not: true', { type: 'array', items: { type: 'string', not: true } }, ['a']],
+      ['items has an allOf entry that is false', { type: 'array', items: { type: 'string', allOf: [false] } }, ['a']],
+      ['items is a $ref to false', { $defs: { Never: false }, type: 'array', items: { $ref: '#/$defs/Never' } }, ['a']],
+      [
+        "an allOf entry's items is false",
+        { type: 'array', items: { type: 'string' }, allOf: [{ items: false }] },
+        ['a'],
+      ],
+      [
+        "a branch's items is false",
+        {
+          type: 'object',
+          properties: { m: { type: 'string' }, list: { type: 'array', items: { type: 'string' } } },
+          if: { properties: { m: { const: 'on' } }, required: ['m'] },
+          then: { properties: { list: { items: false } } },
+        },
+        { m: 'on', list: ['a'] },
+      ],
+      [
+        'the additionalItems past a tuple is not: {}',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'string', not: {} } },
+        ['a', 'b'],
+      ],
+      [
+        'the items past prefixItems is a $ref to false',
+        {
+          $defs: { Never: false },
+          type: 'array',
+          prefixItems: [{ type: 'string' }],
+          items: { $ref: '#/$defs/Never' },
+        },
+        ['a', 'b'],
+      ],
+      [
+        'the unevaluatedItems past a tuple has an allOf entry that is false',
+        { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: { allOf: [false] } },
+        ['a', 'b'],
+      ],
+    ])(
+      'provides no add or copy button where every added item would allow no value, keeping the rows: %s (#6167)',
+      (_, schema, formData) => {
+        const { node } = createFormComponent({
+          schema,
+          formData,
+          uiSchema: { 'ui:globalOptions': { copyable: true } },
+        });
+
+        expect(node.querySelectorAll('.rjsf-array-item')).not.toHaveLength(0);
+        expect(node.querySelector('.rjsf-array-item-remove')).not.toBeNull();
+        expect(node.querySelector('.rjsf-array-item-add')).toBeNull();
+        expect(node.querySelector('.rjsf-array-item-copy')).toBeNull();
+      },
+    );
+
+    it('provides the add and copy buttons where an added item would allow a value (#6167)', () => {
+      const { node } = createFormComponent({
+        schema: { type: 'array', items: { type: 'string', not: { const: 'x' } } },
+        formData: ['a'],
+        uiSchema: { 'ui:globalOptions': { copyable: true } },
+      });
+
+      expect(node.querySelector('.rjsf-array-item-add')).not.toBeNull();
+      expect(node.querySelector('.rjsf-array-item-copy')).not.toBeNull();
+    });
+
+    const cycle = { A: { $ref: '#/$defs/B' }, B: { $ref: '#/$defs/A' } };
+    it.each<[string, RJSFSchema, string]>([
+      [
+        "a list's items",
+        { type: 'array', items: { $ref: '#/$defs/Missing' } },
+        'Could not find a definition for #/$defs/Missing.',
+      ],
+      [
+        'the additionalItems past a tuple',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: { $ref: '#/$defs/Missing' } },
+        'Could not find a definition for #/$defs/Missing.',
+      ],
+      [
+        'the items past prefixItems',
+        { type: 'array', prefixItems: [{ type: 'string' }], items: { $ref: '#/$defs/Missing' } },
+        'Could not find a definition for #/$defs/Missing.',
+      ],
+      [
+        "a list's items, in a cycle,",
+        { $defs: cycle, type: 'array', items: { $ref: '#/$defs/A' } },
+        'Definition for #/$defs/B is a circular reference',
+      ],
+      [
+        'the additionalItems past a tuple, in a cycle,',
+        { $defs: cycle, type: 'array', items: [{ type: 'string' }], additionalItems: { $ref: '#/$defs/A' } },
+        'Definition for #/$defs/B is a circular reference',
+      ],
+      [
+        'the items past prefixItems, in a cycle,',
+        { $defs: cycle, type: 'array', prefixItems: [{ type: 'string' }], items: { $ref: '#/$defs/A' } },
+        'Definition for #/$defs/B is a circular reference',
+      ],
+    ])(
+      'throws where %s is a $ref that resolves to no schema, whether or not an item is there (#6167)',
+      (_, schema, message) => {
+        for (const formData of [[], ['a']]) {
+          expect(() => createFormComponent({ schema, formData })).toThrow(message);
+        }
+      },
+    );
 
     it('should not provide an add button if length equals maxItems', () => {
       const { node } = createFormComponent({

@@ -233,6 +233,8 @@ describeRepeated('Form common: form props and updates', (createFormComponent) =>
       autoComplete: 'off',
       enctype: 'multipart/form-data',
       acceptCharset: 'ISO-8859-1',
+      'aria-label': 'Test form',
+      'aria-labelledby': 'test-form-heading',
       noHtml5Validate: true,
     };
 
@@ -272,6 +274,14 @@ describeRepeated('Form common: form props and updates', (createFormComponent) =>
 
     it('should set attr acceptCharset of form', () => {
       expect(node.getAttribute('accept-charset')).toEqual(formProps.acceptCharset);
+    });
+
+    it('should set attr aria-label of form', () => {
+      expect(node).toHaveAttribute('aria-label', formProps['aria-label']);
+    });
+
+    it('should set attr aria-labelledby of form', () => {
+      expect(node).toHaveAttribute('aria-labelledby', formProps['aria-labelledby']);
     });
 
     it('should set attr novalidate of form', () => {

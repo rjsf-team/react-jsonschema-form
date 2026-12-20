@@ -88,7 +88,7 @@ const BUILT_IN_WIDGETS = new Set([
   'AltDateTimeWidget',
 ]);
 
-/** Themes whose input components draw the `*` from `required` beside the label v7 already draws */
+/** Themes whose input components draw their own label, and the `*` from `required` beside the label v7 already draws */
 const REQUIRED_THEMES = new Set(['mui', 'chakra-ui', 'fluentui-rc', 'mantine']);
 
 const KEY_HANDLERS = ['onKeyRename', 'onKeyRenameBlur', 'onRemoveProperty'];
@@ -703,7 +703,16 @@ export function flagComponents({ j, root, forms, theme, report }: TransformConte
     readsOf(component, 'rawErrors', (read) => errorTest(component, read, errorState));
     readsOf(component, 'hideLabel', () => false);
     readsOf(component, 'displayLabel', (read) => {
-      const note = 'read what to draw from the presentation plan, as `templateDrawsLabel()` does';
+      let note = 'read what to draw from the presentation plan, as `templateDrawsLabel()` does';
+      if (theme === null || REQUIRED_THEMES.has(theme)) {
+        let where = `\`@rjsf/${theme}\``;
+        let errors = theme === 'mantine' ? ", adding `errors: 'template'`" : '';
+        if (theme === null) {
+          where = '`@rjsf/mui`, `@rjsf/fluentui-rc`, `@rjsf/chakra-ui` or `@rjsf/mantine`';
+          errors = ", adding `errors: 'template'` under `@rjsf/mantine`";
+        }
+        note += `; under ${where}, whose plan leaves the label to the widget, declare \`{ label: 'template', description: 'template' }\` under the key of each widget of yours that draws none, and of each widget that renders a \`BaseInputTemplate\` of yours, which the guide entry lists per theme${errors}, in the Form's \`presentation.widgets\` rather than its \`default\`, which takes the theme's own widgets' labels too`;
+      }
       report({ slug: TEMPLATE_PLAN, status: 'possible', node: read.node, note });
       return true;
     });

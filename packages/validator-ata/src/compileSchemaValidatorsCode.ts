@@ -159,15 +159,17 @@ function referenced(
   return resource === undefined ? undefined : [resource, `#${fragment.join('#')}`];
 }
 
-/** Returns the subschema of `resource` carrying the anchor `name`, as an `$anchor` or as a draft-07 `$id` that is only
- * a fragment, looked for outside the resources nested in it, whose anchors are their own
+/** Returns the subschema of `resource` carrying the anchor `name`, as an `$anchor`, as a `$dynamicAnchor` under a root
+ * declaring 2020-12 or no `$schema`, as the schema graph reads one, or as a draft-07 `$id` that is only a fragment,
+ * looked for outside the resources nested in it, whose anchors are their own
  */
-function anchored(resource: unknown, name: string, laterDialect: boolean): unknown {
+function anchored(resource: unknown, name: string, { dialect, laterDialect }: Dialect): unknown {
+  const dynamic = typeof dialect !== 'string' || dialect.replace(/#$/, '') === JSON_SCHEMA_DRAFT_2020_12;
   const visit = (node: unknown): unknown => {
     if (!isObject(node) || (node !== resource && resourceIdOf(node, laterDialect) !== undefined)) {
       return undefined;
     }
-    if (node.$anchor === name || node[ID_KEY] === `#${name}`) {
+    if (node.$anchor === name || (dynamic && node.$dynamicAnchor === name) || node[ID_KEY] === `#${name}`) {
       return node;
     }
     for (const subschema of subschemasOf(node)) {
@@ -206,10 +208,11 @@ function stepFrom(position: Position, token: string, child: unknown): Position {
  * subschema on the path starts a resource, as the schema graph reads the root, never an object under a keyword holding
  * data, such as an OpenAPI `components` map
  */
-function locate(resource: Resource, fragment: string, laterDialect: boolean): [unknown, Resource] {
+function locate(resource: Resource, fragment: string, reading: Dialect): [unknown, Resource] {
+  const { laterDialect } = reading;
   if (fragment !== '#' && !fragment.startsWith('#/')) {
     const name = percentDecoded(fragment.slice(1));
-    return [name === undefined ? undefined : anchored(resource.schema, name, laterDialect), resource];
+    return [name === undefined ? undefined : anchored(resource.schema, name, reading), resource];
   }
   let node: unknown = resource.schema;
   let base = resource;
@@ -284,10 +287,13 @@ interface RootReading {
   extras: ReadonlySet<string>;
 }
 
+/** The root's dialect, as `$schema` declares it, which the keywords naming a subschema are read by */
+type Dialect = Pick<RootReading, 'dialect' | 'laterDialect'>;
+
 /** Returns whether ata reads the `$id`s of the extra schema `extra` as 2019-09 and later do: by the dialect it
  * declares, else by the form's, else as 2020-12
  */
-function readsAsLaterDialect(extra: object, { dialect, laterDialect }: Pick<RootReading, 'dialect' | 'laterDialect'>) {
+function readsAsLaterDialect(extra: object, { dialect, laterDialect }: Dialect) {
   const own: unknown = getByPath(extra, [SCHEMA_KEY]);
   return typeof own === 'string'
     ? LATER_DIALECTS.has(own.replace(/#$/, ''))
@@ -406,7 +412,7 @@ function standalone(
       return asWritten ? ref : `${resolved}${ref.slice(document.length)}`;
     }
     const [resource, fragment] = target;
-    const [subschema, subschemaBase] = locate(resource, fragment, laterDialect);
+    const [subschema, subschemaBase] = locate(resource, fragment, { dialect, laterDialect });
     if (subschema === undefined) {
       return ref;
     }
@@ -463,7 +469,7 @@ const UNLINKED = new WeakMap<object, WeakSet<object>>();
  * without this such a `$ref` names nothing there and holds for any data. Each document is added to `targets` under the
  * subschema it is compiled from, so a subschema several `$ref`s name is compiled once. A `$ref` to the whole root is
  * renamed to the key the module compiles the root under instead. An extra in which nothing is renamed is returned as it
- * is.
+ * is, and found again by `compiledFrom`, the root schema the caller compiles, whatever object it is read as.
  */
 function linkedToForm(
   extra: object,
@@ -472,10 +478,10 @@ function linkedToForm(
   targets: Map<unknown, GenericObjectType>,
   targetId: () => string,
   rootKey: unknown,
+  compiledFrom: object,
 ): object {
-  const root = reading.root.schema as object;
-  const unlinked = UNLINKED.get(root) ?? new WeakSet<object>();
-  UNLINKED.set(root, unlinked);
+  const unlinked = UNLINKED.get(compiledFrom) ?? new WeakSet<object>();
+  UNLINKED.set(compiledFrom, unlinked);
   if (unlinked.has(extra)) {
     return extra;
   }
@@ -493,7 +499,7 @@ function linkedToForm(
       isLinked ||= rootKey !== ref;
       return rootKey;
     }
-    const [subschema, around] = locate(resource, fragment, reading.laterDialect);
+    const [subschema, around] = locate(resource, fragment, reading);
     if (subschema === undefined) {
       return ref;
     }
@@ -536,6 +542,16 @@ function sizeOf(extra: object): string {
     SIZES.set(extra, size);
   }
   return size;
+}
+
+/** Returns the root as `getValidationSchemas()` lists it, which is what a form hands its validator: `schema`, or for
+ * one holding a `$dynamicRef` or `$recursiveRef` the schema with `$ref`s alone it is read as, which the other schemas
+ * listed point into. The list holds it under its key as an `$id`, in place of the `$id` `schema` has or lacks.
+ */
+function listedRoot<S extends StrictRJSFSchema>(schema: S, schemaMaps: Record<string, S>): GenericObjectType {
+  const { [ID_KEY]: _key, ...listed } = schemaMaps[schemaKey(schema)];
+  const { [ID_KEY]: id } = schema;
+  return id === undefined ? listed : { ...listed, [ID_KEY]: id };
 }
 
 /** Compiles a schema into a precompiled validator module. ata's
@@ -607,13 +623,14 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
       winners.set(id, extra);
     }
   }
-  const reading = readRoot(schema, winners);
+  const root = listedRoot(schema, schemaMaps);
+  const reading = readRoot(root, winners);
   const targets = new Map<unknown, GenericObjectType>();
   let targetCount = 0;
   const taken = new Set([...[...formIds].map(documentKey), ...reading.extras]);
   // A generated `$id` a `$ref` of the form or of an extra names would make that `$ref` resolve in the module where it
   // names nothing at runtime
-  JSON.stringify([schema, ...winners.values()], (key, value: unknown) => {
+  JSON.stringify([root, ...winners.values()], (key, value: unknown) => {
     if (key === REF_KEY && typeof value === 'string') {
       taken.add(documentKey(value));
     }
@@ -634,7 +651,9 @@ export function compileSchemaValidatorsCode<S extends StrictRJSFSchema = RJSFSch
     return { ...standalone(withoutId, reading), [ID_KEY]: key.startsWith('#') ? targetId() : key };
   });
   const rootKey = schemaKey(schema);
-  const bundled = [...winners].map(([id, extra]) => linkedToForm(extra, id, reading, targets, targetId, rootKey));
+  const bundled = [...winners].map(([id, extra]) =>
+    linkedToForm(extra, id, reading, targets, targetId, rootKey, schema),
+  );
   for (const [id, extra] of winners) {
     if (/^https?:\/\/json-schema\.org\//.test(id)) {
       logOnce(

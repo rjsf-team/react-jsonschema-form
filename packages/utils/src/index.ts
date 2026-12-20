@@ -9,6 +9,7 @@ import type { ValidatorErrorTitleSource } from './applyValidatorErrorTitles.ts';
 import asNumber from './asNumber.ts';
 import callerInputProps from './callerInputProps.ts';
 import callWithDeferredThrow from './callWithDeferredThrow.ts';
+import constIsDataReference from './constIsDataReference.ts';
 import createErrorHandler from './createErrorHandler.ts';
 import createFieldTitleLookup from './createFieldTitleLookup.ts';
 import createRootSchemaGuard from './createRootSchemaGuard.ts';
@@ -147,6 +148,7 @@ import isObject, { isSchemaObject } from './isObject.ts';
 import isPlainObject from './isPlainObject.ts';
 import isWholeValueSelect from './isWholeValueSelect.ts';
 import joinClassNames from './joinClassNames.ts';
+import keepsOwnFields from './keepsOwnFields.ts';
 import labelValue from './labelValue.ts';
 import listboxAriaProps from './listboxAriaProps.ts';
 import localToUTC from './localToUTC.ts';
@@ -179,7 +181,7 @@ import replaceEqualDeep from './replaceEqualDeep.ts';
 import resolveDefaultWidget from './resolveDefaultWidget.ts';
 import resolveFieldPresentation from './resolveFieldPresentation.ts';
 import type { FieldPresentationInputs } from './resolveFieldPresentation.ts';
-import resolveUiSchema, { mergeOptionDefinitions } from './resolveUiSchema.ts';
+import resolveUiSchema, { definitionRefs, mergeOptionDefinitions } from './resolveUiSchema.ts';
 import {
   findFieldInSchema as findFieldInSchemaApi,
   findSelectedOptionInXxxOf as findSelectedOptionInXxxOfApi,
@@ -251,6 +253,7 @@ export {
   ID_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
+  OPTION_VALUES_FLAG,
   PATTERN_PROPERTIES_KEY,
   PINNED_TYPE_FLAG,
   PROPERTIES_KEY,
@@ -296,6 +299,7 @@ export {
   optionPlace,
   renderedOptionTitles,
   renderedOptionsUiSchema,
+  withOptionListEntries,
   formatChangeClears,
   typeChangeClears,
 } from './schema/index.ts';
@@ -404,6 +408,7 @@ export {
   buttonId,
   callerInputProps,
   callWithDeferredThrow,
+  constIsDataReference,
   createErrorHandler,
   createFieldTitleLookup,
   createRootSchemaGuard,
@@ -414,6 +419,7 @@ export {
   deepEquals,
   deepEqualsUndefinedAsMissing,
   DEFAULT_BOOLEAN_WIDGET,
+  definitionRefs,
   describeUnresolvedComponent,
   descriptionId,
   englishStringTranslator,
@@ -520,6 +526,7 @@ export {
   isSchemaObject,
   isWholeValueSelect,
   joinClassNames,
+  keepsOwnFields,
   labelValue,
   listboxAriaProps,
   localToUTC,
@@ -627,6 +634,11 @@ export { RJSFWarningError, setWarningOptions } from './logOnce.ts';
  * schema written by hand
  */
 export { RJSF_PROVENANCE_KEY } from './constants.ts';
+/** @public The record `retrieveSchema()` leaves on a subschema it merged an `anyOf`/`oneOf` option into, one offered
+ * beside draft-07 `dependencies`, with or without data, or by a `dependencies` or `dependentSchemas` entry, which
+ * consumers' tests strip as they strip `RJSF_PROVENANCE_KEY`
+ */
+export { RJSF_PLAN_KEY } from './constants.ts';
 /** @public The start of the `$id` an option's scoring copy gives a part it holds once, by which a custom validator
  * recognises such a part, as `sharedCopyParts()` does
  */

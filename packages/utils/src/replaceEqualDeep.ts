@@ -1,5 +1,6 @@
+import { RJSF_PLAN_KEY } from './constants.ts';
 import isPlainObject from './isPlainObject.ts';
-import { markHandedOut, isHandedOut, viewPlans } from './schema/graph/handedOut.ts';
+import { carriedPlansAlike, markHandedOut, isHandedOut, viewPlans } from './schema/graph/handedOut.ts';
 
 function isReactElement(thing: unknown): thing is { $$typeof: unknown; type: unknown; key: unknown; props: unknown } {
   // `$$typeof` alone is not enough: `forwardRef()`, `memo()`, `lazy()`, contexts and portals carry one too and have
@@ -7,16 +8,19 @@ function isReactElement(thing: unknown): thing is { $$typeof: unknown; type: unk
   return isPlainObject(thing) && '$$typeof' in thing && 'type' in thing && 'props' in thing;
 }
 
-/** Whether `prev` and `next` carry the same own enumerable symbol keys with identical values. RJSF marks schemas with
- * symbols, which `Object.keys()` cannot see, so without this two schemas differing only in a marker would be treated
- * as the same one.
+/** Whether `prev` and `next` carry the same own enumerable symbol keys with identical values, or under `RJSF_PLAN_KEY`
+ * plans that merged alike, see `carriedPlansAlike()`. RJSF marks schemas with symbols, which `Object.keys()` cannot see,
+ * so without this two schemas differing only in a marker would be treated as the same one.
  */
 function sameOwnSymbols(prev: object, next: object): boolean {
   const prevSymbols = Object.getOwnPropertySymbols(prev);
   return (
     prevSymbols.length === Object.getOwnPropertySymbols(next).length &&
     prevSymbols.every(
-      (symbol) => Object.hasOwn(next, symbol) && Object.is(Reflect.get(prev, symbol), Reflect.get(next, symbol)),
+      (symbol) =>
+        Object.hasOwn(next, symbol) &&
+        (Object.is(Reflect.get(prev, symbol), Reflect.get(next, symbol)) ||
+          (symbol === RJSF_PLAN_KEY && carriedPlansAlike(prev, next))),
     )
   );
 }

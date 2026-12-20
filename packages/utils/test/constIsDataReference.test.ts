@@ -1,7 +1,7 @@
-import constIsAjvDataReference from '../src/constIsAjvDataReference.ts';
+import constIsDataReference from '../src/constIsDataReference.ts';
 import type { RJSFSchema } from '../src/index.ts';
 
-describe('constIsAjvDataReference()', () => {
+describe('constIsDataReference()', () => {
   describe('check if schema contains $data reference', () => {
     it('should return true when the const property contains a $data reference', () => {
       const schema: RJSFSchema = {
@@ -12,7 +12,11 @@ describe('constIsAjvDataReference()', () => {
         title: 'Confirm e-mail',
         format: 'email',
       };
-      expect(constIsAjvDataReference(schema)).toEqual(true);
+      expect(constIsDataReference(schema)).toEqual(true);
+    });
+
+    it('should return true for a $data reference on a schema with no type', () => {
+      expect(constIsDataReference({ title: 'Confirm', const: { $data: '1/email' } })).toEqual(true);
     });
 
     it('should return false when the const property does not contain a $data reference', () => {
@@ -20,14 +24,14 @@ describe('constIsAjvDataReference()', () => {
         type: 'string',
         const: 'hello world',
       };
-      expect(constIsAjvDataReference(schema)).toEqual(false);
+      expect(constIsDataReference(schema)).toEqual(false);
     });
 
     it('Should return false when the const property is not present in the schema', () => {
       const schema: RJSFSchema = {
         type: 'string',
       };
-      expect(constIsAjvDataReference(schema)).toEqual(false);
+      expect(constIsDataReference(schema)).toEqual(false);
     });
 
     it('Should return false when the $data reference is at the object level.', () => {
@@ -42,12 +46,12 @@ describe('constIsAjvDataReference()', () => {
           $data: 'Hello World!',
         },
       };
-      expect(constIsAjvDataReference(schema)).toEqual(false);
+      expect(constIsDataReference(schema)).toEqual(false);
     });
 
     it('should return false when the schema is invalid', () => {
       const schema = 'hello world' as unknown as RJSFSchema;
-      expect(constIsAjvDataReference(schema)).toEqual(false);
+      expect(constIsDataReference(schema)).toEqual(false);
     });
   });
 });

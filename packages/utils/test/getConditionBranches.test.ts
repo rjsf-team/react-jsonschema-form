@@ -30,15 +30,28 @@ describe('getConditionBranches()', () => {
     expect(getConditionBranches(schemaUtils.retrieveSchema(root, { k: 'a' }))).toEqual([root.then, root.else]);
     expect(getConditionBranches(schemaUtils.retrieveSchema(root))).toEqual([root.then, root.else]);
   });
-  it('returns none for a field that takes neither branch with no data, whatever its data', () => {
-    expect(branchesOf({ type: 'string', ...condition })).toEqual([]);
-    expect(branchesOf({ type: 'string', ...condition }, 'a')).toEqual([]);
+  it('returns both branches for a field that takes neither with no data', () => {
+    const strings: RJSFSchema = { if: { const: 'a' }, then: { enum: ['a'] }, else: { enum: ['x'] } };
+    expect(branchesOf({ type: 'string', ...strings })).toEqual([strings.then, strings.else]);
+    expect(branchesOf({ type: 'string', ...strings }, 'a')).toEqual([strings.then, strings.else]);
+  });
+  it('returns none for a field that lists its own values, whatever its data', () => {
+    expect(branchesOf({ type: 'object', ...then, ...condition })).toEqual([]);
     expect(branchesOf({ type: 'object', ...then, ...condition }, { k: 'a' })).toEqual([]);
   });
   it('returns those of such a field too where they are asked for', () => {
     const root: RJSFSchema = { type: 'object', ...then, ...condition };
     const retrieved = createSchemaUtils({ validator: miniValidator() }, root).retrieveSchema(root);
-    expect(getConditionBranches(retrieved, true)).toEqual([root.then, root.else]);
+    expect(getConditionBranches(retrieved, false)).toEqual([root.then, root.else]);
+  });
+  it('returns none for a field that takes neither with no data where those are to be left out', () => {
+    const noValue = (type: 'string' | 'object') => {
+      const root: RJSFSchema = { type, ...condition };
+      const retrieved = createSchemaUtils({ validator: miniValidator() }, root).retrieveSchema(root);
+      return getConditionBranches(retrieved, 'noValue');
+    };
+    expect(noValue('string')).toEqual([]);
+    expect(noValue('object')).toEqual([then, otherwise]);
   });
   describe('where a branch holds a $ref to a schema the root does not hold', () => {
     const unknown = { $ref: 'https://example.com/then.json' };

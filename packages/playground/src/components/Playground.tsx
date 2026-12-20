@@ -411,6 +411,7 @@ export default function Playground({ themes, validators }: PlaygroundProps) {
           >
             <FormComponent
               key={`${loadKey}-${editKey}`}
+              aria-label='Demo Form'
               {...otherFormProps}
               {...liveSettings}
               liveValidate={toLiveSetting(liveSettings.liveValidate)}

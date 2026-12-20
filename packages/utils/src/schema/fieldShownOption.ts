@@ -1,10 +1,13 @@
+import { UI_DEFINITION_ORIGIN_KEY } from '../constants.ts';
 import { TranslatableString } from '../enums.ts';
 import { fieldPathFromList } from '../fieldPath.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
+import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
-import { definitionRef, mergeOptionDefinitions } from '../resolveUiSchema.ts';
+import mergeObjects from '../mergeObjects.ts';
+import { definitionRef, definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
 import type {
   FieldPathList,
   FormContextType,
@@ -24,10 +27,14 @@ import {
   builtFrom,
   declaredOption,
   definitionOf,
-  entryIndices,
+  entriesByOption,
+  optionListEntries,
   optionName,
   orderedEntries,
+  ownWrittenList,
+  pairedEntries,
   writtenIndices,
+  writtenListOf,
   writtenTrace,
 } from './writtenTrace.ts';
 
@@ -39,7 +46,7 @@ import {
  * @returns - True when the field renders as a select
  */
 export function rendersOptionsAsSelect<S extends StrictRJSFSchema = RJSFSchema>(schema: S, options: unknown): boolean {
-  return Array.isArray(schema.enum) || isConstantOptionList<S>(options);
+  return Array.isArray(schema.enum) || isConstantOptionList<S>(options, schema);
 }
 
 /** A merge of lists taking an option: its place among the merge's sources, and whether it came from a branch's list
@@ -83,25 +90,6 @@ export function optionPlace<S extends StrictRJSFSchema = RJSFSchema>(option: S, 
   return places.some((place) => place !== '') ? places.join('+') : '';
 }
 
-/** Returns the index in `written`, a field's list as written, of the uiSchema entry each of `options` reads, as
- * `renderedOptionsUiSchema()` reads them, -1 for one reading none, or undefined where an option can't be traced to one
- * of them
- *
- * @param options - The options the field renders, or a list a plan merged them into
- * @param written - The field's list as written
- * @param rootSchema - The root schema
- * @returns - The index of each option's entry in `written`, or undefined
- */
-export function writtenOptionIndices<S extends StrictRJSFSchema>(
-  options: readonly unknown[],
-  written: readonly unknown[],
-  rootSchema: S,
-): number[] | undefined {
-  const built = options.map((option) => builtFrom<S>(option, rootSchema));
-  const traced = writtenIndices<S>(built, written, rootSchema);
-  return traced && entryIndices<S>(built, written, traced, rootSchema);
-}
-
 /** Returns the `anyOf`/`oneOf` entries of `uiSchema` in the order of the options `view`, a field's schema
  * `retrieveSchema()` handed out, offers, for an option's entry to be looked up by its position among them, as with
  * `selectOptionUiSchema()`. An entry describes the option of the field's list as written at its index, and an option
@@ -128,10 +116,15 @@ export function renderedOptionsUiSchema<
   S extends StrictRJSFSchema = RJSFSchema,
   F extends FormContextType = FormContextType,
 >(uiSchema: UiSchema<T, S, F> | undefined, view: S, rootSchema: S): UiSchema<T, S, F>[] | undefined {
-  const keyword = getXxxOfOptions<S>(view)?.key;
+  const listed = getXxxOfOptions<S>(view);
+  const keyword = listed?.key;
   const entries: UiSchema<T, S, F>[] | undefined = keyword && uiSchema?.[keyword];
   if (!Array.isArray(entries)) {
     return undefined;
+  }
+  const paired = pairedWithOption<T, S, F>(entries, view, listed!, rootSchema);
+  if (paired) {
+    return paired;
   }
   const indices = orderedEntries.has(entries) ? undefined : writtenTrace<S>(view, rootSchema)?.indices;
   if (!indices || indices.every((index, position) => index === position)) {
@@ -142,11 +135,113 @@ export function renderedOptionsUiSchema<
   return ordered;
 }
 
+/** The entries `pairedWithOption()` last built for a recorded copy, with the view it built them for */
+const pairedLists = new WeakMap<object, { view: object; entries: unknown[] }>();
+
+/** Returns `entries`, where `withOptionListEntries()` recorded them, paired with the option's entries for the options
+ * of `view`, as `renderedOptionsUiSchema()` returns them, or undefined where they weren't recorded or an option can't be
+ * traced to both lists
+ */
+function pairedWithOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  entries: UiSchema<T, S, F>[],
+  view: S,
+  listed: XxxOfOptions,
+  rootSchema: S,
+): UiSchema<T, S, F>[] | undefined {
+  const fromOption = orderedEntries.has(entries) ? undefined : optionListEntries.get(entries);
+  if (!fromOption) {
+    return undefined;
+  }
+  const kept = pairedLists.get(entries);
+  if (kept?.view === view) {
+    return kept.entries as UiSchema<T, S, F>[];
+  }
+  const { declaration } = fromOption;
+  const located = isSchemaObject<S>(declaration) ? nodeOfSchema<S>(declaration, rootSchema) : undefined;
+  if (!located) {
+    return undefined;
+  }
+  const optionList = writtenListOf<S>(located.graph, located.node, listed.key);
+  const written = writtenTrace<S>(view, rootSchema)?.written;
+  // Where the option's declaration writes no list apart from the field's as written, the option's entries describe that
+  // list: alone where it's the option's, as the object declares none, and merged over the object's where it's the
+  // object's, as where only the object declares one or both name one list
+  const sources = new Map<readonly unknown[] | undefined, readonly unknown[]>(
+    optionList && optionList !== written
+      ? [
+          [optionList, fromOption.entries],
+          [written, entries],
+        ]
+      : [
+          [
+            written,
+            optionList && ownWrittenList<S>(view, rootSchema, listed.key) === undefined
+              ? fromOption.entries
+              : overlaid(entries, fromOption.entries),
+          ],
+        ],
+  );
+  const paired = pairedEntries<S>(listed.options, sources, rootSchema);
+  if (!paired) {
+    return undefined;
+  }
+  orderedEntries.add(paired.entries);
+  entriesByOption.set(paired.entries, paired.byOption);
+  pairedLists.set(entries, { view, entries: paired.entries });
+  return paired.entries as UiSchema<T, S, F>[];
+}
+
+/** Returns the entries of `over` merged over those of `under` at each position */
+function overlaid(under: readonly unknown[], over: readonly unknown[]): unknown[] {
+  return Array.from({ length: Math.max(under.length, over.length) }, (_, index) => {
+    const [own, option] = [under[index], over[index]];
+    if (!isObject(option)) {
+      return own;
+    }
+    return isObject(own) ? mergeObjects(own, option) : option;
+  });
+}
+
+/** Returns a copy of `entries`, the `anyOf`/`oneOf` uiSchema entries an object gives a property it declares, recorded
+ * with `optionEntries`, those the `anyOf`/`oneOf` option shown beside the object gives the list its `declaration` of the
+ * property writes under the same keyword. The object's field renders the property met with the option's declaration
+ * (see `retrieveSchema()`), its list paired with the object's, so `renderedOptionsUiSchema()` reads each pair's entry
+ * from both lists, the option's merged over the object's, and `renderedOptionTitles()` names each half by its own
+ *
+ * @param entries - The object's entries for the property's list, or `[]` where it gives none
+ * @param declaration - The option's declaration of the property, as the root schema holds it
+ * @param optionEntries - The option's entries for the list its declaration writes
+ * @returns - The recorded copy of `entries`
+ */
+export function withOptionListEntries<
+  T = unknown,
+  S extends StrictRJSFSchema = RJSFSchema,
+  F extends FormContextType = FormContextType,
+>(
+  entries: readonly UiSchema<T, S, F>[],
+  declaration: unknown,
+  optionEntries: readonly UiSchema<T, S, F>[],
+): UiSchema<T, S, F>[] {
+  const copy = [...entries];
+  optionListEntries.set(copy, { declaration, entries: optionEntries });
+  return copy;
+}
+
+/** Returns the uiSchema entry `entry` as it was before `resolveUiSchema()` merged `ui:definitions` entries under it, which
+ * for a merged option are those of every option it was built from
+ */
+function entryAsWritten(entry: unknown): unknown {
+  return isObject(entry) && UI_DEFINITION_ORIGIN_KEY in entry
+    ? entryAsWritten((entry[UI_DEFINITION_ORIGIN_KEY] as { local: unknown }).local)
+    : entry;
+}
+
 /** Returns, for each option `view`, a field's schema `retrieveSchema()` handed out, offers, the title of an option a
  * merge of lists built: the names of the options it was built from, each named once, in the order they were merged,
  * joined pairwise by `translateString`'s `TranslatableString.MergedOptionTitle`, where at least two differ. The option
  * of the field's own list it was built from is named by its uiSchema entry's title first, see
- * `renderedOptionsUiSchema()`, and each other option by its `title`; options equal but for their annotations only
+ * `renderedOptionsUiSchema()`, each other option by that of the `ui:definitions` entry its `$ref`
+ * names, and either by its `title` where it has none; options equal but for their annotations only
  * relabel each other, so the name of the one whose annotations the option renders stands for them all, even as the
  * only one, unless the uiSchema names another: a branch's list's over the options it is merged over, else the first
  * the merge took, as a conjunction keeps the first's; one of the same name only repeats the other. An option repeating
@@ -160,8 +255,8 @@ export function renderedOptionsUiSchema<
  * @param view - The field's schema as `retrieveSchema()` handed it out
  * @param rootSchema - The root schema
  * @param translateString - The registry's string translator
- * @param [uiSchemaDefinitions] - The registry's `ui:definitions`, whose entry for an option of the field's own list
- *   written as a `$ref` titles it where its `uiSchema` entry gives no title, as `mergeOptionDefinitions()` merges it
+ * @param [uiSchemaDefinitions] - The registry's `ui:definitions`, whose entry for an option written as a `$ref` titles
+ *   it, one of the field's own list where its `uiSchema` entry gives no title, as `mergeOptionDefinitions()` merges it
  * @returns - The title of each option, or undefined where `view` offers none
  */
 export function renderedOptionTitles<
@@ -185,8 +280,10 @@ export function renderedOptionTitles<
     return listed.options.map(() => undefined);
   }
   const given: unknown = uiSchema?.[listed.key];
-  const entries = Array.isArray(given) ? given : [];
+  const listedEntries = Array.isArray(given) ? given : [];
+  const entries = pairedWithOption<T, S, F>(listedEntries, view, listed, rootSchema) ?? listedEntries;
   const ordered = orderedEntries.has(entries);
+  const byOption = entriesByOption.get(entries);
   const stepsOf = listed.options.map((option) =>
     stepsToSources(declaredOption<S>(option, rootSchema)).map(([, path]) => path),
   );
@@ -200,17 +297,26 @@ export function renderedOptionTitles<
       return undefined;
     }
     const writtenOption = writtenAt === undefined ? undefined : written?.[writtenAt];
-    const entry =
-      writtenAt === undefined
-        ? undefined
-        : // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position
-          mergeOptionDefinitions<T, S, F>([definitionRef(writtenOption)], [entries[ordered ? position : writtenAt]], {
-            rootSchema,
-            uiSchemaDefinitions,
-          })[0];
     const isWritten = (source: unknown) => writtenAt !== undefined && source === writtenOption;
-    const own = sources.map((source) => optionName(source, rootSchema, isWritten(source) ? entry : undefined));
-    const fromUi = sources.map((source) => isWritten(source) && optionName(undefined, rootSchema, entry) !== undefined);
+    const taken = definitionRefs(listed.options[position]);
+    const entryOf = (source: unknown) => {
+      // Entries `renderedOptionsUiSchema()` ordered already sit at the option's own position, and those merged from
+      // several lists' hold the titles of the other lists' options too
+      const listedEntry = isWritten(source) ? entries[ordered ? position : writtenAt!] : undefined;
+      // Without the definitions to merge again, the entry `resolveUiSchema()` merged them into is what holds the title
+      const local = uiSchemaDefinitions ? entryAsWritten(listedEntry) : listedEntry;
+      const ref = definitionRef(source);
+      return mergeOptionDefinitions<T, S, F>(
+        // An option only relabelling the field's leaves the rendered one without its `ui:definitions` entry
+        [isWritten(source) || (ref !== undefined && taken.includes(ref)) ? ref : undefined],
+        [byOption ? byOption.get(source) : local] as UiSchema<T, S, F>[],
+        { rootSchema, uiSchemaDefinitions },
+      )[0];
+    };
+    const own = sources.map((source) => optionName(source, rootSchema, entryOf(source)));
+    const fromUi = sources.map(
+      (source) => isWritten(source) && optionName(undefined, rootSchema, entryOf(source)) !== undefined,
+    );
     return { own, fromUi, sources, steps: stepsOf[position], paths: pathsOf[position], writtenAt, writtenOption };
   });
   // The options each source repeats but for their annotations, by the merge path of their list, since an `allOf` entry

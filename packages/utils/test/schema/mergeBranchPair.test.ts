@@ -356,6 +356,16 @@ describe('a then, else, dependencies schema or chosen option met with the field 
       });
     });
 
+    it.each(['dependencies', 'dependentSchemas'])(
+      'merges the options of the lists a %s key of both holds (#6121)',
+      (key) => {
+        const declaring = (name: string): RJSFSchema => ({ [key]: { x: { anyOf: [{ required: [name] }] } } });
+        expect(under(declaring('a'), declaring('b'), {})).toEqual({
+          [key]: { x: { anyOf: [{ required: ['a', 'b'] }] } },
+        });
+      },
+    );
+
     it('meets a dependencies key one declares as a list and the other as a schema', () => {
       expect(
         under({ dependencies: { x: ['a'] } }, { dependencies: { x: { required: ['b'] } } }, { x: 1, b: 1 }),
@@ -1088,4 +1098,149 @@ describe('mergeBranchPair()', () => {
       });
     });
   });
+});
+
+describe('a property a branch declares false beside its own declaration (#6167)', () => {
+  const spellings: [string, RJSFSchema | false][] = [
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+    ['not: {}', { not: {} }],
+    ['an allOf holding false', { allOf: [false] }],
+  ];
+  const own: RJSFSchema = { type: 'string', title: 'S' };
+  const paths: [string, (never: RJSFSchema | false) => RJSFSchema, Record<string, unknown>][] = [
+    [
+      "an if reading the property's own value",
+      (never) => ({ if: { properties: { s: { const: 'b' } }, required: ['s'] }, then: { properties: { s: never } } }),
+      { s: 'b' },
+    ],
+    [
+      'the else of an if reading a sibling',
+      (never) => ({ if: { properties: { t: { const: 'n' } }, required: ['t'] }, else: { properties: { s: never } } }),
+      { s: 'b', t: 'y' },
+    ],
+    ['a dependencies entry', (never) => ({ dependencies: { t: { properties: { s: never } } } }), { s: 'b', t: 'y' }],
+    [
+      'the oneOf option a dependencies entry picks',
+      (never) => {
+        const oneOf: RJSFSchema[] = [
+          { properties: { t: { const: 'y' }, s: never } },
+          { properties: { t: { const: 'n' } } },
+        ];
+        return { dependencies: { t: { oneOf } } };
+      },
+      { s: 'b', t: 'y' },
+    ],
+    ['an allOf entry', (never) => ({ allOf: [{ properties: { s: never } }] }), { s: 'b' }],
+  ];
+
+  it.each(paths)(
+    'is met with the declaration as allowing no value, for %s, however it is spelled',
+    (_, branchOf, data) => {
+      const results = spellings.map(([, never]) =>
+        plain(
+          retrievedProperty(
+            {
+              $defs: { Never: false },
+              type: 'object',
+              properties: { s: own, t: { type: 'string' } },
+              ...branchOf(never),
+            },
+            data,
+            's',
+          ),
+        ),
+      );
+      expect(results[0]).toEqual({ ...own, not: {} });
+      for (const result of results.slice(1)) {
+        expect(result).toEqual(results[0]);
+      }
+    },
+  );
+
+  it.each(paths)(
+    'is met with a declaration a $ref or an allOf entry of the object holds as with one written in place, for %s',
+    (_, branchOf, data) => {
+      const Base: RJSFSchema = { type: 'object', properties: { s: own, t: { type: 'string' } } };
+      const holders: RJSFSchema[] = [{ $ref: '#/$defs/Base' }, { allOf: [{ $ref: '#/$defs/Base' }] }];
+      for (const holder of holders) {
+        for (const [, never] of spellings) {
+          const branch = branchOf(never);
+          const allOf = [...(holder.allOf ?? []), ...(branch.allOf ?? [])];
+          const schema: RJSFSchema = {
+            $defs: { Never: false, Base },
+            ...holder,
+            ...branch,
+            ...(allOf.length > 0 ? { allOf } : {}),
+          };
+          expect(plain(retrievedProperty(schema, data, 's'))).toEqual({ ...own, not: {} });
+        }
+      }
+    },
+  );
+
+  it.each(paths)(
+    'meets a declaration of the object that allows no value with one %s gives, as in the other order',
+    (_, branchOf, data) => {
+      for (const [, never] of spellings) {
+        const Base: RJSFSchema = { type: 'object', properties: { s: never, t: { type: 'string' } } };
+        const branch = branchOf(own);
+        for (const holder of [Base, { $ref: '#/$defs/Base' }, { allOf: [{ $ref: '#/$defs/Base' }] }]) {
+          const allOf = [...(holder.allOf ?? []), ...(branch.allOf ?? [])];
+          const schema: RJSFSchema = {
+            $defs: { Never: false, Base },
+            ...holder,
+            ...branch,
+            ...(allOf.length > 0 ? { allOf } : {}),
+          };
+          expect(plain(retrievedProperty(schema, data, 's'))).toEqual({ ...own, not: {} });
+        }
+      }
+    },
+  );
+
+  it('stays false where only the branch declares the property, or the declaration is false or true', () => {
+    for (const declared of [undefined, false, true]) {
+      const properties: RJSFSchema['properties'] = declared === undefined ? {} : { s: declared };
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties,
+        if: { required: ['s'] },
+        then: { properties: { s: false } },
+      };
+      expect(retrieved(schema, { s: 'b' }).properties?.s).toBe(false);
+    }
+    const entry: RJSFSchema = { type: 'object', properties: { t: own }, allOf: [{ properties: { s: false } }] };
+    expect(retrieved(entry).properties?.s).toBe(false);
+  });
+
+  it('keeps a false pattern and additionalProperties as they close the keys they take', () => {
+    expect(
+      mergeBranchPair(
+        { patternProperties: { '^x': own }, additionalProperties: own },
+        { patternProperties: { '^x': false }, additionalProperties: false },
+      ),
+    ).toEqual({ patternProperties: { '^x': false }, additionalProperties: false });
+  });
+
+  it.each(paths.slice(1))(
+    "meets a list's own items with the items %s gives it that allow no value as not: {}, in either order, as each item keeps its row",
+    (_, branchOf, data) => {
+      for (const [, never] of spellings) {
+        for (const [declared, given] of [
+          [own, never],
+          [never, own],
+        ]) {
+          const schema: RJSFSchema = {
+            $defs: { Never: false },
+            type: 'object',
+            properties: { s: { type: 'array', items: declared }, t: { type: 'string' } },
+            ...branchOf({ items: given }),
+          };
+          const { items } = retrievedProperty(schema, { ...data, s: ['b'] }, 's');
+          expect(plain(items)).toEqual({ ...own, ...(never === false ? { not: {} } : never) });
+        }
+      }
+    },
+  );
 });

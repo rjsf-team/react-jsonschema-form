@@ -43,6 +43,7 @@ import {
   elementOf,
   expectToHaveBeenCalledWithFormData,
   fieldErrorsById,
+  getSelectedOptionValue,
   handleOf,
   input,
   setupConsoleWarnSuppression,
@@ -977,6 +978,7 @@ describe('ObjectField', () => {
         },
       ],
       ['only an empty not', { type: 'object', properties: { gone: { not: {} }, k: { type: 'string' } } }],
+      ['only a not that is true', { type: 'object', properties: { gone: { not: true }, k: { type: 'string' } } }],
       [
         'a $ref to false with a title beside it',
         {
@@ -1161,7 +1163,7 @@ describe('ObjectField', () => {
         ['with a ui:field', {}, { x: { 'ui:field': TextField } }],
         ['with its own widget', {}, {}],
         ['holding a value', { x: 'a' }, {}],
-      ])("renders nothing for a typed property a sibling's else makes false, %s", (_, formData, uiSchema) => {
+      ])("renders nothing for a typed property a sibling's else makes false, %s (#6167)", (_, formData, uiSchema) => {
         const { node } = createFormComponent({
           schema: {
             type: 'object',
@@ -1176,12 +1178,13 @@ describe('ObjectField', () => {
         expect(node.querySelector('#root_m')).not.toBeNull();
       });
 
-      it('keeps the input of a typed property that allows no value', () => {
+      it('renders nothing for a typed property that allows no value whatever it holds (#6167)', () => {
         const { node } = createFormComponent({
           schema: ofProperty({ type: 'string', not: {} }),
           formData: { gone: 'a' },
         });
-        expect(node.querySelector('input#root_gone')).toHaveValue('a');
+        expect(node.querySelector('#root_gone')).toBeNull();
+        expect(node.querySelector('#root_k')).not.toBeNull();
       });
 
       it("keeps the ui:field of a property the parent's own if makes false for the property's own value", () => {
@@ -1294,10 +1297,11 @@ describe('ObjectField', () => {
           expect(node.querySelector('input#root_x_a')).not.toBeNull();
         });
 
-        it.each<[string, RJSFSchema]>([
+        it.each<[string, RJSFSchema | false]>([
           ['not: {}', { not: {} }],
           ['a $ref to false', { $ref: '#/$defs/Never' }],
-        ])("keeps its option selector where a sibling's then gives it %s", (_, branch) => {
+          ['false', false],
+        ])("renders nothing where a sibling's then gives it %s (#6167)", (_, branch) => {
           const { node } = createFormComponent({
             schema: {
               $defs: { Never: false },
@@ -1308,24 +1312,11 @@ describe('ObjectField', () => {
             },
             formData: { m: 'on' },
           });
-          expect(node.querySelector('select#root_x__oneof_select')).not.toBeNull();
-        });
-
-        it("renders nothing where a sibling's then sets it to false", () => {
-          const { node } = createFormComponent({
-            schema: {
-              type: 'object',
-              properties: { m: str, x: options },
-              if: { properties: { m: { const: 'on' } }, required: ['m'] },
-              then: { properties: { x: false } },
-            },
-            formData: { m: 'on' },
-          });
           expect(node.querySelector('select#root_x__oneof_select')).toBeNull();
           expect(node.querySelector('#root_m')).not.toBeNull();
         });
 
-        it('reports a missing ui:required select of untyped constants on submit', async () => {
+        it('submits without a ui:required select of untyped constants a sibling hides (#6167)', async () => {
           const { node, onError, onSubmit } = createFormComponent({
             schema: {
               type: 'object',
@@ -1345,14 +1336,12 @@ describe('ObjectField', () => {
             formData: {},
             noHtml5Validate: true,
           });
-          expect(node.querySelector('select#root_x')).not.toBeNull();
+          expect(node.querySelector('select#root_x')).toBeNull();
 
           await submitForm(node, user);
 
-          expect(onSubmit).not.toHaveBeenCalled();
-          expect(onError).toHaveBeenCalledWith([
-            expect.objectContaining({ property: '.x', message: "must have required property 'x'" }),
-          ]);
+          expect(onError).not.toHaveBeenCalled();
+          expect(onSubmit).toHaveBeenCalled();
         });
       });
     });
@@ -3537,6 +3526,34 @@ describe('ObjectField', () => {
       },
     );
 
+    describe('a key a select or radios on a type list naming boolean renders (#6222)', () => {
+      const addTo = async (widget: string, type: RJSFSchema['type']) => {
+        const result = createFormComponent({
+          schema: { type: 'object', additionalProperties: { type } },
+          uiSchema: { additionalProperties: { 'ui:widget': widget } },
+          initialFormData: {},
+        });
+        await user.click(screen.getByRole('button', { name: 'Add Item' }));
+        return result;
+      };
+      it.each<('boolean' | 'string')[]>([
+        ['string', 'boolean'],
+        ['boolean', 'string'],
+      ])('should seed a select on %s and %s with a value it offers', async (...type) => {
+        const { onChange } = await addTo('select', type);
+        expectToHaveBeenCalledWithFormData(onChange, { newKey: false }, 'root');
+        expect(getSelectedOptionValue(screen.getByRole<HTMLSelectElement>('combobox'))).toBe('No');
+      });
+      it.each<('boolean' | 'number' | 'string')[]>([
+        ['string', 'boolean'],
+        ['number', 'boolean'],
+      ])('should seed radios on %s and %s with a value they offer', async (...type) => {
+        const { onChange } = await addTo('radio', type);
+        expectToHaveBeenCalledWithFormData(onChange, { newKey: false }, 'root');
+        expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
+      });
+    });
+
     it('should seed a key unevaluatedProperties describes with the default of the field its widget renders', async () => {
       // `unevaluatedProperties` describes the keys the other keywords leave over, so a key it describes is stubbed with
       // its `type` list and rendered by the field the widget picks, the same as any other extra key
@@ -3586,6 +3603,26 @@ describe('ObjectField', () => {
       [{ type: 'string', enum: ['a', 'b'] }, undefined, 'a'],
       [{ type: 'string', enum: ['a', 'b'] }, ['a'], 'b'],
       [{ type: ['integer', 'null'], enum: [0, 5] }, [0], 5],
+      // `b` fails the `if`, and the `else` leaves it out, so it is no option
+      [{ type: 'string', if: { const: 'a' }, then: { enum: ['b', 'a'] }, else: { enum: ['x'] } }, undefined, 'a'],
+      [{ type: 'string', if: { const: 'a' }, then: { enum: ['a'] }, else: { enum: ['x'] } }, ['a'], 'x'],
+      [{ type: 'string', if: { const: 'a' }, then: { enum: ['a'] } }, undefined, 'New Value'],
+      [
+        { type: 'string', anyOf: [{ if: { const: 'a' }, then: { enum: ['a'] }, else: { enum: ['x'] } }] },
+        undefined,
+        'a',
+      ],
+      [
+        {
+          type: 'string',
+          if: { const: 'a' },
+          then: { enum: ['a'] },
+          else: { enum: ['x'] },
+          anyOf: [{ oneOf: [{ minLength: 1 }, { minLength: 9 }] }, { minLength: 9 }],
+        },
+        ['a'],
+        'x',
+      ],
     ])(
       'should seed a pattern-matched select over %j disabling %j with the option the user can pick',
       async (patternSchema, enumDisabled, expected) => {
@@ -3604,6 +3641,66 @@ describe('ObjectField', () => {
         expectToHaveBeenCalledWithFormData(onChange, { num: expected }, 'root');
       },
     );
+
+    it.each(['select', 'radio'])(
+      'should seed a new key shown as a %s with the first option one branch lists',
+      async (widget) => {
+        const { onChange } = createFormComponent({
+          schema: {
+            type: 'object',
+            additionalProperties: { type: 'string', if: { maxLength: 5 }, then: { enum: ['small', 'large'] } },
+          },
+          uiSchema: { additionalProperties: { 'ui:widget': widget } },
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+        expectToHaveBeenCalledWithFormData(onChange, { newKey: 'small' }, 'root');
+      },
+    );
+
+    it.each<[string, RJSFSchema, UiSchema]>([
+      ['a textarea', {}, { 'ui:widget': 'textarea' }],
+      ['the widget of its format', { format: 'date' }, {}],
+    ])('should add a key shown as %s beside a branch whose $ref names nothing', async (_, rest, uiSchema) => {
+      const { onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          additionalProperties: {
+            type: 'string',
+            if: { const: 'a' },
+            then: { enum: ['a'] },
+            else: { enum: ['x'] },
+            allOf: [{ if: { const: 'q' }, then: { $ref: '#/$defs/Missing' } }],
+            ...rest,
+          },
+        },
+        uiSchema: { additionalProperties: uiSchema },
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+      expectToHaveBeenCalledWithFormData(onChange, { newKey: 'New Value' }, 'root');
+    });
+
+    it('should add a boolean key beside a branch whose $ref names nothing', async () => {
+      const { onChange } = createFormComponent({
+        schema: {
+          type: 'object',
+          additionalProperties: {
+            type: 'boolean',
+            if: { const: true },
+            then: { enum: [true] },
+            else: { enum: [false] },
+            allOf: [{ if: { const: 'q' }, then: { $ref: '#/$defs/Missing' } }],
+          },
+        },
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Add Item' }));
+
+      expectToHaveBeenCalledWithFormData(onChange, { newKey: false }, 'root');
+    });
 
     it('should re-seed an untouched new property by the widget of the pattern it is renamed onto', async () => {
       // The rename reads the seed from the same place the add button does, so the type list of the pattern the new name

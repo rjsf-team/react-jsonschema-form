@@ -418,6 +418,7 @@ export default function OptionsDrawer({
       <Form
         key={`options-${loadKey}`}
         idPrefix='rjsf_options'
+        aria-label='Form Options'
         schema={liveSettingsBooleanSchema}
         initialFormData={liveSettings}
         validator={localValidator}

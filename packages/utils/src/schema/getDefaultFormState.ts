@@ -16,6 +16,7 @@ import {
   ELSE_KEY,
   ENUM_KEY,
   IF_KEY,
+  NOT_KEY,
   ITEMS_KEY,
   ONE_OF_KEY,
   PROPERTIES_KEY,
@@ -27,7 +28,7 @@ import {
   UI_GLOBAL_OPTIONS_KEY,
   REUSES_DEFAULTS_FLAG,
 } from '../constants.ts';
-import constIsAjvDataReference from '../constIsAjvDataReference.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import deepEquals, { deepEqualsUndefinedAsMissing } from '../deepEquals.ts';
 import getOptionUiSchema, { withoutFieldOptions } from '../getOptionUiSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
@@ -39,16 +40,19 @@ import getSchemaTypeForValue from '../getSchemaTypeForValue.ts';
 import getStaticItemsUiSchema from '../getStaticItemsUiSchema.ts';
 import getUiOptions from '../getUiOptions.ts';
 import { getFieldTypeForUiSchema } from '../getWidget.tsx';
+import getXxxOfKey from '../getXxxOfKey.ts';
 import getXxxOfOptions from '../getXxxOfOptions.ts';
 import type { XxxOfOptions } from '../getXxxOfOptions.ts';
 import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isConstant from '../isConstant.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isConstantSelect from '../isConstantSelect.ts';
+import isContainerValue from '../isContainerValue.ts';
 import isFormDataAvailable from '../isFormDataAvailable.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { withoutConstants } from '../keepsOwnFields.ts';
 import mergeDefaultsWithFormData from '../mergeDefaultsWithFormData.ts';
 import mergeObjects from '../mergeObjects.ts';
 import mergeSchemas from '../mergeSchemas.ts';
@@ -75,8 +79,8 @@ import type {
   StrictRJSFSchema,
   UiSchema,
 } from '../types.ts';
-import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside, writtenOptionIndices } from './fieldShownOption.ts';
-import { typeAllows } from './getFirstMatchingOption.ts';
+import fieldShownOption, { rendersOptionsAsSelect, shownOrOutside } from './fieldShownOption.ts';
+import { optionMatches, typeAllows } from './getFirstMatchingOption.ts';
 import { AdditionalItemsHandling, getInnerSchemaForArrayItem } from './getInnerSchemaForArrayItem.ts';
 import {
   getItemSchema,
@@ -85,17 +89,21 @@ import {
   getRestItemsKeyword,
   isTupleSchema,
 } from './getItemSchema.ts';
-import { isHandedOut } from './graph/handedOut.ts';
+import { carriedPlanOf, isHandedOut } from './graph/handedOut.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import buildPlan, {
   checkCondition,
+  givesKey,
   mergeAllOf,
   asTarget,
   cachedPolicy,
   childSeeds,
+  declaredInOption,
   declaresKeyword,
   emptySchema,
   extraKeySeeds,
+  mergedBesideDependencies,
+  mergedEntryOption,
   ownChains,
   ownedDepData,
   seedsAt,
@@ -121,13 +129,15 @@ import type {
 } from './graph/mergePlan.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { NodeId, SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { copiedFieldOf, readProvenance, rootProvenance } from './graph/provenance.ts';
+import { copiedFieldOf, extendsGraph, readProvenance, rootProvenance } from './graph/provenance.ts';
 import type { Provenance } from './graph/provenance.ts';
 import { collapses, restartSeeds } from './graph/recursionRule.ts';
 import type { ContainmentEdge } from './graph/recursionRule.ts';
 import { schemaFrom } from './graph/schemaFrom.ts';
 import { declaresUnconditionally, scopeOf, targetOf } from './graph/validationTargets.ts';
 import isMultiSelect from './isMultiSelect.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
+import { allowsNoValueOfAny } from './omitExtraData.ts';
 import { resolveDeclaredConstantOptions } from './resolveConstantOptions.ts';
 import {
   dependencyOption,
@@ -147,7 +157,7 @@ import {
   stubExistingAdditionalProperties,
 } from './retrieveSchema.ts';
 import { DEPENDENCY_KEYWORDS, DEPENDENT_SCHEMA_KEYWORDS, holdsDependencies } from './schemaKeywords.ts';
-import { seedsWrittenList } from './writtenTrace.ts';
+import { orderedEntries, seedsWrittenList, writtenOptionIndices } from './writtenTrace.ts';
 
 const PRIMITIVE_TYPES = ['string', 'number', 'integer', 'boolean', 'null'];
 
@@ -841,10 +851,24 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * whichever option the form shows. Outside one, the field's own `const` wins, unless `constAsDefaults` is `'always'`
    */
   constOverOption?: boolean;
+  /** The children whose own `const` the field's `const` wins over though `constOverOption` is unset: those the option a
+   * draft-07 `dependencies` entry's `oneOf` merged by the value the `const` gives the entry's key gives a schema, see
+   * `keysOfKeyedOption()`
+   */
+  constOverKeys?: ReadonlySet<string>;
   /** The option lists the plan of the field, a schema `retrieveSchema()` handed out or a copy of one, met, whose options
    * merged beside `dependencies` its schema no longer offers, see `constOverOption`
    */
   mergedChoices?: readonly OptionChoice[];
+  /** What that plan merged and checked, which tells the option a draft-07 `dependencies` entry's `oneOf` picked by its
+   * key's value, see `keysOfKeyedOption()`
+   */
+  mergedPlan?: KeyedOptionPlan<S>;
+  /** The `anyOf`/`oneOf` options merged into the field, or into one it lies in, each of which the data of the field
+   * merging it may have picked, see `optionsMergedBy()`, listed only under `constAsDefaults: 'always'`, whose data
+   * match reads them, see `MatchedSchema.mergedOptions`
+   */
+  mergedOptions?: MergedOptions;
   /** Called where the field may take an object `const` `leavesOutObjectConst` would leave out, so a fold that never
    * calls it computes what one leaving it out would. A child's own fold doesn't call it
    */
@@ -1336,7 +1360,7 @@ function constIsDefault<S extends StrictRJSFSchema>(
   return (
     (hasConst || schema[CONST_KEY] !== undefined) &&
     defaultFormStateBehavior?.constAsDefaults !== 'never' &&
-    !constIsAjvDataReference(schema)
+    !constIsDataReference(schema)
   );
 }
 
@@ -1380,6 +1404,8 @@ interface HandedDown {
   readonly givenConst: unknown;
   /** Whether the `const`'s value wins over a child's own `const`, see `FoldProps.constOverOption` */
   readonly constOverOption: boolean;
+  /** The children it wins over otherwise, see `FoldProps.constOverKeys` */
+  readonly constOverKeys?: ReadonlySet<string>;
 }
 
 /** Computes the defaults of `field` from the fold's state at it. A field that read `dependencies` or a condition, in
@@ -1718,6 +1744,15 @@ const dataDefaults = new WeakMap<object, Map<string, MemoEntry>>();
  */
 let stateAsks = 0;
 
+/** How many times a match has asked the data of the fields above a child whether it picked an option merged into
+ * them, the options `merged` lists, which tells `foldChild()` and `matchProperties()` whether the child's match read the
+ * data of a field above, which none of their inputs stands for, so they keep no result of it past the call. A field
+ * inside the child lists its own options first, and asking it reads its own data, which the child's data holds
+ */
+function picksAbove(merged: MergedOptions | undefined): number {
+  return merged?.options.reduce((asks, option) => asks + option.asks, 0) ?? 0;
+}
+
 /** Whether `held` was computed from `inputs` */
 function isHeldFor(held: MemoEntry | undefined, inputs: readonly unknown[]): held is MemoEntry {
   return held?.inputs.every((input, index) => Object.is(input, inputs[index])) ?? false;
@@ -1755,6 +1790,8 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.leavesOutObjectConst,
     // Every read is `=== true`, so an unset flag and a `false` one fold alike and share a memo entry
     props.constOverOption === true,
+    // Listed afresh by every fold, so compared by the options it holds, see `picksAbove()`
+    props.mergedOptions?.key,
     props.inheritsDeclared,
     props.ancestorConst,
   ];
@@ -1789,6 +1826,7 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
   if (entry === undefined) {
     const computed: MemoEntry = { inputs, fills: freshFills(props.nullFills) };
     const asksBefore = stateAsks;
+    const picksBefore = picksAbove(props.mergedOptions);
     computed.value = foldField<T, S, F>(context, child, {
       ...props,
       nullFills: computed.fills,
@@ -1804,12 +1842,13 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
       },
     });
     memo?.set(memoKey, computed);
-    if (leaf !== undefined && (typeof computed.value !== 'object' || computed.value === null)) {
+    const readsOnlyOwnData = picksAbove(props.mergedOptions) === picksBefore;
+    if (leaf !== undefined && readsOnlyOwnData && (typeof computed.value !== 'object' || computed.value === null)) {
       leafDefaults.set(leaf, computed);
     }
     if (snapshot && dataInputs) {
       const byChild = dataDefaults.get(snapshot) ?? new Map<string, MemoEntry>();
-      if (stateAsks === asksBefore && computed.fills?.overUndefined.isEmpty !== false) {
+      if (stateAsks === asksBefore && readsOnlyOwnData && computed.fills?.overUndefined.isEmpty !== false) {
         byChild.set(dataKey, { ...computed, inputs: dataInputs, echoesData: computed.value === data });
         dataDefaults.set(snapshot, byChild);
       } else {
@@ -1905,7 +1944,19 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     offered === undefined && constValueOf<S>(fieldConst.schema) === undefined
       ? adoptableList<S, F>(context, view)
       : undefined;
-  const xxxOf = offered && !view.options.chosen.has(offered.options) ? offered : adopted?.list;
+  const list = offered && !view.options.chosen.has(offered.options) ? offered : adopted?.list;
+  const xxxOf =
+    isContainerValue(rawFormData) &&
+    // A select's constants written as `$ref`s count as the constants they name
+    isConstantOptionList<S>(
+      list === offered
+        ? getXxxOfOptions<S>(resolveDeclaredConstantOptions<S>(schema, () => view))?.options
+        : list?.options,
+      schema,
+    ) &&
+    keepsFields<S, F>(context, fieldOfView<S>(view), view.depData)
+      ? undefined
+      : list;
   const offering = adopted?.offering ?? view;
   const { schema: constSchema } = fieldConst;
   if (fieldConst.object !== undefined) {
@@ -1923,7 +1974,11 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       (constAlways && replaceEqualDeep(parentConst, constSchema[CONST_KEY]) !== parentConst)) &&
     takesValueOf<S>(schema, parentConst);
   const constDefault = fieldConst.isDefault && !leavesOutConst && !yieldsToParentConst;
-  const yieldsTo = yieldsToParentConst ? parentConst : undefined;
+  // Only `constAsDefaults: 'always'` replaces data with a `const`, so only it asks which options the data picked
+  const mergedOptions = constAlways
+    ? optionsMergedBy<S, F>(context, view, rawFormData, props.mergedOptions)
+    : undefined;
+  const yields = { yieldsTo: yieldsToParentConst ? parentConst : undefined, mergedOptions };
   // Under `constAsDefaults: 'always'` the `const` that gives the field its value, its own or an ancestor's, takes the
   // place of its `ui:initialValue` on every pass, as it does of form data
   const initialValue = constAlways && (constDefault || yieldsToParentConst) ? undefined : uiInitialValue;
@@ -2145,7 +2200,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
               rawFormData,
               ownDefaults(),
               true,
-              yieldsTo,
+              yields,
             );
             return matching === undefined
               ? optionValue
@@ -2226,19 +2281,32 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     (givenConst !== undefined &&
       (mergesBesideDependencies(props.mergedChoices ?? [], givenConst) ||
         mergesBesideDependencies(view.choices, givenConst)));
+  const keyedYield =
+    childrenYield || givenConst === undefined
+      ? []
+      : [
+          ...keysOfKeyedOption<S, F>(context, view, givenConst),
+          ...(props.mergedPlan === undefined ? [] : keysOfKeyedOption<S, F>(context, props.mergedPlan, givenConst)),
+        ];
+  const constOverKeys = keyedYield.length > 0 ? new Set(keyedYield) : undefined;
   // A tuple built from its items' own defaults hands them only what it inherited, as it folded them with, so what they
   // compute for themselves isn't read as a default an ancestor gave them
   props.onHandDown?.({
     defaults: isTupleBuilt ? inheritedDefaults : defaults,
     givenConst,
     constOverOption: childrenYield,
+    constOverKeys,
   });
   const defaultBasedOnSchemaType = typeDefaults<T, S, F>(
     context,
     view,
     // Only the `const` the option is shown under reaches past a field it gives no value, so a `const` of the field's
     // own wins over its children's own as it does outside an option (#4381)
-    (props.constOverOption === true) === childrenYield ? props : { ...props, constOverOption: childrenYield },
+    (props.constOverOption === true) === childrenYield &&
+      props.constOverKeys === constOverKeys &&
+      props.mergedOptions === mergedOptions
+      ? props
+      : { ...props, constOverOption: childrenYield, constOverKeys, mergedOptions },
     defaults,
     foldedType,
     // An own object `const` the parent's wins over closes the object to the parent's keys, not its own
@@ -2269,7 +2337,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       // Object data of a field whose defaults are a whole value or one of another type is the field's value as a whole,
       // so it is kept as it is where the field takes it and its defaults stand otherwise, rather than blended with them
       // key by key
-      const matching = viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults, true, yieldsTo);
+      const matching = viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults, true, yields);
       if (matching !== undefined) {
         defaultsWithFormData = matching;
       } else if (foldedType === 'whole') {
@@ -2287,7 +2355,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       const matching =
         rawFormData === undefined && defaultFormStateBehavior?.constAsDefaults === 'always' && constDefault
           ? constSchema[CONST_KEY]
-          : viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults, true, yieldsTo);
+          : viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults, true, yields);
       if (isObject(rawFormData) && matching !== undefined && initialDefaultsGenerated && !mergedAllOf) {
         // Once the form has generated its defaults, the object data of an untyped field is the user's as it stands, as
         // the extra keys of an object field are (#3759), so a nested object they cleared isn't filled in again
@@ -2459,7 +2527,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const select = resolveDeclaredConstantOptions<S>(schema, () => view);
   const isWholeValue = isWholeValueSelect<S>(select);
   const constants = getXxxOfOptions<S>(select)?.options;
-  const offersConstants = isConstantOptionList<S>(constants);
+  const offersConstants = isConstantOptionList<S>(constants, select);
   const wholeOptions = isWholeValue && offersConstants ? constants : undefined;
   const picksWholeOption = wholeOptions !== undefined;
   // The deprecated `skipOneOf` takes no `const` of any option of a `oneOf` on a primitive or untyped field, a list of
@@ -2532,10 +2600,14 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     valueToMatch !== undefined || !rendered || !(ALL_OF_KEY in schema) || (offersConstants && pickedIndex === -1)
       ? constants
       : Reflect.get(rendered(valueToMatch), key);
+  // A `$data` option is no constant, see `isConstant()`, but leaves the choice to the user as one does
   const leavesUnpicked =
     defaultFormStateBehavior?.constAsDefaults !== 'always' &&
-    isConstantOptionList<S>(shownConstants) &&
-    shownConstants.length > 1;
+    Array.isArray(shownConstants) &&
+    shownConstants.length > 1 &&
+    isConstantOptionList<S>(
+      shownConstants.filter((option) => !(isObject(option) && constIsDataReference<S>(option as S))),
+    );
   const optionContext: SchemaContext<S, F> =
     skipsOneOfConstants || leavesUnpicked ? takingNoConstants(context) : context;
   const index = pickedIndex !== -1 ? pickedIndex : Math.max(renderedPick(), 0);
@@ -2566,7 +2638,7 @@ function chooseOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
     startsNull,
     isWholeValue,
     offersConstants,
-    listedConstants: isConstantOptionList<S>(shownConstants) ? shownConstants : undefined,
+    listedConstants: isConstantOptionList<S>(shownConstants, schema) ? shownConstants : undefined,
     leavesUnpicked,
     rendersAsSelect: rendersOptionsAsSelect<S>(select, shownConstants),
     wholeOptions,
@@ -2626,8 +2698,10 @@ function foldOption<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const listedOption: unknown = options[index];
   const rendersOwnField = rendersOwnFieldBesideOption<S>(fieldSchema, listedOption);
   // An entry of the field's uiSchema list describes the option of its list as written that the option was built from,
-  // as the field reads it, see `renderedOptionsUiSchema()`
-  const written = Array.isArray(props.uiSchema?.[key]) ? seedsWrittenList<S>(graph, field.seeds, key) : undefined;
+  // as the field reads it, see `renderedOptionsUiSchema()`, unless the entries are in the order of `options` already
+  const entries: unknown = props.uiSchema?.[key];
+  const written =
+    Array.isArray(entries) && !orderedEntries.has(entries) ? seedsWrittenList<S>(graph, field.seeds, key) : undefined;
   const writtenIndex =
     written === undefined || written === options
       ? undefined
@@ -2997,7 +3071,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     return () => {
       holdsConst ??=
         defaultFormStateBehavior?.constAsDefaults !== 'never' &&
-        !constIsAjvDataReference(readProperty) &&
+        !constIsDataReference(readProperty) &&
         ((isObject(readProperty) && CONST_KEY in readProperty) ||
           (!props.leavesOutObjectConst && getByPath(objectConst, key) !== undefined) ||
           (isSchemaObject<S>(readProperty) &&
@@ -3018,7 +3092,8 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     inheritsDeclared: reachesDefault,
     parentConst: getByPath(givenConst, key),
     ancestorConst: getByPath(ancestorConst, key),
-    constOverOption: props.constOverOption,
+    constOverOption: props.constOverOption === true || props.constOverKeys?.has(key) === true,
+    mergedOptions: props.mergedOptions,
     rawFormData: getByPath(formData, key),
     required: requiredKeys?.includes(key),
     shouldMergeDefaultsIntoFormData,
@@ -3285,6 +3360,30 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       add();
     }
   };
+  // `ObjectField` renders a property the object declares itself beside the option it shows by the object's declaration,
+  // and that declaration's control is the one the user sees where it gives the property a type, as `SchemaField` reads
+  // one, so the property is read from those seeds alone. A declaration outside the option that gives it no type, such as
+  // a `title` only, renders no control, and the option's declaration is the one that does, so the property is read
+  // with the option then. An option's step is the object's own where every seed of the object lies in that option, as
+  // for an object that is itself an option
+  const objectSteps = view.field.seeds.map(({ scope }) => scope ?? []);
+  const isShownOptionStep = (step: string) =>
+    step.startsWith('o') && !(objectSteps.length > 0 && objectSteps.every((scope) => scope.includes(step)));
+  const renderedFrom = (child: DefaultsField<S>): DefaultsField<S> => {
+    const declaredBeside = child.seeds.filter(({ scope }) => !scope?.some(isShownOptionStep));
+    if (declaredBeside.length === 0) {
+      return child;
+    }
+    const { schema: beside } = buildPlan<S, F>({
+      context,
+      graph: child.graph,
+      seeds: declaredBeside,
+      policy: { allOf: true, conditions: false },
+    });
+    return getSchemaType<S>(beside) !== undefined || getXxxOfKey<S>(beside) !== undefined
+      ? { ...child, seeds: declaredBeside }
+      : child;
+  };
   const addProperty = ({
     key,
     propertySchema,
@@ -3402,6 +3501,18 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         }
       }
     }
+    // A property the data lacks that the object, merged for its data, declares allowing no value whatever it holds is
+    // hidden, and `omitExtraData()` drops its value, so it takes none of its defaults, as a `false` property takes none.
+    // Asked only of a property given a value and declared with a keyword that can make it allow none
+    const isHidden =
+      ownProps.rawFormData === undefined &&
+      (property.value !== undefined || property.holdsNull) &&
+      isSchemaObject<S>(propertySchema) &&
+      [REF_KEY, ALL_OF_KEY, NOT_KEY, IF_KEY].some((keyword) => keyword in propertySchema) &&
+      allowsNoValueOfAny<S, F>(context, renderedFrom(child));
+    if (isHidden) {
+      property = { ...property, value: undefined, holdsNull: false };
+    }
     if (property.holdsNull) {
       fillOverUndefined(nullFills, rawFormData, key, property.value);
     }
@@ -3431,7 +3542,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         required,
         declaredIn.required,
         defaultFormStateBehavior?.emptyObjectFields,
-        hasConst() && !leavesOutConst,
+        hasConst() && !leavesOutConst && !isHidden,
         property.holdsNull,
       );
     }
@@ -3947,6 +4058,7 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
   const itemProps = (idx: number) => ({
     ancestorConst: getByPath(ancestorConst, idx),
     constOverOption: props.constOverOption,
+    mergedOptions: props.mergedOptions,
     required,
     shouldMergeDefaultsIntoFormData,
     initialDefaultsGenerated,
@@ -4148,7 +4260,13 @@ function foldedTypeOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // required `['null', 'boolean', 'string']` shown as a `textarea` isn't seeded with a `false` the textarea can't show.
   // A field whose `const` a merge brings in is typed from the schema it takes that `const` from, as a field is by a
   // `const` of its own, so an untyped field pinned to an object `const` is folded as an object
-  const schema = constSchemaOf<S, F>(context, view);
+  const merged = constSchemaOf<S, F>(context, view);
+  const schema =
+    isContainerValue(rawFormData) &&
+    isConstantSelect<S>(merged) &&
+    keepsFields<S, F>(context, fieldOfView<S>(view), view.depData)
+      ? withoutConstants<S>(merged)
+      : merged;
   // A value of another type a `type` list names is left as it is, as `omitExtraData()` leaves it: an object held by a
   // `['null', 'array', 'object']` has no array items spread into it, and a `null` held by a `['null', 'object']` is not
   // filled in with the object's defaults. With no value, a default of another listed type is kept the same way, so a
@@ -4455,12 +4573,16 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     read = { ...schema };
   }
   const parentDefaults = fill.inheritedDefault;
-  // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from
-  const stamped = readProvenance<S>(schema, parseSchemaGraph<S>(rootSchema));
-  const plan =
-    planOfView(schema) ??
-    (stamped &&
-      retrieveFieldFor<S, F>(context, parseSchemaGraph<S>(stamped.graph.rawRoot), stamped, undefined, undefined).plan);
+  const rootGraph = parseSchemaGraph<S>(rootSchema);
+  const stamped = readProvenance<S>(schema, rootGraph);
+  // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from,
+  // which a copy a caller spread carries, see `recordPlan()`. One planned over another root's graph is a schema written
+  // into this root, which is planned from its keywords as written.
+  // shortcut: a plan made over one outside schema's graph still passes under another outside schema of the same root,
+  // since every such graph extends the root's, so a view of one spread into the other fills from its old plan; fix when
+  // the fill is told the graph of the schema holding the field, see #6229
+  const viewed = planOfView(schema) ?? carriedPlanOf(schema);
+  const plan = extendsGraph(viewed?.graph, rootGraph) ? viewed : undefined;
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`
@@ -4477,6 +4599,9 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
         constOverOption:
           fill.inheritedConstWins === true || (fill.inheritedConst !== undefined && standsForOption<S>(stamped)),
         mergedChoices: plan?.choices,
+        // `planOfView()` keeps every plan as one of an `RJSFSchema`, though this one was planned over the graph of
+        // `rootSchema`, so its schemas are of type `S`
+        mergedPlan: plan as KeyedOptionPlan<S> | undefined,
         required: fill.isRequired,
         nullFills,
         onNullFill: () => {
@@ -4820,6 +4945,17 @@ export function mergeReachesConst<S extends StrictRJSFSchema>(
   });
 }
 
+/** Whether `field` is edited through its own fields while it holds `data`, though it lists constants for it, see
+ * `keepsOwnFields()`
+ */
+function keepsFields<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  field: Provenance<S>,
+  data: unknown,
+): boolean {
+  return keepsOwnFieldsIn<S, F>(context, retrieveField<S, F>(context, field, data), field.graph.rawRoot, data);
+}
+
 /** Whether the field `view` stands for is a select over whole object or array values, see `isWholeValueSelect()`. Options
  * an `allOf` brings in make the field a select as options of its own do, so an `allOf` the plan left unmerged is merged
  * for the view's data to ask, once for the view, and only where a subschema it merges in offers options
@@ -4832,7 +4968,9 @@ function isWholeValueField<S extends StrictRJSFSchema, F extends FormContextType
   if (merged.wholeValue === undefined || merged.wholeContext !== context) {
     const field = optionsMergedField<S, F>(context, view, [ENUM_KEY, ONE_OF_KEY, ANY_OF_KEY]);
     const { schema, seeding } = field ?? { schema: view.schema, seeding: view };
-    merged.wholeValue = isWholeValueSelect<S>(resolveDeclaredConstantOptions<S>(schema, () => seeding));
+    merged.wholeValue =
+      isWholeValueSelect<S>(resolveDeclaredConstantOptions<S>(schema, () => seeding)) &&
+      !(isContainerValue(view.data) && keepsFields<S, F>(context, fieldOfView<S>(view), view.depData));
     merged.wholeContext = context;
   }
   return merged.wholeValue;
@@ -4963,16 +5101,118 @@ function standsForOption<S extends StrictRJSFSchema>(field: Provenance<S> | unde
  */
 function mergesBesideDependencies(choices: readonly OptionChoice[], givenConst: unknown): boolean {
   return choices.some(
-    ({ dependencies, entry, selected }) =>
-      dependencies && selected !== undefined && (entry === undefined || getByPath(givenConst, entry) !== undefined),
+    (choice) =>
+      mergedBesideDependencies(choice) &&
+      (choice.entry === undefined || getByPath(givenConst, choice.entry) !== undefined),
   );
+}
+
+/** The parts of a plan that tell which option a draft-07 `dependencies` entry's `oneOf` merged */
+type KeyedOptionPlan<S extends StrictRJSFSchema> = Pick<MergePlan<S>, 'graph' | 'checked'>;
+
+/** The keys `givenConst` names that the option `plan` merged for a draft-07 `dependencies` entry's `oneOf` gives a
+ * schema in what the plan merged of it, where the value `givenConst` gives the entry's key picks that option too, so
+ * the `const`'s value rather than the user's picked it. Data holding another value at the key picks another option,
+ * which stays the user's. The `const`'s value picks an option only where it meets that option's condition and no
+ * other's of the same `oneOf`, as the plan picks one. A key the merged part of the option gives no schema takes its
+ * `const` from elsewhere, which the option doesn't decide
+ */
+function keysOfKeyedOption<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  { graph, checked }: KeyedOptionPlan<S>,
+  givenConst: unknown,
+): string[] {
+  const named = isObject(givenConst) ? Object.keys(givenConst) : [];
+  return checked.flatMap((condition) => {
+    if (!mergedEntryOption(condition)) {
+      return [];
+    }
+    const { entry, merged } = condition;
+    return getByPath(givenConst, entry) !== undefined &&
+      checkCondition<S, F>(context, graph, condition, givenConst) === true &&
+      checked.every(
+        (other) =>
+          other.options !== condition.options ||
+          other.site === condition.site ||
+          checkCondition<S, F>(context, graph, other, givenConst) !== true,
+      )
+      ? named.filter((key) => merged.some((chain) => givesKey<S>(graph, chain, key)))
+      : [];
+  });
+}
+
+/** An `anyOf`/`oneOf` option merged into a field, by its node */
+interface MergedOption {
+  readonly node: NodeId;
+  /** Whether the data of the field merging it picked it: matches it as an option is matched to be shown or merged, see
+   * `optionMatches()`, rather than having it merged for want of a match, as the first is, or shown because the user
+   * switched to it. Asked only where a `const` the option declares would yield, so it is validated there alone
+   */
+  readonly picked: () => boolean;
+  /** How many times `picked` was asked, see `picksAbove()` */
+  asks: number;
+}
+
+/** The options merged into a field and into the fields it lies in, see `optionsMergedBy()` */
+interface MergedOptions {
+  readonly options: readonly MergedOption[];
+  /** The nodes of the options, which a memo of a field's child compares: the data each was merged for, a field's own or
+   * one it lies in, is the same on every pass of the field, see `picksAbove()`
+   */
+  readonly key: string;
+}
+
+/** Returns `inherited`, the options merged into the fields above, with those merged into the field of `view` that its
+ * own data, `data`, may have picked first: the option the fold or the plan chose of a list the plan met, the one the
+ * plan merged of a draft-07 `dependencies` entry's `oneOf`, and one adopted from a list an unmerged `allOf` offers. The
+ * field decides for an option it merges itself, so an inherited one holding the same node, as a recursive `$ref` or an
+ * option object two lists share reaches it again, is dropped: a seed's scope names the nearest option it lies in.
+ * shortcut: an option of a list the plan didn't meet as it stands, see `foldOption()`, has no node of the plan to be
+ * told by, so the data picks none of such a list; upgrade if the cross product of two lists has to keep the value of
+ * the option its data picks under an outer `const` that rejects it
+ */
+function optionsMergedBy<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  { graph, choices, checked, options }: DefaultsView<S>,
+  data: unknown,
+  inherited: MergedOptions | undefined,
+): MergedOptions | undefined {
+  if (data === undefined) {
+    return inherited;
+  }
+  const mergedOption = (node: NodeId, discriminator?: string): MergedOption => {
+    const option: MergedOption = {
+      node,
+      asks: 0,
+      picked: () => {
+        option.asks += 1;
+        return optionMatches<S, F>(context, data, { graph, node }, discriminator);
+      },
+    };
+    return option;
+  };
+  const own = [
+    ...choices.flatMap(({ options: listed, selected, discriminator }) =>
+      selected === undefined ? [] : [mergedOption(listed[selected], discriminator)],
+    ),
+    ...checked.flatMap(({ option }) => (option === undefined ? [] : [mergedOption(option)])),
+    ...[...(options.adopted?.values() ?? [])].map(({ node }) => mergedOption(node)),
+  ];
+  if (own.length === 0) {
+    return inherited;
+  }
+  const merged = [
+    ...own,
+    ...(inherited?.options.filter(({ node }) => !own.some((option) => option.node === node)) ?? []),
+  ];
+  return { options: merged, key: merged.map(({ node }) => node).join() };
 }
 
 /** The value the `const` of `schema` gives a field, none for an AJV `$data` one, which names another value of the data
  * rather than being one
  */
 function constValueOf<S extends StrictRJSFSchema>(schema: S): unknown {
-  return constIsAjvDataReference<S>(schema) ? undefined : schema[CONST_KEY];
+  return constIsDataReference<S>(schema) ? undefined : schema[CONST_KEY];
 }
 
 /** The field `view` stands for: its schema holds the options the fold selected for it, so the field is seeded by them
@@ -5003,14 +5243,14 @@ function viewFormDataMatching<T, S extends StrictRJSFSchema, F extends FormConte
   formData: T | undefined,
   defaults?: unknown,
   held = true,
-  yieldsTo?: unknown,
+  yields?: Pick<MatchedSchema<S>, 'yieldsTo' | 'mergedOptions'>,
 ): T | T[] | undefined {
   const matched: MatchedSchema<S> = {
     schema: view.schema,
     field: () => fieldOfView<S>(view),
     chains: () => view.chains,
     retrieve: () => mergedSchemaOf<S, F>(context, view),
-    yieldsTo,
+    ...yields,
   };
   return (held ? heldDataMatching : formDataMatching)<T, S, F>(
     context,
@@ -5051,10 +5291,15 @@ interface MatchedSchema<S extends StrictRJSFSchema> {
   readonly retrieve?: () => S;
   /** The value an ancestor's `const` gives the field where the field's own `const` yields to it, inside the option a
    * field shows under a `const` (see `FoldProps.constOverOption`) or under `constAsDefaults: 'always'`, which replaces
-   * data other than the field's own `const` value in its place under `constAsDefaults: 'always'`. Its part for each
-   * property is what that property yields to
+   * the field's data in its place under `constAsDefaults: 'always'`, unless the data holds the field's own `const` and
+   * picked the option declaring it, see `mergedOptions`. Its part for each property is what that property yields to
    */
   readonly yieldsTo?: unknown;
+  /** The options merged into the field and the fields it lies in, see `FoldProps.mergedOptions`. A `const` one the data
+   * picked declares is the user's choice, which an outer `const` that rejects every option can't take back, so it
+   * doesn't yield for data holding its value
+   */
+  readonly mergedOptions?: MergedOptions;
 }
 
 /** Whether `value` is an object as JSON Schema reads data: a plain object, `null`-prototype ones included, with no
@@ -5137,7 +5382,13 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
       ? undefined
       : resolveDeclaredConstantOptions<S>(optionsSchema, declarations);
   let validFormData: unknown = formData;
-  if (selectSchema !== undefined && isConstantSelect<S>(selectSchema, true)) {
+  // The field of an object or array that keeps its own fields is typed into, so a value its list doesn't hold, such as
+  // one holding the key that brought the list in beside another key, is kept as it is without the list
+  const isPicked =
+    selectSchema !== undefined &&
+    isConstantSelect<S>(selectSchema, true) &&
+    !(isContainerValue(formData) && keepsFields<S, F>(context, field(), formData));
+  if (isPicked) {
     const getOptionsList = optionsList<T, S, F>(selectSchema);
     // An empty option list has no value to check the data against, so the data is kept, as it is without the list.
     // Data is kept only as an option's constant, so a `LayoutMultiSchemaField` pick over constants holding more than
@@ -5151,13 +5402,20 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
   }
 
   // Override the formData with the const if the constAsDefaults is set to always. A `const` that yields to the one the
-  // option is shown under overrides it with that one's value where the data is neither, so data both reject isn't
-  // kept, while the value of an option the data picks is
+  // option is shown under overrides it with that one's value, so data both reject isn't kept, nor data only a `const`
+  // the user didn't choose accepts, while the value of an option the data picked is. Whether it picked the option is
+  // asked last, as it validates the data of the field that merged it
   const ownConst = defaultFormStateBehavior?.constAsDefaults === 'always' ? constValueOf<S>(readSchema) : undefined;
-  const fieldConst =
-    ownConst === undefined || matched.yieldsTo === undefined || deepEquals(validFormData, ownConst)
-      ? ownConst
-      : matched.yieldsTo;
+  const keepsOwnConst = () => {
+    const merged = matched.mergedOptions?.options;
+    if (validFormData === undefined || merged === undefined || replaceEqualDeep(ownConst, validFormData) !== ownConst) {
+      return false;
+    }
+    const own = field();
+    return merged.some(({ node, picked }) => declaredInOption<S>(own, CONST_KEY, node) && picked());
+  };
+  const yieldsOwnConst = ownConst !== undefined && matched.yieldsTo !== undefined && !keepsOwnConst();
+  const fieldConst = yieldsOwnConst ? matched.yieldsTo : ownConst;
   if (fieldConst !== undefined) {
     validFormData = fieldConst;
   } else if (isObject(validFormData)) {
@@ -5465,7 +5723,13 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
       const matchProperty = () =>
         heldDataMatching<unknown, S, F>(
           context,
-          { schema: readProperty, field: propertyField, chains: chainsOfProperty, yieldsTo },
+          {
+            schema: readProperty,
+            field: propertyField,
+            chains: chainsOfProperty,
+            yieldsTo,
+            mergedOptions: matchedSchema.mergedOptions,
+          },
           rootSchema,
           propertyData,
           unfolded,
@@ -5479,12 +5743,25 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
       if (snapshot === undefined) {
         matchedProperty = matchProperty();
       } else {
-        const keptKeys = [context, propertyField(), readProperty, snapshot, unfolded, yieldsTo];
+        const keptKeys = [
+          context,
+          propertyField(),
+          readProperty,
+          snapshot,
+          unfolded,
+          yieldsTo,
+          matchedSchema.mergedOptions?.key,
+        ];
         if (keptObjects.peek(keptKeys)) {
           matchedProperty = propertyData;
         } else {
+          const picksBefore = picksAbove(matchedSchema.mergedOptions);
           matchedProperty = matchProperty();
-          if (matchedProperty === propertyData && !readsDefaults) {
+          if (
+            matchedProperty === propertyData &&
+            !readsDefaults &&
+            picksAbove(matchedSchema.mergedOptions) === picksBefore
+          ) {
             keptObjects.set(keptKeys, true);
           }
         }

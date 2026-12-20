@@ -1,6 +1,6 @@
 import type { ASTPath, Collection, ImportDeclaration, JSCodeshift } from 'jscodeshift';
 
-import { bindingOf, nameOf } from './ast.ts';
+import { bindingOf, nameOf, referencesOf } from './ast.ts';
 import { rangeOf } from './edits.ts';
 import type { Edits } from './edits.ts';
 
@@ -109,4 +109,85 @@ export function typeImportOf(j: JSCodeshift, path: ASTPath, typeName: unknown) {
     return from?.imported === '*' ? { source: from.source, imported: typeName.right.name } : undefined;
   }
   return undefined;
+}
+
+/** Whether an identifier names a type, which no value binding `bindingOf` finds can shadow */
+const isTypeName = (j: JSCodeshift, path: ASTPath): boolean =>
+  j.TSTypeReference.check(path.parent?.node) ||
+  j.TSExpressionWithTypeArguments.check(path.parent?.node) ||
+  (j.TSQualifiedName.check(path.parent?.node) && path.parent.node.left === path.node);
+
+/**
+ * The local names of the `@rjsf` imports a file reads, in types and JSX too. Keyed by name alone, since a transform may
+ * move an import to another path, as `@rjsf/utils/lib/types` to `@rjsf/utils`
+ */
+function readImports(j: JSCodeshift, root: Collection): Set<string> {
+  const read = new Set<string>();
+  root.find(j.ImportDeclaration).forEach((declaration) => {
+    if (!String(declaration.node.source.value).startsWith('@rjsf/')) {
+      return;
+    }
+    j(declaration)
+      .find(j.Identifier)
+      .filter((path) => path.name === 'local')
+      .forEach((local) => {
+        const { name } = local.node;
+        // A reference `bindingOf` can't resolve may be the import's, so it counts, and the import stays
+        const uses = referencesOf(j, local, true).filter(({ parent }) => !j.ImportSpecifier.check(parent?.node));
+        if (uses.length > 0 || root.find(j.Identifier, { name }).some((path) => isTypeName(j, path))) {
+          read.add(name);
+        }
+      });
+  });
+  return read;
+}
+
+/**
+ * Removes the `@rjsf` imports the run left unused: a name the source as given used, which `after` no longer uses, as
+ * `Form` once `Ref<Form<T, RJSFSchema>>` is `Ref<FormRef<T>>`. A name the file already left unused stays.
+ */
+export function removeOrphanedImports(j: JSCodeshift, before: Collection, after: Collection, edits: Edits) {
+  const readBefore = readImports(j, before);
+  const readAfter = readImports(j, after);
+  after.find(j.ImportDeclaration).forEach(({ node: declaration }) => {
+    if (!String(declaration.source.value).startsWith('@rjsf/')) {
+      return;
+    }
+    const specifiers = declaration.specifiers ?? [];
+    const orphaned = new Set(
+      specifiers.filter((specifier) => {
+        const local = nameOf(specifier.local) ?? '';
+        return readBefore.has(local) && !readAfter.has(local);
+      }),
+    );
+    if (orphaned.size === 0) {
+      return;
+    }
+    if (orphaned.size === specifiers.length) {
+      edits.remove(declaration);
+      return;
+    }
+    const named = specifiers.filter((specifier) => specifier.type === 'ImportSpecifier');
+    const namedOrphaned = named.filter((specifier) => orphaned.has(specifier));
+    const head = specifiers.find((specifier) => specifier.type !== 'ImportSpecifier');
+    if (head) {
+      const [start, headEnd] = rangeOf(head);
+      // Comments blanked to their length, so a `*` or brace in one isn't taken for the import's own
+      const rest = edits
+        .text({ start: headEnd, end: rangeOf(declaration)[1] })
+        .replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, (comment) => ' '.repeat(comment.length));
+      if (orphaned.has(head)) {
+        // `import Form, { X }` keeps `import { X }`, up to its brace or the `*` of a namespace
+        edits.replace({ start, end: headEnd + rest.search(/[{*]/) }, '');
+      } else if (namedOrphaned.length === named.length) {
+        // `import Form, { X }` and `import Form, * as Core` keep `import Form`
+        const end = named.length > 0 ? headEnd + rest.indexOf('}') + 1 : rangeOf(specifiers[1])[1];
+        edits.replace({ start: headEnd, end }, '');
+        return;
+      }
+    }
+    if (namedOrphaned.length > 0 && namedOrphaned.length < named.length) {
+      edits.removeItems(named, orphaned);
+    }
+  });
 }

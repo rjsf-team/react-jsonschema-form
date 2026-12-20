@@ -4,6 +4,7 @@ import type {
   FieldPath,
   FieldProps,
   FieldTemplateProps,
+  ObjectFieldTemplateProps,
   RJSFSchema,
   UiSchema,
   WidgetProps,
@@ -1415,6 +1416,877 @@ describe('StringField', () => {
         });
         expect(offered()).toEqual(['a', 'b']);
       });
+      const lists = (...values: unknown[]): RJSFSchema => ({ enum: values as RJSFSchema['enum'] });
+      describe('where only the branches of a string or number list its values (#6178)', () => {
+        const both: RJSFSchema = { if: { const: 'a' }, then: lists('a', 'b'), else: lists('x', 'y') };
+        const partial: RJSFSchema = { if: { maxLength: 5 }, then: lists('small', 'large') };
+        const other: RJSFSchema = { type: 'number' };
+        it.each<[string, RJSFSchema]>([
+          ['of its own', { type: 'string', ...both }],
+          ['in an allOf', { type: 'string', allOf: [both] }],
+          ['behind a $ref', { $ref: '#/$defs/P' }],
+          [
+            'inside another branch',
+            { type: 'string', ...both, else: { ...both, if: { const: 'x' }, then: lists('x') } },
+          ],
+          ['in an option', { anyOf: [{ type: 'string', ...both }, other] }],
+          ['in an option with a parent type', { type: 'string', anyOf: [both, { minLength: 9 }] }],
+          ['of the parent of an option', { type: 'string', ...both, anyOf: [{ minLength: 1 }, { minLength: 9 }] }],
+          [
+            'of the parent of an option holding options',
+            { type: 'string', ...both, anyOf: [{ oneOf: [{ minLength: 1 }, { minLength: 9 }] }, { minLength: 9 }] },
+          ],
+        ])('is a select of the values of every branch, empty or not, for an if %s', async (_, p) => {
+          createFormComponent({
+            schema: { type: 'object', properties: { p }, $defs: { P: { type: 'string', ...both } } },
+          });
+          const values = optionsOf(ownSelect());
+          // `b` fails the `if`, and the `else` leaves it out
+          expect(values).toEqual(['a', 'x', 'y'].filter((value) => values.includes(value)));
+          expect(values).toContain('x');
+          await user.selectOptions(ownSelect(), 'x');
+          expect(ownSelect()).toHaveDisplayValue('x');
+          expect(optionsOf(ownSelect())).toEqual(values);
+        });
+        it('leaves out the option selector beside a list both branches give, so picking a value keeps the focus', async () => {
+          formOf({ type: 'string', ...both, anyOf: [{ minLength: 1 }, { minLength: 9 }] });
+          const select = screen.getByRole('combobox');
+          await user.selectOptions(select, 'x');
+          expect(screen.getByRole('combobox')).toBe(select);
+          expect(select).toHaveFocus();
+          expect(select).toHaveDisplayValue('x');
+        });
+        it.each<[string, RJSFSchema, string]>([
+          [
+            'a string',
+            {
+              type: 'string',
+              if: { const: 'a' },
+              then: lists('a'),
+              else: { oneOf: [{ const: 'x' }] },
+              anyOf: [{ minLength: 1 }, { minLength: 9 }],
+            },
+            'p',
+          ],
+          [
+            'an object',
+            {
+              type: 'object',
+              if: { properties: { k: { const: 'a' } } },
+              then: { oneOf: [{ const: { k: 'a' } }] },
+              else: { oneOf: [{ const: { k: 'x' } }] },
+              anyOf: [{ properties: { q: { type: 'string' } } }, { properties: { r: { type: 'string' } } }],
+            },
+            'q',
+          ],
+        ])('keeps the anyOf of %s, which hides the oneOf constants a branch lists', (_, p, name) => {
+          formOf(p);
+          expect(screen.getByRole('combobox')).toHaveDisplayValue('Option 1');
+          expect(screen.getByLabelText(name, { selector: 'input' })).toHaveValue('');
+        });
+        it('keeps the option selector of a field with no type, which only its options name', () => {
+          formOf({ ...both, anyOf: [{ type: 'string' }, { type: 'number' }] });
+          expect(screen.getByRole('combobox')).toHaveDisplayValue('Option 1');
+        });
+        it('stores a number picked from either branch', async () => {
+          const { onChange } = formOf({
+            type: 'number',
+            if: { minimum: 50 },
+            then: lists(50, 60),
+            else: lists(10, 20),
+          });
+          expect(offered()).toEqual(['50', '60', '10', '20']);
+          await user.selectOptions(ownSelect(), '10');
+          expectToHaveBeenCalledWithFormData(onChange, { p: 10 }, 'root_p');
+        });
+        it.each<[string, RJSFSchema]>([
+          ['of its own', { type: 'string', ...partial }],
+          ['in an option', { anyOf: [{ type: 'string', ...partial }, other] }],
+          ['in an option with a parent type', { type: 'string', anyOf: [partial, { minLength: 9 }] }],
+          ['holding another that lists some in both', { type: 'string', if: { maxLength: 5 }, then: both }],
+        ])('stays the text input typed into where a branch lists none, for an if %s', async (_, p) => {
+          const { onChange } = createFormComponent({ schema: { type: 'object', properties: { p } } });
+          const input = screen.getByRole('textbox');
+          await user.type(input, 'small');
+          expect(input).toBeInTheDocument();
+          expect(input).toHaveValue('small');
+          await user.type(input, 'er');
+          expectToHaveBeenCalledWithFormData(onChange, { p: 'smaller' }, 'root_p');
+        });
+        it.each<[string, RJSFSchema, UiSchema]>([
+          ['several types', { type: ['number', 'string'], if: { const: 1 }, then: lists(1) }, {}],
+          [
+            'several types and oneOf constants',
+            { type: ['number', 'string'], if: { const: 1 }, then: { oneOf: [{ const: 1 }] } },
+            {},
+          ],
+          [
+            'several types, both branches and a named text input',
+            { type: ['number', 'string'], if: { const: 1 }, then: lists(1), else: lists('s') },
+            { 'ui:widget': 'text' },
+          ],
+          [
+            'options beside it',
+            { type: 'number', if: { const: 1 }, then: lists(1), anyOf: [{ minimum: 0 }, { minimum: 900 }] },
+            {},
+          ],
+        ])('keeps the focus while the value typed into a field with %s is a listed one', async (_, p, uiSchema) => {
+          const { onChange } = formOf(p, undefined, uiSchema);
+          const selectors = screen.queryAllByRole('combobox');
+          await user.click(screen.getByRole('textbox'));
+          await user.keyboard('1');
+          expect(screen.getByRole('textbox')).toHaveFocus();
+          expect(screen.queryAllByRole('combobox')).toEqual(selectors);
+          await user.keyboard('23');
+          expectToHaveBeenCalledWithFormData(onChange, { p: 123 }, 'root_p');
+        });
+        it.each<[string, RJSFSchema, string, unknown]>([
+          ['a number or a string', { type: ['number', 'string'], if: { const: 1 }, then: lists(1) }, '123', 123],
+          ['a string or a number', { type: ['string', 'number'], if: { const: 'a' }, then: lists('a') }, 'abc', 'abc'],
+          [
+            'a number or a string listing oneOf constants',
+            { type: ['number', 'string'], if: { const: 1 }, then: { oneOf: [{ const: 1 }] } },
+            '123',
+            123,
+          ],
+          [
+            'a number or a string given a const',
+            { type: ['number', 'string'], if: { const: 1 }, then: { const: 1 } },
+            '123',
+            123,
+          ],
+        ])(
+          'keeps the type selector and the focus with the fallback UI on while the value typed into %s is a listed one (#6203)',
+          async (_, p, text, stored) => {
+            const { onChange } = createFormComponent({
+              schema: { type: 'object', properties: { p } },
+              useFallbackUiForUnsupportedType: true,
+            });
+            const selectors = screen.getAllByRole('combobox');
+            expect(selectors).toHaveLength(1);
+            await user.click(screen.getByRole('textbox'));
+            await user.keyboard(text.slice(0, 1));
+            expect(screen.getByRole('textbox')).toHaveFocus();
+            expect(screen.getAllByRole('combobox')).toEqual(selectors);
+            await user.keyboard(text.slice(1));
+            expectToHaveBeenCalledWithFormData(onChange, { p: stored }, 'root_p');
+          },
+        );
+        it('keeps the type selector with the fallback UI on for data holding a value one branch lists (#6203)', () => {
+          createFormComponent({
+            schema: {
+              type: 'object',
+              properties: { p: { type: ['number', 'string'], if: { const: 1 }, then: lists(1) } },
+            },
+            formData: { p: 1 },
+            useFallbackUiForUnsupportedType: true,
+          });
+          expect(optionsOf(screen.getByRole('combobox'))).toEqual(['number', 'string']);
+          expect(screen.getByRole('textbox')).toHaveValue('1');
+        });
+        it.each<[string, RJSFSchema]>([
+          ['several types', { type: ['string', 'number'], ...both }],
+          ['several types in an allOf', { type: ['number', 'string'], allOf: [both] }],
+          ['several types handed to an option', { type: ['string', 'number'], anyOf: [both, { minLength: 9 }] }],
+        ])('is that select rather than the fallback UI for %s, empty or not', async (_, p) => {
+          createFormComponent({
+            schema: { type: 'object', properties: { p } },
+            useFallbackUiForUnsupportedType: true,
+          });
+          expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+          expect(optionsOf(ownSelect())).toEqual(['a', 'x', 'y']);
+          await user.selectOptions(ownSelect(), 'x');
+          expect(optionsOf(ownSelect())).toEqual(['a', 'x', 'y']);
+          expect(ownSelect()).toHaveDisplayValue('x');
+        });
+        it.each([true, false])(
+          'stores the value picked as it is for several types with the fallback UI %s',
+          async (useFallbackUiForUnsupportedType) => {
+            const p: RJSFSchema = { type: ['number', 'string'], ...both, then: lists('007'), if: { const: '007' } };
+            const { onChange } = createFormComponent({
+              schema: { type: 'object', properties: { p } },
+              useFallbackUiForUnsupportedType,
+            });
+            await user.selectOptions(ownSelect(), '007');
+            expectToHaveBeenCalledWithFormData(onChange, { p: '007' }, 'root_p');
+          },
+        );
+        it.each<[string, RJSFSchema, UiSchema]>([
+          ['a text input', { type: 'string' }, {}],
+          ['a named widget', { type: 'string' }, { 'ui:widget': 'textarea' }],
+          ['a boolean', { type: 'boolean' }, { 'ui:widget': 'select' }],
+        ])('renders %s whose branch not taken is a $ref to nothing', (_, p, uiSchema) => {
+          formOf({ ...p, if: { const: true }, then: { $ref: '#/$defs/Missing' } }, undefined, uiSchema);
+          expect(screen.getByLabelText('p')).toBeInTheDocument();
+        });
+        it.each(['select', 'radio'])('throws for a %s with a $ref to nothing in a branch no option takes', (widget) => {
+          expect(() =>
+            formOf({ type: 'string', ...both, then: { $ref: '#/$defs/Missing' } }, undefined, { 'ui:widget': widget }),
+          ).toThrow('Could not find a definition for #/$defs/Missing.');
+        });
+        it('renders a select over a boolean or a string beside a $ref to nothing with the fallback UI on', () => {
+          const p: RJSFSchema = {
+            type: ['boolean', 'string'],
+            if: { const: 'q' },
+            then: { $ref: '#/$defs/Missing' },
+          };
+          createFormComponent({
+            schema: { type: 'object', properties: { p } },
+            uiSchema: { p: { 'ui:widget': 'select' } },
+            useFallbackUiForUnsupportedType: true,
+          });
+          expect(optionsOf(ownSelect())).toEqual(['Yes', 'No']);
+        });
+        it('renders a checkbox whose branch not taken is a $ref to nothing', () => {
+          formOf({ type: 'boolean', if: { const: true }, then: { $ref: '#/$defs/Missing' } }, true);
+          expect(screen.getByRole('checkbox')).toBeChecked();
+        });
+        // `b` takes the `else`, which only a widget that offers it needs resolved
+        it.each<[string, UiSchema['ui:widget']]>([
+          ['a textarea', 'textarea'],
+          ['a textarea named by its registry key', 'TextareaWidget'],
+          ['a widget of the form’s own', ({ id }: WidgetProps) => <input id={id} />],
+        ])('renders %s beside a listed value whose own branch is a $ref to nothing', (_, widget) => {
+          formOf({ type: 'string', ...both, else: { $ref: '#/$defs/Missing' } }, undefined, { 'ui:widget': widget });
+          expect(screen.getByLabelText('p')).toHaveValue('');
+        });
+        it.each<[string, RJSFSchema, UiSchema]>([
+          ['a textarea', {}, { 'ui:widget': 'textarea' }],
+          ['the widget of a format', { format: 'date' }, {}],
+        ])('renders %s for a field both branches list values for beside a $ref to nothing', (_, rest, uiSchema) => {
+          const allOf: RJSFSchema[] = [{ if: { const: 'q' }, then: { $ref: '#/$defs/Missing' } }];
+          formOf({ type: 'string', ...both, allOf, ...rest }, undefined, uiSchema);
+          expect(screen.getByLabelText('p')).toHaveValue('');
+        });
+        it.each<[string, RJSFSchema | boolean]>([
+          ['false', false],
+          ['a $ref to false', { $ref: '#/definitions/No' }],
+          ['a $ref to a $ref to false', { $ref: '#/definitions/AlsoNo' }],
+          ['not: {}', { not: {} }],
+          ['not: {} beside a type', { type: 'string', not: {} }],
+          ['an anyOf of false and a $ref to it', { anyOf: [false, { $ref: '#/definitions/No' }] }],
+        ])('is a select of the values of one branch where the other is %s', (_, rejects) => {
+          const definitions: RJSFSchema['definitions'] = { No: false, AlsoNo: { $ref: '#/definitions/No' } };
+          const p: RJSFSchema = { type: 'string', if: { const: 'a' }, else: lists('b', 'c') };
+          createFormComponent({
+            schema: { definitions, type: 'object', properties: { p: { ...p, then: rejects } } },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['b', 'c']);
+        });
+        it('offers the enum a custom field gives an option whose own if lists values in one branch', () => {
+          const own = (schema: RJSFSchema): RJSFSchema => ({ ...schema, enum: ['m', 'n'] });
+          const p: RJSFSchema = { type: 'string', anyOf: [partial, { minLength: 9 }] };
+          const { unmount } = createFormComponent({
+            schema: { type: 'object', properties: { p } },
+            fields: { StringField: (props: FieldProps) => <StringField {...props} schema={own(props.schema)} /> },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['m', 'n']);
+          unmount();
+          const Wrapper = (props: FieldProps) => (
+            <props.registry.fields.SchemaField {...props} schema={own(props.schema)} uiSchema={{}} />
+          );
+          formOf(p, undefined, { anyOf: [{ 'ui:field': Wrapper }] });
+          expect(optionsOf(ownSelect())).toEqual(['m', 'n']);
+        });
+        it('offers the values a branch lists where its uiSchema asks for a select or radios', () => {
+          const { unmount } = formOf({ type: 'string', ...partial }, undefined, { 'ui:widget': 'select' });
+          expect(offered()).toEqual(['small', 'large']);
+          unmount();
+          formOf({ type: 'string', ...both }, 'x', { 'ui:widget': 'radio' });
+          expect(screen.getAllByRole('radio')).toHaveLength(3);
+          expect(screen.getByRole('radio', { name: 'x' })).toBeChecked();
+        });
+        describe('for a boolean or a string (#6201)', () => {
+          const orders: ('boolean' | 'string')[][] = [
+            ['boolean', 'string'],
+            ['string', 'boolean'],
+          ];
+          const radioNames = () => screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent);
+          describe.each(orders)('whose types are %s and %s', (...type) => {
+            const listing: RJSFSchema = { type, if: { const: 'a' }, then: lists('a') };
+            it.each([undefined, true, 'a'])('offers Yes, No and the listed value in a select holding %s', (value) => {
+              formOf(listing, value, { 'ui:widget': 'select' });
+              expect(offered()).toEqual(['Yes', 'No', 'a']);
+            });
+            it('keeps Yes and No in its radios once the listed value is picked, and stores each as it is', async () => {
+              const { onChange } = formOf(listing, undefined, { 'ui:widget': 'radio' });
+              expect(radioNames()).toEqual(['Yes', 'No', 'a']);
+              await user.click(screen.getByRole('radio', { name: 'a' }));
+              expectToHaveBeenCalledWithFormData(onChange, { p: 'a' }, 'root_p');
+              expect(radioNames()).toEqual(['Yes', 'No', 'a']);
+              await user.click(screen.getByRole('radio', { name: 'No' }));
+              expectToHaveBeenCalledWithFormData(onChange, { p: false }, 'root_p');
+              expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
+            });
+            it('starts a required one on No in its select, as a boolean does (#6222)', async () => {
+              const { node, onSubmit } = createFormComponent({
+                schema: { type: 'object', required: ['p'], properties: { p: { type } } },
+                uiSchema: { p: { 'ui:widget': 'select' } },
+              });
+              expect(screen.getByRole('option', { selected: true })).toHaveTextContent('No');
+              await submitForm(node, user);
+              expect(onSubmit).toHaveBeenLastCalledWith(
+                expect.objectContaining({ formData: { p: false } }),
+                expect.anything(),
+              );
+            });
+            it('offers Yes and No in radios where no branch lists a value', () => {
+              formOf({ type }, undefined, { 'ui:widget': 'radio' });
+              expect(radioNames()).toEqual(['Yes', 'No']);
+            });
+            it('offers the values both branches list, as it does with no ui:widget', () => {
+              const { unmount } = formOf({ type, if: { const: 'a' }, then: lists('a'), else: lists('b', true) });
+              const listed = offered();
+              unmount();
+              formOf({ type, if: { const: 'a' }, then: lists('a'), else: lists('b', true) }, undefined, {
+                'ui:widget': 'select',
+              });
+              expect(offered()).toEqual(listed);
+            });
+          });
+          it.each<('boolean' | 'number' | 'string')[]>([
+            ['string', 'boolean'],
+            ['number', 'boolean'],
+          ])(
+            'keeps the field of the type %s names first for a select alias the form registers its own widget under (#6222)',
+            (...type) => {
+              const MySelect = ({ options }: WidgetProps) => (
+                <output>{JSON.stringify(options.enumOptions?.map(({ value }) => value) ?? null)}</output>
+              );
+              createFormComponent({
+                schema: { type: 'object', properties: { p: { type } } },
+                uiSchema: { p: { 'ui:widget': 'select' } },
+                widgets: { select: MySelect },
+              });
+              expect(screen.getByRole('status')).toHaveTextContent('null');
+            },
+          );
+          it('keeps its checkbox while it holds a string one branch lists', () => {
+            formOf({ type: ['boolean', 'string'], if: { const: 'a' }, then: lists('a') }, 'a');
+            expect(screen.getByRole('checkbox')).toBeInTheDocument();
+          });
+        });
+        it.each(['select', 'SelectWidget'])(
+          'stores the value picked as it is for several types where its uiSchema asks for a %s and one branch lists it',
+          async (widget) => {
+            const p: RJSFSchema = { type: ['number', 'string'], if: { const: '007' }, then: lists('007') };
+            const { onChange } = formOf(p, undefined, { 'ui:widget': widget });
+            await user.selectOptions(ownSelect(), '007');
+            expectToHaveBeenCalledWithFormData(onChange, { p: '007' }, 'root_p');
+            expect(ownSelect()).toHaveDisplayValue('007');
+          },
+        );
+        it.each([
+          ['number', 'string'],
+          ['string', 'number'],
+        ] as const)(
+          'offers the value one branch lists for a select over a %s or a %s with the fallback UI on',
+          async (...type) => {
+            const { onChange } = createFormComponent({
+              schema: {
+                type: 'object',
+                properties: { p: { type: [...type], if: { const: 1 }, then: lists(1) } },
+              },
+              uiSchema: { p: { 'ui:widget': 'select' } },
+              useFallbackUiForUnsupportedType: true,
+            });
+            expect(optionsOf(ownSelect())).toEqual(['1']);
+            await user.selectOptions(ownSelect(), '1');
+            expectToHaveBeenCalledWithFormData(onChange, { p: 1 }, 'root_p');
+          },
+        );
+        it.each([true, false])(
+          'stores the number typed into several types where its uiSchema asks for a text input with the fallback UI %s',
+          async (useFallbackUiForUnsupportedType) => {
+            const p: RJSFSchema = {
+              type: ['number', 'string'],
+              if: { type: 'number' },
+              then: lists(1, 2),
+              else: lists('s'),
+            };
+            const { onChange } = createFormComponent({
+              schema: { type: 'object', properties: { p } },
+              uiSchema: { p: { 'ui:widget': 'text' } },
+              useFallbackUiForUnsupportedType,
+            });
+            await user.type(screen.getByRole('textbox'), '2');
+            expectToHaveBeenCalledWithFormData(onChange, { p: 2 }, 'root_p');
+          },
+        );
+        // A value typed into it that takes the `then` would leave it no type, and so no field
+        it('stays a select for a field with no type while one branch lists its values', () => {
+          formOf({ if: { const: 'a' }, then: {}, else: lists('x', 'y') });
+          expect(offered()).toEqual(['x', 'y']);
+        });
+        it('offers the values of the data’s branch where a custom field names the select in its own uiSchema', () => {
+          const SelectField = (props: FieldProps) => <StringField {...props} uiSchema={{ 'ui:widget': 'select' }} />;
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { if: { const: 'a' }, then: {}, else: lists('x', 'y') } } },
+            formData: { p: 'x' },
+            fields: { StringField: SelectField },
+          });
+          expect(offered()).toEqual(['x', 'y']);
+        });
+        it.each<[string, RJSFSchema]>([
+          ['a field', { type: 'string', ...both }],
+          ['an option', { type: 'string', anyOf: [both, { minLength: 9 }] }],
+        ])('offers the values of every branch where a custom field hands %s with no data its own uiSchema', (_, p) => {
+          const own = { 'ui:placeholder': 'Pick one' };
+          const { unmount } = createFormComponent({
+            schema: { type: 'object', properties: { p } },
+            fields: { StringField: (props: FieldProps) => <StringField {...props} uiSchema={own} /> },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['Pick one', 'a', 'x', 'y']);
+          unmount();
+          const Wrapper = (props: FieldProps) => <props.registry.fields.SchemaField {...props} uiSchema={own} />;
+          const named = { 'ui:field': Wrapper };
+          createFormComponent({
+            schema: { type: 'object', properties: { p } },
+            uiSchema: { p: p.anyOf ? { anyOf: [named, {}] } : named },
+          });
+          expect(optionsOf(ownSelect())).toEqual(['Pick one', 'a', 'x', 'y']);
+        });
+        it.each<[string, RJSFSchema, unknown[] | undefined]>([
+          ['no values where one branch lists some', partial, undefined],
+          ['the values of every branch where each lists some', both, ['a', 'x', 'y']],
+        ])('hands a custom widget %s', (_, branches, expected) => {
+          const Custom = ({ options }: WidgetProps) => (
+            <output>{JSON.stringify(options.enumOptions?.map(({ value }): unknown => value) ?? null)}</output>
+          );
+          for (const formData of [undefined, 'small', 'zzzzzzz']) {
+            for (const widget of [Custom, 'custom']) {
+              const { unmount } = createFormComponent({
+                schema: { type: 'object', properties: { p: { type: 'string', ...branches } } },
+                uiSchema: { p: { 'ui:widget': widget } },
+                formData: { p: formData },
+                widgets: { custom: Custom },
+              });
+              expect(screen.getByRole('status')).toHaveTextContent(JSON.stringify(expected ?? null));
+              unmount();
+            }
+          }
+        });
+        it('keeps the order of an option’s own list beside an if of its parent', () => {
+          const parent: RJSFSchema = { type: 'string', if: { const: 'b' }, then: lists('b') };
+          formOf({ ...parent, anyOf: [lists('a', 'b', 'c'), { minLength: 9 }] }, 'a');
+          expect(optionsOf(ownSelect())).toEqual(['a', 'b', 'c']);
+        });
+      });
+      describe('where one branch of an object or an array lists constants (#6178)', () => {
+        const titled = (value: unknown, title: string): RJSFSchema => ({ const: value, title }) as RJSFSchema;
+        const onlyElse: RJSFSchema = {
+          if: { properties: { k: { const: 'a' } } },
+          else: { oneOf: [titled({ k: 'x' }, 'X')] },
+        };
+        it.each<[string, RJSFSchema, unknown]>([
+          ['an object', { type: 'object', ...onlyElse }, { k: 'x' }],
+          ['an object or a string', { type: ['object', 'string'], ...onlyElse }, { k: 'x' }],
+          ['an array', { type: 'array', if: { maxItems: 0 }, else: { oneOf: [titled([2], 'X')] } }, [2]],
+        ])('is a select while %s holds one of them', (_, p, value) => {
+          formOf(p, value);
+          expect(offered()).toEqual(['X']);
+          expect(screen.getByRole('combobox')).toHaveDisplayValue('X');
+        });
+        it.each<[string, RJSFSchema, unknown]>([
+          ['a null', { type: ['object', 'null'], if: { type: 'object' }, else: lists(null) }, null],
+        ])('is a select while a field that can be an object holds %s one of them lists', (_, p, value) => {
+          formOf(p, value);
+          expect(offered()).toEqual([String(value)]);
+          expect(screen.getByRole('combobox')).toHaveDisplayValue(String(value));
+        });
+        it.each<[string, unknown[]]>([
+          ['a string first', ['string', 'object']],
+          ['an array', ['string', 'array']],
+          ['an integer first', ['integer', 'string', 'object']],
+        ])('stays a text input as a value one branch lists is typed into a type list with %s', async (_, type) => {
+          const { onChange } = formOf({ type, if: { const: 'a' }, then: lists('a') } as RJSFSchema);
+          const input = screen.getByRole('textbox');
+          await user.type(input, 'ab');
+          expect(input).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: 'ab' }, 'root_p');
+        });
+        it.each<[string, unknown[]]>([
+          ['an object', ['string', 'object']],
+          ['an array', ['string', 'array']],
+          ['a number', ['string', 'number']],
+        ])(
+          'keeps the date input of a type list with %s as a date one branch lists is entered (#6213)',
+          async (_, type) => {
+            const { onChange } = formOf({
+              type,
+              format: 'date',
+              if: { const: '2020-01-01' },
+              then: lists('2020-01-01'),
+            } as RJSFSchema);
+            const input = screen.getByLabelText('p');
+            expect(input).toHaveAttribute('type', 'date');
+            await user.click(input);
+            await user.paste('2020-01-01');
+            expectToHaveBeenCalledWithFormData(onChange, { p: '2020-01-01' }, 'root_p');
+            expect(screen.getByLabelText('p')).toBe(input);
+            expect(input).toHaveAttribute('type', 'date');
+            expect(input).toHaveFocus();
+          },
+        );
+        it('is a text input while a field that can be an object holds a string one branch lists', () => {
+          formOf({ type: ['object', 'string'], if: { type: 'object' }, else: lists('a') }, 'a');
+          expect(screen.getByRole('textbox')).toHaveValue('a');
+          expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+        });
+        const thenLists = (...values: unknown[]): RJSFSchema => ({
+          if: { properties: { k: { const: 'a' } }, required: ['k'] },
+          then: lists(...values),
+        });
+        const listsA = thenLists({ k: 'a' });
+        const ownK: RJSFSchema = { properties: { k: { type: 'string' } } };
+        const ownKM: RJSFSchema = { properties: { ...ownK.properties, m: { type: 'string' } } };
+        it.each<[string, RJSFSchema]>([
+          ['properties', ownK],
+          ['additionalProperties', { additionalProperties: { type: 'string' } }],
+          ['patternProperties', { patternProperties: { '^k$': { type: 'string' } } }],
+          ['several types', { type: ['object', 'string'], ...ownK }],
+          ['no type', { type: undefined, ...ownK }],
+          ['fields only its options have', { anyOf: [ownK, { required: ['z'] }] }],
+          [
+            'an option it types',
+            { if: undefined, then: undefined, anyOf: [{ ...ownK, ...listsA }, { required: ['z'] }] },
+          ],
+        ])('keeps the fields of an object with %s, and the focus, as a listed value is typed', async (_, rest) => {
+          const { onChange } = formOf({ type: 'object', ...listsA, ...rest }, { k: '' });
+          const input = screen.getAllByRole('textbox').at(-1)!;
+          await user.type(input, 'ab');
+          expect(input).toBeInTheDocument();
+          expect(input).toHaveFocus();
+          expect(input).toHaveValue('ab');
+          expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'ab' } }, 'root_p_k');
+        });
+        it('keeps the items of an array as a listed value is typed into one', async () => {
+          const branches: RJSFSchema = { if: { maxItems: 0 }, else: { oneOf: [titled(['a'], 'A')] } };
+          formOf({ type: 'array', items: { type: 'string' }, ...branches }, ['a']);
+          const input = screen.getByRole('textbox');
+          await user.type(input, 'b');
+          expect(input).toHaveFocus();
+          expect(input).toHaveValue('ab');
+        });
+        it('keeps the items only the options of an array have as a listed value is typed into one', async () => {
+          const anyOf: RJSFSchema[] = [{ items: { type: 'string' } }, { items: { type: 'number' } }];
+          formOf({ type: 'array', if: { const: ['a'] }, then: lists(['a']), anyOf }, ['']);
+          const input = screen.getByRole('textbox');
+          await user.type(input, 'ab');
+          expect(input).toHaveFocus();
+          expect(input).toHaveValue('ab');
+        });
+        it('keeps the checkboxes of a multi-select that holds a listed value', async () => {
+          const items: RJSFSchema = { type: 'string', enum: ['a', 'b'] };
+          const { onChange } = formOf(
+            { type: 'array', uniqueItems: true, items, if: { const: ['a'] }, then: lists(['a']) },
+            ['a'],
+            { 'ui:widget': 'checkboxes' },
+          );
+          expect(screen.getByRole('checkbox', { name: 'a' })).toBeChecked();
+          await user.click(screen.getByRole('checkbox', { name: 'b' }));
+          expectToHaveBeenCalledWithFormData(onChange, { p: ['a', 'b'] }, 'root_p');
+        });
+        it.each([false, true])(
+          'keeps the extra keys of an object that names no additionalProperties where the form allows them, with omitExtraData %s',
+          async (omitExtraData) => {
+            const { onChange } = createFormComponent({
+              schema: { type: 'object', ...ownK, ...listsA },
+              formData: { k: '', extra: 'held' },
+              additionalPropertiesWhenAbsent: 'allow',
+              omitExtraData,
+              liveOmit: 'onChange',
+            });
+            await user.type(screen.getByRole('textbox', { name: 'k' }), 'a');
+            expectToHaveBeenCalledWithFormData(onChange, { k: 'a', extra: 'held' }, 'root_k');
+            expect(screen.getByDisplayValue('held')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Add Item' })).toBeInTheDocument();
+          },
+        );
+        const thenStrings: RJSFSchema = { if: { required: ['k'] }, then: lists('a') };
+        it.each<[string, RJSFSchema['type']]>([
+          ['an object', 'object'],
+          ['an object or a string', ['object', 'string']],
+        ])('keeps the fields of %s holding an object while its branch lists only strings (#6213)', async (_, type) => {
+          const { onChange } = formOf({ type, ...ownK, ...thenStrings }, { k: 'x' });
+          const input = screen.getByRole('textbox', { name: 'k' });
+          await user.type(input, 'z');
+          expect(input).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'xz' } }, 'root_p_k');
+        });
+        const withDefault: RJSFSchema = { properties: { ...ownK.properties, m: { type: 'string', default: 'dm' } } };
+        const listsOneOfA: RJSFSchema = { ...thenLists(), then: { oneOf: [titled({ k: 'a' }, 'A')] } };
+        it.each<[string, RJSFSchema]>([
+          ['its own fields', { type: 'object', ...withDefault, anyOf: [{ title: 'x' }, { required: ['z'] }] }],
+          ['fields only its options have', { type: 'object', anyOf: [withDefault, { required: ['z'] }] }],
+        ])(
+          'fills the defaults of an object with an anyOf beside %s, loaded with a value its branch lists in a oneOf (#6206)',
+          async (_, rest) => {
+            const { onChange } = formOf({ ...rest, ...listsOneOfA }, { k: 'a' });
+            expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+            const input = screen.getByRole('textbox', { name: 'k' });
+            await user.type(input, 'b');
+            expect(input).toHaveFocus();
+            expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'ab', m: 'dm' } }, 'root_p_k');
+          },
+        );
+        it.each<[string, RJSFSchema]>([
+          ['no anyOf', { type: 'object', ...withDefault }],
+          [
+            'an anyOf beside its fields',
+            { type: 'object', ...withDefault, anyOf: [{ title: 'x' }, { required: ['z'] }] },
+          ],
+          ['fields only its options have', { type: 'object', anyOf: [withDefault, { required: ['z'] }] }],
+        ])(
+          'fills the defaults of an object with %s, loaded with a value its branch lists in a oneOf of $refs (#6206)',
+          (_, rest) => {
+            createFormComponent({
+              schema: {
+                $defs: { A: titled({ k: 'a' }, 'A'), Refs: { oneOf: [{ $ref: '#/$defs/A' }] } },
+                type: 'object',
+                properties: { p: { ...rest, ...thenLists(), then: { $ref: '#/$defs/Refs' } } },
+              },
+              formData: { p: { k: 'a' } },
+            });
+            expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+          },
+        );
+        it('fills the defaults of an object that is an option, loaded with a value its branch lists in a oneOf (#6206)', () => {
+          formOf({ anyOf: [{ type: 'object', ...withDefault, ...listsOneOfA }, { type: 'number' }] }, { k: 'a' });
+          expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('dm');
+        });
+        it('offers the add button of an ObjectField holding an object while its branch lists only strings (#6213)', () => {
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...ownK, ...thenStrings } } },
+            uiSchema: { p: { 'ui:field': 'ObjectField' } },
+            formData: { p: { k: 'x', extra: 'held' } },
+            additionalPropertiesWhenAbsent: 'allow',
+          });
+          expect(screen.getByDisplayValue('held')).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: 'Add p' })).toBeInTheDocument();
+        });
+        it('hands the ObjectFieldTemplate one schema while an object its branch lists is typed into', async () => {
+          const schemas = new Set<unknown>();
+          const ObjectFieldTemplate = ({ schema, properties }: ObjectFieldTemplateProps) => {
+            if (schema.properties?.m) {
+              schemas.add(schema);
+            }
+            return <div>{properties.map((property) => property.content)}</div>;
+          };
+          createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...ownKM, ...listsA } } },
+            templates: { ObjectFieldTemplate },
+            formData: { p: { k: 'a' } },
+          });
+          await user.type(screen.getByRole('textbox', { name: 'm' }), 'xyz');
+          expect(schemas.size).toBe(1);
+        });
+        it.each<[string, RJSFSchema, boolean]>([
+          ['an enum', lists(true), true],
+          ['constant options', { oneOf: [{ const: true, title: 'On' }] }, true],
+          ['an enum of false', lists(false), false],
+        ])('keeps the checkbox of a type list whose boolean a branch lists in %s', async (_, then, listed) => {
+          const { onChange } = createFormComponent({
+            schema: {
+              type: 'object',
+              properties: { p: { type: ['boolean', 'string'], title: 'P', if: { const: listed }, then } },
+              required: ['p'],
+            },
+            formData: { p: !listed },
+          });
+          const checkbox = screen.getByRole('checkbox', { name: /^P/ });
+          await user.click(checkbox);
+          expectToHaveBeenCalledWithFormData(onChange, { p: listed }, 'root_p');
+          expect(checkbox).toBeInTheDocument();
+          expect(checkbox).toHaveFocus();
+          // Only a `true` the branch demands makes the checkbox required, and its label is drawn once
+          expect(checkbox.hasAttribute('required')).toBe(listed);
+          expect(screen.getAllByText('P')).toHaveLength(1);
+        });
+        it('keeps the widget a type list names as a listed value is typed into it', async () => {
+          const { onChange } = formOf({ type: ['number', 'string'], if: { const: 1 }, then: lists(1) }, undefined, {
+            'ui:widget': 'updown',
+          });
+          const input = screen.getByRole('spinbutton');
+          await user.type(input, '12');
+          expect(input).toHaveFocus();
+          expectToHaveBeenCalledWithFormData(onChange, { p: 12 }, 'root_p');
+        });
+        it('keeps the step of the number input a type list names as a listed value is typed into it', async () => {
+          formOf({ type: ['number', 'string'], if: { const: 1.5 }, then: lists(1.5) }, undefined, {
+            'ui:widget': 'updown',
+          });
+          const input = screen.getByRole('spinbutton');
+          await user.type(input, '1.5');
+          expect(input).toHaveValue(1.5);
+          expect(input).toHaveAttribute('step', 'any');
+        });
+        it.each<[string, RJSFSchema, unknown]>([
+          ['object', { type: ['object', 'string'], ...ownK, ...listsA }, { k: '' }],
+          [
+            'array',
+            { type: ['array', 'string'], items: { type: 'string' }, if: { const: ['a'] }, then: lists(['a']) },
+            [''],
+          ],
+        ])(
+          'keeps the fields of an %s as a listed value is typed where a widget names another type',
+          async (_, p, value) => {
+            formOf(p, value, { 'ui:widget': 'textarea' });
+            const input = screen.getByRole('textbox');
+            await user.type(input, 'ab');
+            expect(input).toHaveFocus();
+            expect(input).toHaveValue('ab');
+          },
+        );
+        it('offers no extra key for an object whose own enum pins it, rendered by its ObjectField', () => {
+          createFormComponent({
+            schema: { type: 'object', ...ownK, ...lists({ k: 'a' }) },
+            uiSchema: { 'ui:field': 'ObjectField' },
+            formData: { k: 'a' },
+            additionalPropertiesWhenAbsent: 'allow',
+          });
+          expect(screen.queryByRole('button', { name: 'Add Item' })).not.toBeInTheDocument();
+        });
+        it('is a select for an array with items where the branch one with no data takes lists its values', () => {
+          formOf({ type: 'array', items: { type: 'string' }, if: { minItems: 1 }, then: lists(['a'], ['b']) });
+          expect(offered()).toEqual(['["a"]', '["b"]']);
+        });
+        it.each<[string, RJSFSchema]>([
+          ['an enum', listsA],
+          ['an enum of an allOf', { allOf: [listsA] }],
+          ['a oneOf', { ...listsA, then: { oneOf: [titled({ k: 'a' }, 'A')] } }],
+          ['an enum that also holds null', { type: ['object', 'null'], ...thenLists({ k: 'a' }, null) }],
+          ['an enum that also holds a string', { type: ['object', 'string'], ...thenLists({ k: 'a' }, 'x') }],
+        ])('keeps what an object holds beside the key that brings %s in', async (_, branches) => {
+          const { onChange } = formOf({ type: 'object', ...ownKM, ...branches }, { k: '', m: 'held' });
+          await user.type(screen.getByRole('textbox', { name: 'k' }), 'a');
+          expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'a', m: 'held' } }, 'root_p_k');
+        });
+        it.each<[string, (key: RJSFSchema) => RJSFSchema]>([
+          ['additionalProperties', (key) => ({ additionalProperties: key })],
+          ['patternProperties', (key) => ({ patternProperties: { '^x': key } })],
+        ])('keeps the fields of a key %s describes by a $ref as a listed value is typed', async (_, describing) => {
+          const { onChange } = createFormComponent({
+            schema: {
+              type: 'object',
+              definitions: { item: { type: 'object', ...ownK, ...listsA } },
+              ...describing({ $ref: '#/definitions/item' }),
+            },
+            formData: { x: { k: '' } },
+          });
+          const input = screen.getByRole('textbox', { name: 'k' });
+          await user.type(input, 'ab');
+          expect(input).toHaveFocus();
+          expect(onChange.mock.lastCall?.[0].formData).toEqual({ x: { k: 'ab' } });
+        });
+        it('offers the values of both branches for a key additionalProperties describes by a $ref', () => {
+          createFormComponent({
+            schema: {
+              type: 'object',
+              definitions: {
+                item: { type: 'string', if: { const: 'a' }, then: { enum: ['a'] }, else: { enum: ['x', 'y'] } },
+              },
+              additionalProperties: { $ref: '#/definitions/item' },
+            },
+            formData: { key: 'y' },
+          });
+          expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['', 'a', 'x', 'y']);
+        });
+        it.each<[string, RJSFSchema, UiSchema]>([
+          ['a branch listing none takes, for a named select,', { then: { enum: ['a'] } }, { 'ui:widget': 'select' }],
+          ['a branch rejects', { then: { enum: ['a'] }, else: false }, {}],
+        ])('offers the values listed while a key described by a $ref holds one %s', (_, branches, uiSchema) => {
+          createFormComponent({
+            schema: {
+              type: 'object',
+              definitions: { item: { type: 'string', if: { const: 'a' }, ...branches } },
+              additionalProperties: { $ref: '#/definitions/item' },
+            },
+            formData: { key: 'z' },
+            uiSchema: { additionalProperties: uiSchema },
+          });
+          expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['', 'a']);
+        });
+        it.each<[string, RJSFSchema]>([
+          ['an object', { type: 'object' }],
+          ['an object naming no type', {}],
+        ])('keeps the button removing the optional data of %s while it holds a listed value', (_, type) => {
+          formOf({ ...type, ...ownK, ...listsA }, { k: 'a' }, { 'ui:enableOptionalDataFieldForType': ['object'] });
+          expect(screen.getByRole('textbox', { name: 'k' })).toHaveValue('a');
+          expect(document.querySelector('#root_p__optionalRemove')).toBeInTheDocument();
+        });
+        it('fills the defaults of the fields an object keeps while it holds a listed value', () => {
+          const m: RJSFSchema = { type: 'string', default: 'D' };
+          for (const then of [lists({ k: 'a' }), { oneOf: [titled({ k: 'a' }, 'A')] }]) {
+            const { unmount } = formOf(
+              { type: 'object', properties: { ...ownK.properties, m }, ...listsA, then },
+              { k: 'a' },
+            );
+            expect(screen.getByRole('textbox', { name: 'm' })).toHaveValue('D');
+            unmount();
+          }
+        });
+        it('keeps what an object holds as another field brings in the branch listing its values', async () => {
+          const own: RJSFSchema = { type: 'object', ...ownKM };
+          const { onChange } = createFormComponent({
+            schema: {
+              type: 'object',
+              properties: { s: { type: 'string' } },
+              if: { properties: { s: { const: 'a' } }, required: ['s'] },
+              then: { properties: { p: { ...own, ...listsA } } },
+              else: { properties: { p: own } },
+            },
+            formData: { s: '', p: { k: 'a', m: 'held' } },
+          });
+          await user.type(screen.getByRole('textbox', { name: 's' }), 'a');
+          expectToHaveBeenCalledWithFormData(onChange, { s: 'a', p: { k: 'a', m: 'held' } }, 'root_s');
+        });
+        it('leaves the root’s title out of its errors while it keeps its fields', async () => {
+          const { node, onError } = createFormComponent({
+            schema: { title: 'Root', type: 'object', ...ownKM, ...listsA, minProperties: 2 },
+            formData: { k: 'a' },
+          });
+          await submitForm(node, user);
+          expect(onError).toHaveBeenLastCalledWith(
+            expect.arrayContaining([expect.objectContaining({ stack: 'must NOT have fewer than 2 properties' })]),
+          );
+        });
+        it('reports an empty ui:required field the object keeps while it holds a listed value', async () => {
+          const { node, onError } = createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...listsA, ...ownKM } } },
+            uiSchema: { p: { m: { 'ui:required': true } } },
+            formData: { p: { k: 'a' } },
+            noHtml5Validate: true,
+          });
+          await submitForm(node, user);
+          expect(onError).toHaveBeenLastCalledWith([expect.objectContaining({ property: '.p.m' })]);
+        });
+        it('submits without a key none of the fields it keeps renders under omitExtraData', async () => {
+          const { node, onSubmit } = createFormComponent({
+            schema: { type: 'object', properties: { p: { type: 'object', ...listsA, ...ownKM } } },
+            formData: { p: { k: 'a', extra: 1 } },
+            omitExtraData: true,
+          });
+          await submitForm(node, user);
+          expect(onSubmit).toHaveBeenLastCalledWith(
+            expect.objectContaining({ formData: { p: { k: 'a' } } }),
+            expect.anything(),
+          );
+        });
+        it('is a select for an object with fields while it holds a listed value that is no object', () => {
+          formOf({ type: ['object', 'null'], ...ownK, if: { type: 'object' }, else: lists(null) }, null);
+          expect(offered()).toEqual(['null']);
+        });
+        it('stays a select for an object with fields where the branch an empty one takes lists its values', () => {
+          const listsWithout = { ...thenLists(), then: {}, else: lists({ k: 'b' }, { k: 'c' }) };
+          formOf({ type: 'object', properties: { k: { type: 'string' } }, ...listsWithout });
+          expect(offered()).toEqual(['{"k":"b"}', '{"k":"c"}']);
+        });
+        it('shows the object’s own fields while its data takes the other branch', () => {
+          formOf({ type: 'object', properties: { k: { type: 'string' } }, ...onlyElse }, { k: 'a' });
+          expect(screen.getByRole('textbox', { name: 'k' })).toHaveValue('a');
+        });
+      });
       describe('where only the branches of an object list constants', () => {
         const constant = (k: string): RJSFSchema => ({ const: { k }, title: k.toUpperCase() });
         const isK = (k: string): RJSFSchema => ({ properties: { k: { const: k } } });
@@ -1518,6 +2390,65 @@ describe('StringField', () => {
           expectToHaveBeenCalledWithFormData(onChange, { p: { k: 'y' } }, 'root_p');
           expect(optionsOf(ownSelect())).toEqual(['Y', 'First', 'X']);
         });
+        it.each([undefined, 'a', 'x'])(
+          'labels a string by the position of its values among every branch, holding %s',
+          (held) => {
+            const p: RJSFSchema = {
+              type: 'string',
+              if: { const: 'a' },
+              then: { enum: ['a'] },
+              else: { enum: ['x', 'y'] },
+            };
+            formOf(p, held, { 'ui:enumNames': ['1', '2', '3'] });
+            expect(optionsOf(ownSelect())).toEqual(['1', '2', '3']);
+          },
+        );
+        it.each<[string, RJSFSchema]>([
+          ['part of them', {}],
+          ['all of them in another order', { else: { enum: ['b', 'a'] } }],
+        ])(
+          'labels the values an if that is always true lists by their own position, beside one listing %s',
+          (_, rest) => {
+            const p: RJSFSchema = {
+              type: 'string',
+              allOf: [
+                { if: true, then: { enum: ['a', 'b', 'c'] } },
+                { if: { const: 'c' }, then: { enum: ['c'] }, ...rest },
+              ],
+            };
+            createFormComponent({
+              schema: { type: 'object', $defs: { P: p }, properties: { p: { $ref: '#/$defs/P' } } },
+              uiSchema: { p: { 'ui:enumNames': ['A', 'B', 'C'] } },
+              formData: { p: 'c' },
+            });
+            expect(optionsOf(ownSelect())).toEqual(['A', 'B', 'C']);
+            expect(ownSelect()).toHaveDisplayValue('C');
+          },
+        );
+        it.each<[string, RJSFSchema, RJSFSchema, unknown, UiSchema, string[]]>([
+          [
+            'enum',
+            { type: ['object', 'string'], if: { const: 'a' }, then: { enum: ['a'] } },
+            { if: { type: 'object' }, then: { enum: [{ k: 1 }] }, else: { enum: ['s'] } },
+            's',
+            { 'ui:enumNames': ['Object', 'String'] },
+            ['Object', 'String'],
+          ],
+          [
+            'oneOf',
+            { type: 'string', if: { const: 'a' }, then: { oneOf: [{ const: 'a' }] } },
+            { if: { const: 'p' }, then: { oneOf: [{ const: 'p' }] }, else: { oneOf: [{ const: 'q' }] } },
+            undefined,
+            { oneOf: [{ 'ui:title': 'P' }, { 'ui:title': 'Q' }] },
+            ['P', 'Q'],
+          ],
+        ])(
+          'labels an option’s %s by the position of its values, not counting those a branch of its parent lists',
+          (_, parent, option, held, uiSchema, names) => {
+            formOf({ ...parent, anyOf: [option, { minLength: 9 }] }, held, { anyOf: [uiSchema] });
+            expect(optionsOf(ownSelect())).toEqual(names);
+          },
+        );
         // #6198: `b` takes the `else`
         it('leaves out an option that takes a $ref only the validator can resolve', () => {
           const $id = 'https://example.com/else.json';
@@ -1898,15 +2829,106 @@ describe('StringField', () => {
         formOf({ ...field, then: { title: 'Z' } }, value);
         expect(offered()).toEqual(['a', 'x']);
       });
-      it.each<[string, RJSFSchema]>([
-        ['an option', { anyOf: [{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }, { type: 'number' }] }],
+      it.each<[string, RJSFSchema, string[]]>([
+        [
+          'an option',
+          { anyOf: [{ type: 'string', enum: ['a', 'b', 'x'], not: { const: 'b' } }, { type: 'number' }] },
+          ['a', 'x'],
+        ],
         [
           'an option whose parent declares its type',
           { type: ['string', 'number'], anyOf: [{ enum: ['a', 'b', 'x'], const: 'a' }, { type: 'number' }] },
+          ['a'],
         ],
-      ])('offers every option of %s with no if, as a field of its own does (#6189)', (_, p) => {
+      ])('leaves out what %s rejects with no if, as a field of its own does (#6189, #6192)', (_, p, accepted) => {
         formOf(p, 'a');
-        expect(optionsOf(ownSelect())).toEqual(['a', 'b', 'x']);
+        expect(optionsOf(ownSelect())).toEqual(accepted);
+      });
+      describe('whether or not an if decides its options (#6192)', () => {
+        const values = ['a', 'b', 'x'];
+        const untaken: RJSFSchema = { if: { const: 'zz' }, then: { title: 'Z' } };
+        const radios = () => screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent);
+        describe.each<[string, RJSFSchema, string[], string]>([
+          ['a not rejects one of', { type: 'string', enum: values, not: { const: 'b' } }, ['a', 'x'], 'b'],
+          ['a const allows one of', { type: 'string', enum: values, const: 'a' }, ['a'], 'x'],
+          [
+            'a oneOf of constants lists part of',
+            { type: 'string', enum: values, oneOf: [{ const: 'a' }, { const: 'b' }] },
+            ['a', 'b'],
+            'x',
+          ],
+          [
+            'an allOf entry rejects one of',
+            { type: 'string', enum: values, allOf: [{ not: { const: 'b' } }] },
+            ['a', 'x'],
+            'b',
+          ],
+        ])('for an enum %s', (_, field, accepted, rejected) => {
+          it.each<[string, RJSFSchema, UiSchema]>([
+            ['a select with no if', field, {}],
+            ['a select with an if no option meets', { ...field, ...untaken }, {}],
+            ['a multi-select of it', { type: 'array', uniqueItems: true, items: field }, {}],
+          ])('offers the values it accepts in %s', (__, p, uiSchema) => {
+            formOf(p, undefined, uiSchema);
+            expect(offered()).toEqual(accepted);
+          });
+          it.each([
+            ['no if', field],
+            ['an if no option meets', { ...field, ...untaken }],
+          ])('offers the values it accepts in radios with %s', (__, p) => {
+            formOf(p, undefined, { 'ui:widget': 'radio' });
+            expect(radios()).toEqual(accepted);
+          });
+          it.each([
+            ['no if', field],
+            ['an if no option meets', { ...field, ...untaken }],
+          ])('keeps the option of a value it rejects while it is held with %s', async (__, p) => {
+            const { onChange } = formOf(p, rejected);
+            expect(offered()).toEqual(values.filter((value) => value === rejected || accepted.includes(value)));
+            expect(screen.getByRole('option', { selected: true })).toHaveTextContent(rejected);
+            await user.selectOptions(screen.getByRole('combobox'), 'a');
+            expectToHaveBeenCalledWithFormData(onChange, { p: 'a' }, 'root_p');
+            expect(offered()).toContain(rejected);
+          });
+        });
+        it('leaves out the value a not beside an allOf $ref to its enum rejects', () => {
+          createFormComponent({
+            schema: {
+              definitions: { Color: { type: 'string', enum: ['red', 'green', 'blue'] } },
+              allOf: [{ $ref: '#/definitions/Color' }, { not: { const: 'red' } }],
+            },
+          });
+          expect(offered()).toEqual(['green', 'blue']);
+        });
+        it('offers the values an anyOf and a oneOf of constants both list', () => {
+          formOf({ type: 'string', oneOf: constants('a', 'b').oneOf, anyOf: constants('b', 'c').oneOf });
+          expect(offered()).toEqual(['b']);
+        });
+        it('labels and orders the values it accepts as its uiSchema names all of them', () => {
+          formOf({ type: 'string', enum: values, not: { const: 'b' } }, undefined, {
+            ...names,
+            'ui:enumOrder': ['x', '*'],
+          });
+          expect(offered()).toEqual(['X', 'A']);
+        });
+        it.each<[string, (props: FieldProps) => UiSchema | undefined]>([
+          ['its own', (props) => props.uiSchema],
+          ['one of its own', (props) => ({ ...props.uiSchema, 'ui:placeholder': 'pick' })],
+        ])(
+          'offers the values it accepts where a custom field hands StringField %s uiSchema (#6222)',
+          (_, uiSchemaOf) => {
+            const Custom = (props: FieldProps) => <StringField {...props} uiSchema={uiSchemaOf(props)} />;
+            createFormComponent({
+              schema: { type: 'object', properties: { p: { type: 'string', enum: values, not: { const: 'b' } } } },
+              uiSchema: { p: { 'ui:field': Custom } },
+            });
+            expect(optionsOf(ownSelect()).filter((each) => each !== 'pick')).toEqual(['a', 'x']);
+          },
+        );
+        it('offers every value a keyword that lists none rejects, which is left to validation', () => {
+          formOf({ type: 'string', enum: ['a', 'bb'], minLength: 2 });
+          expect(offered()).toEqual(['a', 'bb']);
+        });
       });
       it('offers an undefined its enum holds beside an if (#6189)', () => {
         formOf({ type: 'string', enum: [undefined, 'a'], if: { const: 'a' }, then: { title: 'A' } } as RJSFSchema, 'a');

@@ -6,7 +6,7 @@ import {
   PROPERTIES_KEY,
   REF_KEY,
 } from '../constants.ts';
-import constIsAjvDataReference from '../constIsAjvDataReference.ts';
+import constIsDataReference from '../constIsDataReference.ts';
 import deepEquals from '../deepEquals.ts';
 import getDiscriminatorFieldFromSchema from '../getDiscriminatorFieldFromSchema.ts';
 import getPropertySchema from '../getPropertySchema.ts';
@@ -22,6 +22,7 @@ import isContainerValue from '../isContainerValue.ts';
 import isObject, { isSchemaObject } from '../isObject.ts';
 import isPlainObject from '../isPlainObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { withoutConstants } from '../keepsOwnFields.ts';
 import mergeSchemas from '../mergeSchemas.ts';
 import offersClearButton from '../offersClearButton.ts';
 import offsetTimeToLocalTime from '../offsetTimeToLocalTime.ts';
@@ -44,6 +45,7 @@ import { getItemSchema, getPrefixLength } from './getItemSchema.ts';
 import { optionSchemaOf } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import isMultiSelect from './isMultiSelect.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import resolveConstantOptions from './resolveConstantOptions.ts';
 import retrieveSchema, { ownRefResolves } from './retrieveSchema.ts';
 
@@ -79,7 +81,14 @@ type ItemPosition<S> =
     }
   | false;
 
-function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S): unknown[] | undefined {
+/** Returns the values the `enum` or constant options of `schema` list, or undefined where it lists none. A list holding a
+ * `$data` option lists none, since the value it names may be any, unless `asWritten`, which lists it as the object it is
+ * written as, to compare two lists by what they declare
+ */
+function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(
+  schema: S,
+  asWritten = false,
+): unknown[] | undefined {
   // An empty `enum` lists no value to check against, which is how the `anyOf`/`oneOf` below and `isConstantSelect()`
   // both read one, so it offers no constraint rather than rejecting everything
   if (Array.isArray(schema.enum) && schema.enum.length > 0) {
@@ -92,8 +101,18 @@ function enumValuesForSchema<S extends StrictRJSFSchema = RJSFSchema>(schema: S)
   }
   const options = schema[xxxOfKey] as (S | boolean)[];
   // An option with neither a `const` nor an `enum` accepts values beyond the listed ones, so a value outside them may
-  // still be valid and there is no list to check it by
-  if (!options.every((option) => isObject(option) && (CONST_KEY in option || Array.isArray(option.enum)))) {
+  // still be valid and there is no list to check it by. Nor does a `$data` `const`, which names a value of the data
+  // around it, read with the field's type where it states none, as `isConstantOptionList()` reads it
+  const type = getSchemaType<S>(schema);
+  const isDataReference = (option: S) =>
+    constIsDataReference<S>(option.type === undefined && type !== undefined ? { ...option, type } : option);
+  if (
+    !options.every(
+      (option) =>
+        isObject(option) &&
+        ((CONST_KEY in option && (asWritten || !isDataReference(option as S))) || Array.isArray(option.enum)),
+    )
+  ) {
     return undefined;
   }
 
@@ -120,7 +139,7 @@ function oldListedValues<S extends StrictRJSFSchema = RJSFSchema>(oldSchema: S, 
 
 /** What `data` is replaced with where `newSchema` declares a `const` that `sanitized`, the data once sanitized, isn't,
  * and `oldSchema` didn't declare the same one, or `NO_VALUE` where the `const` doesn't reject it. An object `const` is
- * read as `constIsAjvDataReference()` reads it, as the defaults do. An array is compared with an object `const` only
+ * read as `constIsDataReference()` reads it, as the defaults do. An array is compared with an object `const` only
  * where the schema declares `type: 'object'`, since an ajv `$data` reference is an object. A `const` the old schema
  * already declared was rejecting the data before the switch too, so the data is kept for validation to report rather
  * than dropped.
@@ -141,7 +160,7 @@ function constReplacement<S extends StrictRJSFSchema = RJSFSchema>(
     Array.isArray(newConst) ||
     ((!Array.isArray(sanitized) || newSchema.type === 'object') &&
       isPlainObject(newConst) &&
-      !constIsAjvDataReference<S>(newSchema));
+      !constIsDataReference<S>(newSchema));
   if (!isValueConst || deepEquals(newConst, sanitized) || deepEquals(oldSchema?.const, newConst)) {
     return NO_VALUE;
   }
@@ -219,7 +238,7 @@ export function constrainsAlikeAsideDefault<S extends StrictRJSFSchema = RJSFSch
     isSameType(declaredType(oldSchema), declaredType(newSchema)) &&
     deepEquals(oldSchema.const, newSchema.const) &&
     oldSchema.maxItems === newSchema.maxItems &&
-    deepEquals(enumValuesForSchema<S>(oldSchema), enumValuesForSchema<S>(newSchema))
+    deepEquals(enumValuesForSchema<S>(oldSchema, true), enumValuesForSchema<S>(newSchema, true))
   );
 }
 
@@ -685,6 +704,21 @@ export default function sanitizeDataForNewSchema<
   return sanitizeWithFills<T, S, F>(context, rootSchema, newSchema, oldSchema, data, {}, {});
 }
 
+/** Retrieves `schema` for `value`, without the constants its branch lists for an object or array edited through its own
+ * fields, which holds values they leave out, see `keepsOwnFields()`
+ */
+function retrieveField<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  schema: S,
+  rootSchema: S,
+  value: unknown,
+): S {
+  const retrieved = retrieveSchema<unknown, S, F>(context, schema, rootSchema, value);
+  return isContainerValue(value) && keepsOwnFieldsIn<S, F>(context, retrieved, rootSchema, value)
+    ? withoutConstants<S>(retrieved)
+    : retrieved;
+}
+
 /** `sanitizeDataForNewSchema()` for a value whose field the defaults reached as `oldFill` says before the change and
  * as `newFill` says after it, see `getFilledDefault()`
  */
@@ -757,14 +791,14 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       const newRawKeyedSchema = getPropertySchema<S>(newSchema, key);
       // Resolve refs, dependencies, if/then/else and allOf against the current data, so a dependency nested
       // inside this key (not just at the root schema) is taken into account when sanitizing its data (#5250)
-      const oldRetrieved = retrieveSchema<unknown, S, F>(context, oldRawKeyedSchema, rootSchema, formValue);
+      const oldRetrieved = retrieveField<S, F>(context, oldRawKeyedSchema, rootSchema, formValue);
       // The old and new raw schema for a key are usually the same object (most keys aren't touched by whatever
       // changed, and a schema `Form` re-resolves keeps the subschemas that did not change), so skip resolving (and
       // re-running any oneOf/dependency validity checks) a second time in that common case.
       const newRetrieved =
         oldRawKeyedSchema === newRawKeyedSchema
           ? oldRetrieved
-          : retrieveSchema<unknown, S, F>(context, newRawKeyedSchema, rootSchema, formValue);
+          : retrieveField<S, F>(context, newRawKeyedSchema, rootSchema, formValue);
       // A new schema dropping the type leaves a container to the option that holds it, whose `items` or `properties`
       // it is judged and walked by, as `Form` shows it
       const isShownByOption =
@@ -1005,9 +1039,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
     const withOldType = (schema: S): S => (oldIsUntyped ? { ...schema, type: undefined } : schema);
     /** The old schema of an item, resolved against it as `newItemSchema`, the new one, is */
     const oldItemSchemaOf = (oldRaw: S, newRaw: S, newItemSchema: S, aValue: unknown): S =>
-      withOldType(
-        oldRaw === newRaw ? newItemSchema : retrieveSchema<unknown, S, F>(context, oldRaw, rootSchema, aValue),
-      );
+      withOldType(oldRaw === newRaw ? newItemSchema : retrieveField<S, F>(context, oldRaw, rootSchema, aValue));
     const newPrefixLength = getPrefixLength<S>(newSchema);
     // A multi-select's values are one choice, so no value takes its array's `default` at its position
     const isNewMultiSelect = isMultiSelect<unknown, S, F>(context, newSchema, rootSchema);
@@ -1066,7 +1098,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       const oldRaw = declaredOldRaw === false ? (ANY_ITEM as S) : declaredOldRaw;
       // Resolve refs, dependencies, if/then/else and allOf against the current array, not just a direct `$ref`, so the
       // types read below reflect an items schema whose type is only reachable through one of those keywords (#5250)
-      const newItems = retrieveSchema<unknown, S, F>(context, newRaw, rootSchema, data);
+      const newItems = retrieveField<S, F>(context, newRaw, rootSchema, data);
       // An item a type list allows is read by what it holds, see `sanitizeItem`, so an object one holds is sanitized as
       // an object item is and a `null` it allows stays as it is. An item picked from object constants is one of them as
       // a whole, so it's checked against the options rather than sanitized property by property, which would find no
@@ -1162,7 +1194,7 @@ function sanitizeWithFills<T, S extends StrictRJSFSchema, F extends FormContextT
       // Resolve refs, dependencies, if/then/else and allOf against this item's own value, so a conditional nested inside
       // `items` picks the branch that matches this element rather than the whole array (#5250), the `const` and options
       // a scalar item is checked by included
-      const newItemSchema = retrieveSchema<unknown, S, F>(context, newRaw, rootSchema, aValue);
+      const newItemSchema = retrieveField<S, F>(context, newRaw, rootSchema, aValue);
       // The old item schema, resolved only where something reads it
       let oldItemSchema: S | undefined;
       // An item holding its old `default` takes the new one, as a property does, unless it is an object rendered as

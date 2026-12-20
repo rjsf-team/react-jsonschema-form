@@ -286,6 +286,18 @@ describe("an error on the root is titled by the root's label where the form rend
       ['a'],
       { 'ui:widget': 'textarea' },
     ],
+    [
+      "a type list's object, which keeps its fields while it holds a constant only a branch of its if lists",
+      {
+        type: ['object', 'string'],
+        title: 'Value',
+        properties: { k: { type: 'string' } },
+        maxProperties: 0,
+        if: { required: ['k'] },
+        then: { enum: [{ k: 'a' }] },
+      },
+      { k: 'a' },
+    ],
   ])(
     'takes no title for %s, whose title heads its fields rather than labelling one',
     async (_, schema, initialFormData, uiSchema) => {

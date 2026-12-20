@@ -1,3 +1,4 @@
+import allowsNoValue from '../allowsNoValue.ts';
 import allowsNoValueUntyped from '../allowsNoValueUntyped.ts';
 import canExpand from '../canExpand.ts';
 import {
@@ -25,13 +26,15 @@ import hasSchemaMarker from '../hasSchemaMarker.ts';
 import isConstantOptionList from '../isConstantOptionList.ts';
 import isConstantSelect from '../isConstantSelect.ts';
 import isCustomWidget from '../isCustomWidget.ts';
+import isDecidedByData from '../isDecidedByData.ts';
 import isFormDataAvailable from '../isFormDataAvailable.ts';
 import isObject from '../isObject.ts';
 import isWholeValueSelect from '../isWholeValueSelect.ts';
+import { withoutConstants } from '../keepsOwnFields.ts';
 import mergeSchemas from '../mergeSchemas.ts';
 import { getByPath } from '../pathUtils.ts';
 import rendersOwnFieldBesideOption, { hasOwnContentBesideOptions } from '../rendersOwnFieldBesideOption.ts';
-import resolveUiSchema, { definitionRef, mergeOptionDefinitions } from '../resolveUiSchema.ts';
+import resolveUiSchema, { definitionRefs, mergeOptionDefinitions } from '../resolveUiSchema.ts';
 import { isOptionalDataControlsType } from '../shouldRenderOptionalField.ts';
 import type {
   ErrorSchema,
@@ -52,6 +55,7 @@ import { getPrefixLength } from './getItemSchema.ts';
 import { emptySchema, optionSchemaOf } from './graph/mergePlan.ts';
 import isFilesArray from './isFilesArray.ts';
 import isMultiSelect from './isMultiSelect.ts';
+import keepsOwnFieldsIn from './keepsOwnFieldsIn.ts';
 import retrieveSchema, { expandRefCycle, getValidationTarget, withOptionExtraKeys } from './retrieveSchema.ts';
 
 /** The schema and uiSchema of the `anyOf`/`oneOf` branch that applies to a node, the option shown, and, for an object
@@ -100,7 +104,7 @@ function resolveSelectedBranch<T, S extends StrictRJSFSchema, F extends FormCont
     : shown.index;
   const option = index >= 0 ? shownOptions[index] : empty;
   const optionsUiSchema = mergeOptionDefinitions<T, S, F>(
-    options.map(definitionRef),
+    options.map(definitionRefs),
     renderedOptionsUiSchema<T, S, F>(uiSchema, schema, rootSchema) ?? [],
     ctx,
   );
@@ -183,6 +187,14 @@ function shownFieldType<T, S extends StrictRJSFSchema, F extends FormContextType
     fallbackTypeAt<T, S, F>(ctx, path, schema, uiSchema, formData, depth) ??
     getFieldTypeForUiSchema<T, S, F>(schema, uiSchema, ctx.schemaContext.widgets, formData)
   );
+}
+
+/** Whether `SchemaField` renders nothing for a field holding no value whose retrieved schema is `retrieved`: one that
+ * allows no value with no type of its own, or one whose data didn't decide it, which allows none whatever it holds. A
+ * `ui:required` there reports nothing, since there is nothing to fill in
+ */
+function rendersNothingEmpty<S extends StrictRJSFSchema>(retrieved: S): boolean {
+  return allowsNoValue<S>(retrieved) && (allowsNoValueUntyped<S>(retrieved) || !isDecidedByData<S>(retrieved));
 }
 
 /** Whether the field renders something the user can answer it with: not a `null`, which has no control, nor a schema with
@@ -314,7 +326,7 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
     path.length > 0 &&
     formData === undefined &&
     !(required && parentPresent) &&
-    !allowsNoValueUntyped<S>(retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true))
+    !rendersNothingEmpty<S>(retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true))
   ) {
     // Worded exactly as AJV words its own `required` failures, so a ui:required error is indistinguishable from a
     // schema-required one in the error list and in any `ui:help`/ErrorList rendering built around that text. Skipped
@@ -331,10 +343,13 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
   // turn flags a recursive $ref as `SchemaField` sees it, one level at a time. Resolving the oneOf/anyOf options too,
   // each for the data as `SchemaField` retrieves them, gives `resolveSelectedBranch()` an option's `properties` rather
   // than its `$ref`
-  const resolvedSchema = retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true);
-  if (path.length > 0 && formData === undefined && allowsNoValueUntyped<S>(resolvedSchema)) {
+  const retrievedSchema = retrieveSchema<unknown, S, F>(schemaContext, schema, rootSchema, formData, true);
+  if (path.length > 0 && formData === undefined && rendersNothingEmpty<S>(retrievedSchema)) {
     return;
   }
+  const resolvedSchema = keepsOwnFieldsIn<S, F>(schemaContext, retrievedSchema, rootSchema, formData)
+    ? withoutConstants<S>(retrievedSchema)
+    : retrievedSchema;
   // A select over object or array constants renders one control for its whole value, with no fields beneath it
   if (isWholeValueSelect<S>(resolvedSchema)) {
     return;

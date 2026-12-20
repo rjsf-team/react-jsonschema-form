@@ -2,8 +2,10 @@ import {
   ADDITIONAL_PROPERTIES_KEY,
   ADDITIONAL_PROPERTY_FLAG,
   ALL_OF_KEY,
+  allowsNoValueUntyped,
   ANY_OF_KEY,
   CONST_KEY,
+  constIsDataReference,
   constrainsAlikeAsideDefault,
   deepEquals,
   DEFAULT_KEY,
@@ -65,6 +67,13 @@ import type {
 } from '@rjsf/utils';
 
 import { copyAlongPath, getAt, isPathPrefix } from './dataPaths.ts';
+import {
+  allowsValueWithoutOwn,
+  declaresProperty,
+  ownValueRejectedAt,
+  propertyAllowsNoValue,
+  withoutBranchConstants,
+} from './fields/fieldWidgetUtils.ts';
 import type { FieldEdit, SwitchedFrom } from './formState.ts';
 import { clearsIn, emptyValue } from './keepClears.ts';
 import { moveOfItems } from './keyMove.ts';
@@ -309,6 +318,72 @@ export interface FieldTree<T, S extends StrictRJSFSchema, F extends FormContextT
   uiSchema?: UiSchema<T, S, F>;
   /** The fields the app registers for the tree to be rendered with, which the new tree is judged by */
   fields?: RegistryFieldsType<T, S, F>;
+  /** Whether the tree renders a field with no type of its own through the fallback UI, see `Form`'s prop */
+  useFallbackUiForUnsupportedType?: boolean;
+}
+
+/** Whether the property `key` of the object `parent` holding `value`, whose schema `declared` allows no value for the
+ * value it holds, still renders, as `SchemaField`'s `rendersNoField()` decides, so its value is kept: where its own
+ * value is the cause. A typed property then renders its control, where `omitExtraData()` keeps its value. One with no
+ * type of its own renders only through its `ui:field`, a field the app registers or the fallback UI, which
+ * `omitExtraData()` can't see
+ */
+function stillRenders<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { schemaUtils, newTree }: TreeContext<T, S, F>,
+  parent: S,
+  value: Record<string, unknown>,
+  key: string,
+  declared: S,
+  rendersOwnField: () => boolean,
+): boolean {
+  const data = asFieldValue<T>(value);
+  if (Object.hasOwn(Object(schemaUtils.omitExtraData(parent, data)), key)) {
+    return true;
+  }
+  const retrieved = schemaUtils.retrieveSchema(declared, asFieldValue<T>(value[key]));
+  return (
+    allowsNoValueUntyped<S>(retrieved) &&
+    (Boolean(newTree.useFallbackUiForUnsupportedType || newTree.fields?.FallbackField) || rendersOwnField()) &&
+    (allowsValueWithoutOwn<T, S, F>(schemaUtils, declared) ||
+      ownValueRejectedAt<T, S, F>(schemaUtils, schemaUtils.retrieveSchema(parent, data), data, key))
+  );
+}
+
+/** Whether the property `key` of an object rendered with `layers` and `uiSchema` is rendered by a field of the app's
+ * own, as `ObjectField` renders it: with the object's own entry where the object declares the property itself, beside
+ * any option it shows, and with the shown option's entry where only the option declares it. True where a field of the
+ * app's own renders the object or the option, which renders all it holds
+ */
+function rendersOwnPropertyField<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { newTree, schemaUtils }: TreeContext<T, S, F>,
+  layers: readonly S[],
+  value: unknown,
+  shown: ReadonlyMap<string, number>,
+  uiSchema: GenericObjectType | undefined,
+  key: string,
+  declared: S,
+): boolean {
+  if (namesOwnField<T, S, F>(newTree, uiSchema, layers)) {
+    return true;
+  }
+  let container = uiSchema;
+  if (layers.length > 1 && !declaresProperty<S>(layers[0].properties ?? {}, key)) {
+    const optionUiSchema = shownOptionUiSchemaOf<T, S, F>(schemaUtils, layers, value, shown, uiSchema);
+    if (namesOwnField<T, S, F>(newTree, optionUiSchema, layers.slice(1))) {
+      return true;
+    }
+    container = optionUiSchema ?? uiSchema;
+  }
+  const entry: unknown = container?.[key];
+  // The walk holds uiSchemas as plain objects, so an entry is a uiSchema by where it sits, as in `soleUiSchemaOf()`.
+  // A non-object entry is no entry, as `SchemaField` reads it, and is resolved like one, since a `ui:definitions` entry
+  // the property's `$ref` names can name its field
+  const reached = isObject(entry) ? (entry as UiSchema<T, S, F>) : undefined;
+  const resolved = resolveUiSchema<T, S, F>(declared, reached, {
+    rootSchema: schemaUtils.getRootSchema(),
+    uiSchemaDefinitions: newTree.uiSchema?.[UI_DEFINITIONS_KEY],
+  });
+  return namesOwnField<T, S, F>(newTree, resolved, [declared]);
 }
 
 /** Whether `path` is the edited path or one of its ancestors */
@@ -423,7 +498,13 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
     }
     schema = expandRefCycle<S>(schema, rootSchema);
   }
-  const view = retrieved ?? schemaUtils.retrieveSchema(schema, data);
+  // An object or array that keeps its own fields is edited through them, so the constants the data's branch lists judge
+  // no value: a key typed on the way to a listed one would drop the others
+  const view = withoutBranchConstants<T, S, F>(
+    retrieved ?? schemaUtils.retrieveSchema(schema, data),
+    schemaUtils,
+    data,
+  );
   const options = retrievedOptionsOf<T, S, F>(schemaUtils, view, data);
   if (!options) {
     return [view];
@@ -446,17 +527,20 @@ function layersOf<T, S extends StrictRJSFSchema, F extends FormContextType>(
     return [view];
   }
   const own = rendersOwnFieldBesideOption<S>(view, options[index])
-    ? schemaUtils.retrieveSchema(schema, data, false, index)
+    ? withoutBranchConstants<T, S, F>(schemaUtils.retrieveSchema(schema, data, false, index), schemaUtils, data)
     : view;
   const optionSchema = getRenderedOptionSchema<S>(view, options[index]);
   return [own, ...layersOf(ctx, schemaUtils, uiState, optionSchema, value, path, shown)];
 }
 
 /** The innermost layer's `keyword`, which is the one the value is rendered under */
-function keywordOf<S extends StrictRJSFSchema>(layers: readonly S[], keyword: string): unknown {
+function keywordOf<S extends StrictRJSFSchema, K extends keyof StrictRJSFSchema>(
+  layers: readonly S[],
+  keyword: K,
+): S[K] | undefined {
   for (let i = layers.length - 1; i >= 0; i -= 1) {
     if (Object.hasOwn(layers[i], keyword)) {
-      return Reflect.get(layers[i], keyword);
+      return layers[i][keyword];
     }
   }
   return undefined;
@@ -522,7 +606,7 @@ function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknow
   }
   const last = layers[layers.length - 1];
   const options = last && getXxxOfOptions<S>(last)?.options;
-  if (!isConstantOptionList<S>(options)) {
+  if (!isConstantOptionList<S>(options, Object.assign({}, ...layers))) {
     return undefined;
   }
   return options.map((option) => toConstant<S>(option));
@@ -530,9 +614,11 @@ function offeredValues<S extends StrictRJSFSchema>(layers: readonly S[]): unknow
 
 /** What a field's value is judged by: the keywords whose change can make the value one the field no longer holds */
 function constraintsOf<S extends StrictRJSFSchema>(layers: readonly S[], declaredDefault: unknown) {
+  const constant = keywordOf(layers, CONST_KEY);
   return {
     type: typeOf(layers),
-    const: keywordOf(layers, CONST_KEY),
+    // Read as one schema, since `properties` and the like type it as `object` where no layer declares a `type`
+    const: constIsDataReference<S>(Object.assign({}, ...layers)) ? undefined : constant,
     values: offeredValues(layers),
     maxItems: keywordOf(layers, 'maxItems'),
     declaredDefault,
@@ -1072,7 +1158,12 @@ function fieldSchemaOf<S extends StrictRJSFSchema>(layers: readonly S[]): S {
     return layers[0];
   }
   const field: S = { ...layers[layers.length - 1] };
-  for (const keyword of ['type', ADDITIONAL_PROPERTIES_KEY, PATTERN_PROPERTIES_KEY, UNEVALUATED_PROPERTIES_KEY]) {
+  for (const keyword of [
+    'type',
+    ADDITIONAL_PROPERTIES_KEY,
+    PATTERN_PROPERTIES_KEY,
+    UNEVALUATED_PROPERTIES_KEY,
+  ] as const) {
     const value = keywordOf(layers, keyword);
     if (value !== undefined) {
       setOwn(field, keyword, value);
@@ -1367,7 +1458,28 @@ function walk<T, S extends StrictRJSFSchema, F extends FormContextType>(
         const previousValue = valueAt(oldValue, previousKey);
         const fillsAlike = from ? () => false : fillsAlikeBelow;
         const isChildEdited = edited && isEdited(ctx, childPath);
-        if (!isUnchanged(ctx, isChildEdited, oldSchema, newSchema, previousValue, newValue[key], fillsAlike)) {
+        const isChanged = !isUnchanged(
+          ctx,
+          isChildEdited,
+          oldSchema,
+          newSchema,
+          previousValue,
+          newValue[key],
+          fillsAlike,
+        );
+        // A property whose schema now allows no value is hidden, and its value dropped as a `false` property's is,
+        // where `SchemaField` renders nothing for it, see `stillRenders()`
+        if (
+          isChanged &&
+          !isChildEdited &&
+          judgesAt(ctx, childPath, newValue[key], false) &&
+          propertyAllowsNoValue<T, S, F>(ctx.schemaUtils, newSchema, asFieldValue<T>(newValue[key])) &&
+          !stillRenders(ctx, newRaw, newValue, key, newSchema, () =>
+            rendersOwnPropertyField<T, S, F>(ctx, newLayers, newValue, shown, pair.newUiSchema, key, newSchema),
+          )
+        ) {
+          next = DROP;
+        } else if (isChanged) {
           next = walk(
             from?.ctx ?? ctx,
             {

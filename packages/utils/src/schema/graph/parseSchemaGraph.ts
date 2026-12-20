@@ -9,16 +9,32 @@ import {
   JSON_SCHEMA_DRAFT_2020_12,
   EXTRA_KEY_OPTION_KEY,
   EXTRA_KEYS_ELSEWHERE_FLAG,
+  OPTION_VALUES_FLAG,
   PINNED_TYPE_FLAG,
   REF_KEY,
   RJSF_REF_KEY,
   SCHEMA_KEY,
 } from '../../constants.ts';
 import isObject, { isSchemaObject } from '../../isObject.ts';
-import { DECLARED_ABOVE_KEY, JOINED_SCHEMAS_KEY, REF_PAIR_KEY } from '../../schemaMarkers.ts';
-import { isSubschemaKeyword, keywordShape, normalizeUri, resolveUri } from '../../schemaUri.ts';
+import {
+  DECLARED_ABOVE_KEY,
+  JOINED_SCHEMAS_KEY,
+  MERGED_REFS_KEY,
+  OPTION_SOURCES_KEY,
+  REF_PAIR_KEY,
+} from '../../schemaMarkers.ts';
+import {
+  decodeFragment,
+  escapeToken,
+  isSubschemaKeyword,
+  keywordShape,
+  normalizeUri,
+  resolveUri,
+  unescapeToken,
+} from '../../schemaUri.ts';
 import type { RJSFSchema, StrictRJSFSchema } from '../../types.ts';
 import { schemaFrom } from './schemaFrom.ts';
+import { dynamicRefKeys, readFromOutside, WRITTEN_REF_KEY } from './staticRefs.ts';
 
 /** A subschema's handle in a `SchemaGraph`. Plans, ref paths and provenance compare subschemas by it, so two spellings
  * of a `$ref` that reach the same subschema are one target.
@@ -95,6 +111,10 @@ export interface SchemaGraph<S extends StrictRJSFSchema = RJSFSchema> {
   /** The root the graph was parsed from; every pointer is a pointer into it */
   readonly rawRoot: S;
   readonly root: NodeId;
+  /** Whether the root holds a `$dynamicRef` or `$recursiveRef` its draft defines, which the graph resolves nothing by:
+   * `readRootSchema()` returns the schema to parse in its place
+   */
+  readonly holdsDynamicRef: boolean;
   /** The graph this one extends with a schema from outside the root, for a graph `adoptSchema()` returned */
   readonly base?: SchemaGraph<S>;
   /** Whether the root declares draft 2019-09 or 2020-12, under which an `$id` beside a `$ref` starts a resource and
@@ -194,30 +214,14 @@ const NON_CONSTRAINING_KEYS = new Set([
  */
 const PURE_REF_KEYS = new Set([...NON_CONSTRAINING_KEYS].filter((key) => key !== ID_KEY));
 
-function escapeToken(token: string): string {
-  return token.replaceAll('~', '~0').replaceAll('/', '~1');
-}
-
 /** Returns the pointer to the subschema the subschema at `pointer` holds at the unescaped pointer `tokens` */
 export function childPointer(pointer: string, tokens: readonly string[]): string {
   return `${pointer}/${tokens.map(escapeToken).join('/')}`;
 }
 
-function unescapeToken(token: string): string {
-  return token.replaceAll('~1', '/').replaceAll('~0', '~');
-}
-
 /** The key a resource is registered and looked up under: its URI without the fragment, normalized */
 function resourceKey(uri: string): string {
   return normalizeUri(uri.split('#')[0]);
-}
-
-function decodeFragment(fragment: string): string | undefined {
-  try {
-    return decodeURIComponent(fragment);
-  } catch {
-    return undefined;
-  }
 }
 
 /** Returns the string a schema holds under `key`, or `undefined` where it holds none */
@@ -289,6 +293,10 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
    * other `$schema`, as draft-07, reads it as no keyword
    */
   private readonly readsAnchors: boolean;
+  /** The reference keywords the root reads by the path a subschema is reached through, see `dynamicRefKeys()` */
+  private readonly dynamicKeys: readonly string[];
+  private readonly dynamicAnchorKeys: readonly string[];
+  holdsDynamicRef = false;
   private readonly rootBase: string;
   private readonly offset: number;
   private readonly own: SchemaNode<S>[] = [];
@@ -309,6 +317,9 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
   constructor(rawRoot: S, base?: Graph<S>) {
     this.rawRoot = rawRoot;
     this.base = base;
+    const dynamicKeys = dynamicRefKeys(rawRoot);
+    this.dynamicKeys = base === undefined ? dynamicKeys : [];
+    this.dynamicAnchorKeys = dynamicKeys.includes('$dynamicRef') ? ['$dynamicAnchor'] : [];
     // A `$schema` ending in an empty fragment names the same dialect as one without it
     const dialect = stringKeyword(rawRoot, SCHEMA_KEY)?.replace(/#$/, '');
     this.laterDialect = dialect === JSON_SCHEMA_DRAFT_2020_12 || dialect === JSON_SCHEMA_DRAFT_2019_09;
@@ -392,7 +403,9 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
       adopted = key === undefined ? undefined : this.contents.get(key);
       if (adopted === undefined) {
         const overlay = new Graph<S>(this.rawRoot, this);
-        adopted = { graph: overlay, node: overlay.parse(raw, EXTERNAL_POINTER, outerBase).id };
+        // The root `readRootSchema()` returns keeps no `$id` or anchor for a schema from outside it to name
+        const read = readFromOutside<S>(raw, this.rawRoot);
+        adopted = { graph: overlay, node: overlay.parse(read, EXTERNAL_POINTER, outerBase).id };
         if (key !== undefined) {
           this.contents.set(key, adopted);
         }
@@ -550,6 +563,7 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     } else {
       this.register(node, resourceId !== undefined);
     }
+    this.holdsDynamicRef ||= this.dynamicKeys.some((key) => stringKeyword(value, key) !== undefined);
     this.visitChildren(node);
     if (stringKeyword(value, REF_KEY) !== undefined) {
       this.pendingRefs.push(node);
@@ -570,8 +584,11 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
   }
 
   private register(node: ObjectNode<S>, startsResource: boolean): void {
-    const anchor = this.readsAnchors ? stringKeyword(node.raw, '$anchor') : undefined;
-    if (!startsResource && anchor === undefined) {
+    // A `$dynamicAnchor` names its subschema to a `$ref` as an `$anchor` does, under the draft that defines it
+    const anchors = (this.readsAnchors ? ['$anchor', ...this.dynamicAnchorKeys] : []).flatMap(
+      (keyword) => stringKeyword(node.raw, keyword) ?? [],
+    );
+    if (!startsResource && anchors.length === 0) {
       return;
     }
     const key = resourceKey(node.baseUri);
@@ -580,8 +597,10 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     }
     // The first subschema declaring an anchor keeps it, as the first declaring an `$id` keeps the resource, so an
     // anchor a root repeats in equal subschemas names one place whether or not the root shares one object for them
-    if (anchor !== undefined && !this.anchors.has(`${key}#${anchor}`)) {
-      this.anchors.set(`${key}#${anchor}`, node.id);
+    for (const anchor of anchors) {
+      if (!this.anchors.has(`${key}#${anchor}`)) {
+        this.anchors.set(`${key}#${anchor}`, node.id);
+      }
     }
   }
 
@@ -707,9 +726,8 @@ class Graph<S extends StrictRJSFSchema = RJSFSchema> implements SchemaGraph<S> {
     let target = hops.get(from.id)?.id;
     for (;;) {
       if (target === undefined) {
-        const isUnknown = refKey !== '' && this.resourceOf(refKey) === undefined;
         return {
-          reason: isUnknown ? 'unknown-resource' : 'dangling',
+          reason: refKey === '' || this.resourceOf(refKey) ? 'dangling' : 'unknown-resource',
           message: `Could not find a definition for ${ref}.`,
         };
       }
@@ -838,6 +856,10 @@ const MARKERS: readonly symbol[] = [
   DECLARED_ABOVE_KEY,
   JOINED_SCHEMAS_KEY,
   REF_PAIR_KEY,
+  OPTION_SOURCES_KEY,
+  MERGED_REFS_KEY,
+  WRITTEN_REF_KEY,
+  OPTION_VALUES_FLAG,
 ];
 
 /** The key of a primitive in a `contentKey()`, apart from a string, which is quoted there to set it apart from these;

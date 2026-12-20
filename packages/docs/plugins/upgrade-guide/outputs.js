@@ -8,7 +8,16 @@ const path = require('node:path');
 const { linkKind, localMarkdownFile } = require('./entries.js');
 const { andList, codeList, codes, demoteHeadings, mapLinks } = require('./markdown.js');
 const { appliesToPackage } = require('./resolve.js');
-const { AFFECTS, ALWAYS_PACKAGES, EVERY_USER_USE, SCHEMA, USES, byHeading } = require('./vocabulary.js');
+const {
+  AFFECTS,
+  ALWAYS_PACKAGES,
+  BASELINE_RULE,
+  CODEMOD_RULE,
+  EVERY_USER_USE,
+  SCHEMA,
+  USES,
+  byHeading,
+} = require('./vocabulary.js');
 
 /** How a reader or agent decides from its frontmatter whether an entry applies. */
 const APPLIES_RULE = `First list the \`uses\` and \`schema\` values your project doesn't have, leaving out any you can't rule out. An entry applies to you unless one of these holds: your package.json has none of its \`packages\` (\`*\` is every \`@rjsf/*\` package, and every user has ${andList(
@@ -18,9 +27,6 @@ const APPLIES_RULE = `First list the \`uses\` and \`schema\` values your project
 /** Where the sections come from and the order to work through them. */
 const ORDER_RULE =
   'Work through the sections in order. Each entry is listed under the heading of its first `affects` value, or under Deprecations when it has `deprecated: true`.';
-
-const CODEMOD_RULE =
-  "An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it; the codemod, `@rjsf/codemod`, isn't published yet.";
 
 /**
  * @typedef {import('./resolve.js').ResolvedVersion} ResolvedVersion
@@ -75,7 +81,7 @@ function renderLlmsTxt(version, site) {
   const lines = [
     `# react-jsonschema-form ${version.name} upgrade guide`,
     '',
-    `> Every breaking change in react-jsonschema-form ${version.name}, one Markdown entry per action to take. ${APPLIES_RULE} ${ORDER_RULE}`,
+    `> Every breaking change in react-jsonschema-form ${version.name}, one Markdown entry per action to take. ${BASELINE_RULE} ${APPLIES_RULE} ${ORDER_RULE}`,
     '',
     `Each entry's frontmatter has \`packages\`, \`uses\`, \`schema\` (left out or empty, shown as \`any\` below, when the change doesn't depend on your schema), \`affects\` (what the change touches in your app, most important first) and, for something that still works in ${version.name} and goes in a later major version, \`deprecated: true\`. An entry whose v6 code RJSF can recognize at run time has \`warning\`, the IDs of the console warnings it logs; \`setWarningOptions({ throwOn: ['migration'] })\` from \`@rjsf/utils\`, called in a test setup file or a development entry point, makes each of them throw an \`RJSFWarningError\` with that \`id\`. ${CODEMOD_RULE} Its body has a \`## Detect\` section (what to search your code for), \`## Change\` (what to do) and \`## Verify\` (what passing looks like). People filter the same entries at ${absolute(site, version.page)}.`,
     '',
@@ -171,7 +177,7 @@ function renderCombined(version, packageId, entries, site) {
       ];
   lines.push(
     '',
-    `${APPLIES_RULE} ${ORDER_RULE} ${CODEMOD_RULE} The index of every entry and combined file is ${absolute(site, `${version.route}llms.txt`)}.`,
+    `${BASELINE_RULE} ${APPLIES_RULE} ${ORDER_RULE} ${CODEMOD_RULE} The index of every entry and combined file is ${absolute(site, `${version.route}llms.txt`)}.`,
   );
   for (const { heading, entries: listed } of byHeading(entries)) {
     lines.push('', `## ${heading.heading}`, '', heading.line);

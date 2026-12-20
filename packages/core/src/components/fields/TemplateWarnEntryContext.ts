@@ -109,6 +109,14 @@ export function definitionRecordOf(uiSchema: unknown): DefinitionRecord | undefi
   return isObject(record) && typeof record.ref === 'string' ? (record as DefinitionRecord) : undefined;
 }
 
+/** Returns the origin `record` gives an entry at the place `at` describes, above it those of the other definitions merged
+ * under the same entry, as for an option merged from options naming a `$ref` each
+ */
+function originOf(record: DefinitionRecord, at: Omit<DefinitionOrigin, keyof DefinitionRecord>): DefinitionOrigin {
+  const above = definitionRecordOf(record.local);
+  return { ...record, ...at, ...(above && { parent: originOf(above, at) }) };
+}
+
 /** Keeps the record `resolveUiSchema()` recorded while its parts stay the same, since it records afresh whenever it runs
  * again for the same entries and the entries built from it are provided to everything below
  *
@@ -344,12 +352,11 @@ export function templateWarnEntry(
   const optionSteps = entryAbove?.optionSteps;
   const originAbove = entryAbove?.definitionOrigin;
   const definitionOrigin = definitionRecord
-    ? {
-        ...definitionRecord,
+    ? originOf(definitionRecord, {
         depth: fieldPathToList(fieldPath).length,
         parent: originAbove,
         stepsBefore: optionSteps?.length ?? 0,
-      }
+      })
     : originAbove;
   const localLabel = anchor ? anchoredTo(localAnchorOf(anchor)) : plainLabel;
   const label = keyedLabel(
@@ -450,7 +457,7 @@ export function optionWarnEntry(
   // The option's own entry, and the definition of its `$ref` merged under it, sit below this step
   const optionSteps = [...(entry.optionSteps ?? []), { depth, keyword: xxxOfKey, index: selectedOption }];
   const definitionOrigin = definitionRecord
-    ? { ...definitionRecord, depth, parent: entry.definitionOrigin, stepsBefore: optionSteps.length }
+    ? originOf(definitionRecord, { depth, parent: entry.definitionOrigin, stepsBefore: optionSteps.length })
     : entry.definitionOrigin;
   const label = keyedLabel(
     fallbackLabel,

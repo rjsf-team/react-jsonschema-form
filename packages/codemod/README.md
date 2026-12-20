@@ -1,15 +1,25 @@
 # @rjsf/codemod
 
-Codemods for upgrading an app to react-jsonschema-form v7. The plan and its progress are in
-[#6067](https://github.com/rjsf-team/react-jsonschema-form/issues/6067).
+Upgrades an app from react-jsonschema-form v6 to v7, so less of the upgrade is done by hand.
 
-The codemod rewrites or reports v6 code that entries of the
-[v7 upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide)
-describe. Run it on a Node version v7 supports, `^22.18.0 || ^24.11.0 || >=26.0.0`, whatever the app itself runs on: the
-command stops on any other. It edits files in place, so commit or stash your changes first:
+The [v7 upgrade guide](https://rjsf-team.github.io/react-jsonschema-form/docs/migration-guides/v7.x%20upgrade%20guide)
+lists every breaking change. This package's command reads your code and makes the changes the guide describes wherever
+it can do so safely: imports, props, function signatures, uiSchema keys, `@rjsf/*` versions in `package.json` and, if you
+ask, CSS class names. Where it finds v6 code it can't change safely, it leaves the code alone and lists it in a report,
+with the guide entry that says what to do. An [agent skill](#the-upgrade-skill) then works through the rest with you.
+
+## Running it
+
+Run it on a Node version v7 supports, `^22.18.0 || ^24.11.0 || >=26.0.0`, whatever the app itself runs on: the command
+stops on any other. It edits files in place, so commit or stash your changes first:
 
 ```sh
-npx @rjsf/codemod@next v7 src/                   # run every transform
+npx @rjsf/codemod@next v7 src/
+```
+
+Then review the diff and work through the report. These options change what a run does:
+
+```sh
 npx @rjsf/codemod@next v7 src/ --only form-props # a finding another transform owns is left to it
 npx @rjsf/codemod@next v7 src/ --dry             # report only, change nothing
 npx @rjsf/codemod@next v7 src/ --form AppForm    # also treat <AppForm> as a Form
@@ -19,11 +29,24 @@ npx @rjsf/codemod@next v7 src/ --css src/styles  # also rename core's marker cla
 npx @rjsf/codemod@next v7 src/ --report up.json  # add to the report an earlier run left in this file
 ```
 
-Every fix and flag goes into `rjsf-v7-report.json` in the directory it is run from, with its line in the file as it
-was before the run. A `flagged` or `possible` entry names the ID of a v7 run-time warning where the codemod can tell the
-code sets it off; a missing ID doesn't mean no warning fires. When a run leaves any such entry, the report's
-`runtimeCheck` gives the `setWarningOptions()` line that makes v7's migration warnings throw, which the command prints
-too; add it to a test setup file or a development entry point yourself.
+A directory's `node_modules`, dot-directories and symlinked directories are skipped; pass a symlink's target to include
+it.
+
+## The report
+
+Every change and finding goes into `rjsf-v7-report.json` in the directory the command runs from, with its line in the
+file as it was before the run, the guide entry it belongs to and one of three statuses:
+
+- `fixed`: the codemod made the change.
+- `flagged`: it found v6 code it can't change safely, and left it for you.
+- `possible`: the code may be what the entry describes, but the file alone can't tell, so it left it for you to check.
+
+A `flagged` or `possible` entry names the ID of a v7 run-time warning where the codemod can tell the code sets it off; a
+missing ID doesn't mean no warning fires. When a run leaves any such entry, the report's `runtimeCheck` gives the
+`setWarningOptions()` line that makes v7's migration warnings throw, which the command prints too; add it to a test setup
+file or a development entry point yourself.
+
+## Running it more than once
 
 Each run overwrites `rjsf-v7-report.json`. To run more than once, as with `--form` after the first run names a form,
 pass the same `--report <file>` every time, from the same directory, since the report's paths are relative to it. The
@@ -45,9 +68,6 @@ a time: two at once lose the entries of one.
   so its other entries stay under the old name too; ignore those.
 - After restoring a file to its v6 code, start a report under another name, or each of its fixes is listed twice. A new
   report has no `--form` names yet, so pass them all again.
-
-A directory's `node_modules`,
-dot-directories and symlinked directories are skipped; pass a symlink's target to include it.
 
 ## Comparing what v6 and v7 compute for a schema
 
@@ -79,12 +99,21 @@ In Claude Code, install it as a plugin, and run it with `/rjsf-upgrade:rjsf-v7-u
 /plugin install rjsf-upgrade --marketplace rjsf-team/react-jsonschema-form
 ```
 
+In Codex, install the same plugin, and run it by naming it, e.g. `$rjsf-upgrade:rjsf-v7-upgrade`:
+
+```
+codex plugin marketplace add rjsf-team/react-jsonschema-form --sparse .claude-plugin
+codex plugin add rjsf-upgrade@rjsf
+```
+
 Point any other agent at the installed files, or at
 `https://unpkg.com/@rjsf/codemod@next/skills/rjsf-v7-upgrade/SKILL.md`.
 
 The plugin is this package: `.claude-plugin/plugin.json` describes it, and `.claude-plugin/marketplace.json` at the root
-of the repository lists it from npm. `plugin.json` has no `version` on purpose. A release doesn't update one there, and
-Claude Code keeps the copy it has while that version stays the same.
+of the repository lists it from npm. Codex reads both files too. `plugin.json` has no `version` on purpose. A release
+doesn't update one there, and Claude Code keeps the copy it has while that version stays the same. Codex keeps its copy
+until `codex plugin add rjsf-upgrade@rjsf` runs again, and keeps its copy of the marketplace file until
+`codex plugin marketplace upgrade rjsf` runs.
 
 ## How it is built
 
@@ -101,6 +130,9 @@ Claude Code keeps the copy it has while that version stays the same.
   nodes with [jscodeshift](https://github.com/facebook/jscodeshift) and changes the source text at their offsets
   through `edits`, so everything it doesn't change keeps its formatting and comments. The file is parsed again after
   each transform, and one whose edits don't parse is reported and left as it was.
+- After the last source transform, a last pass removes the `@rjsf` imports the run stopped reading, such as `Form` once
+  `useRef<Form>` is `useRef<FormRef<any>>`, and only those, so an import the file already left unused stays. It reports
+  no entry: an import it removes went with the rewrite that stopped reading it.
 - A source transform only rewrites what it can trace to an `@rjsf/*` import in the same file, or to a component named with
   `--form`. What it recognises and can't rewrite safely it reports as `flagged`, and leaves alone. It reports as `possible`, and leaves alone, code that may be what the entry describes where this file can't tell: it matched a name only, it can't read a value, or the schema or another file decides. Its own output is left alone too, so a second run changes
   nothing.
@@ -125,7 +157,7 @@ Claude Code keeps the copy it has while that version stays the same.
   package's own version, in the dependencies and in top-level `overrides`, `resolutions` and `pnpm.overrides` pins,
   and reports each raise as `fixed`. It leaves the packages v6 removed, which have no v7. It reports a pin it can't
   raise, nested or behind a glob or selector, a `catalog:` spec, whose range is in `pnpm-workspace.yaml`, a pin in
-  that file's `overrides`, an `npm:` alias, a Yarn `patch:` and a pnpm or Bun `patchedDependencies` key naming a v6 version and a pnpm override under a v6 `@rjsf` parent as `possible`. It flags the React, `@types/react`, antd, MUI and
+  that file's `overrides`, an `npm:` alias, a Yarn `patch:` and a pnpm or Bun `patchedDependencies` key naming a v6 version and a pnpm override under a v6 `@rjsf` parent as `possible`. It reports an exact pin on a 6.x before 6.11.1, such as `6.3.0` or `6.0.0-beta.10`, as `possible` too, once a file, beside raising it, since the guide starts from 6.11.1. It flags the React, `@types/react`, antd, MUI and
   Mantine ranges and the Node versions below what v7 needs, without raising them, since each is an upgrade of its own;
   the `@rjsf` peers v7 added or dropped; the `dist/` paths v7 doesn't publish; and a v6 UMD script.
 - `css-classes` runs only on the `.css`, `.scss` and `.less` files under the paths `--css` names, never on source,

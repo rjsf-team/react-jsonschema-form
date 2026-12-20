@@ -5,6 +5,7 @@ import {
   ANY_OF_KEY,
   besideOptionsId,
   expandRefCycle,
+  fieldPathEndsWithIndex,
   fieldPathToList,
   getDeprecatedHandling,
   getDescribedControlAttributes,
@@ -20,6 +21,7 @@ import {
   getTemplates,
   getUiOptions,
   getUnionTypes,
+  getWidgetType,
   getXxxOfKey,
   GUESSED_TYPE_FLAG,
   hasOwnContentBesideOptions,
@@ -27,16 +29,19 @@ import {
   hasWidget,
   isComponentType,
   isConstant,
+  isDecidedByData,
   isConstantOptionList,
   isFormDataAvailable,
   isLabelledByTemplate,
   isSchemaObject,
+  keepsOwnFields,
   logOnce,
   omitConsumedStyling,
   ONE_OF_KEY,
   optionsList,
   renderedOptionsUiSchema,
   rendersOwnFieldBesideOption,
+  resolveDefaultWidget,
   resolveUiSchema,
   resolveWidget,
   RJSF_REF_CYCLE_KEY,
@@ -76,6 +81,7 @@ import type { SchemaTypeName } from '../schemaTypeName.ts';
 import { retrievedOptionsOf, shownOption as pickShownOption } from '../uiState.ts';
 import type { UiState } from '../uiState.ts';
 import UiStateContext from '../UiStateContext.ts';
+import { readBooleanOptions } from './BooleanField.tsx';
 import FallbackField, { fallbackUiType } from './FallbackField.tsx';
 import getFieldWidget, {
   booleanListsConstantOptions,
@@ -85,8 +91,13 @@ import getFieldWidget, {
   getFieldErrorProps,
   getSelectSchemaInfo,
   getTemplateParts,
+  HELD_CONTAINER,
+  allowsNoValue,
   allowsValueWithoutOwn,
+  keepsOwnRejectedValue,
+  namesSelectOrRadio,
   withoutAdditionalFlag,
+  withoutBranchConstants,
   withoutDescribers,
   withoutOwnDrawing,
   withoutOwnParts,
@@ -107,6 +118,7 @@ import { useSelectorsAbove } from './SelectorsAboveContext.ts';
 import ShownOptionContext from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { definitionRecordOf, useTemplateWarnEntry } from './TemplateWarnEntryContext.ts';
 import type { DefinitionRecord, TemplateWarnEntry } from './TemplateWarnEntryContext.ts';
+import { readListedOptions } from './useListedOptions.ts';
 import useSchemaFieldPresentation from './useSchemaFieldPresentation.ts';
 import type { ShownOptionField } from './useSchemaFieldPresentation.ts';
 import WrittenSchemaContext from './WrittenSchemaContext.ts';
@@ -266,7 +278,7 @@ function warnOfUnshownOptionLabels<
       const showsOverEnum = listsOptions && Boolean(schema.enum?.length);
       // Dropping the keyword shows the `enum` only when the other keyword wouldn't take its place with constants
       const nextKey = getXxxOfKey<S>({ ...schema, [keyword]: undefined });
-      const enumBehind = !nextKey || !isConstantOptionList<S>(schema[nextKey]);
+      const enumBehind = !nextKey || !isConstantOptionList<S>(schema[nextKey], schema);
       const source = showsOverEnum
         ? `it shows its constant \`${keyword}\` options rather than its \`enum\``
         : `its options come from its constant \`${keyword}\``;
@@ -385,6 +397,8 @@ interface FieldWidgetPlan<T, S extends StrictRJSFSchema, F extends FormContextTy
   definitionRecord: DefinitionRecord | undefined;
   /** Whether the resolver ordered the `uiSchema`'s entries for a select of constants */
   entriesOrdered: boolean;
+  /** Whether the field holds an object or an array */
+  holdsContainer: boolean;
 }
 
 /** Creates the function a field's widget and `deprecatedHandling` are resolved by, from the props its `SchemaField` is
@@ -479,13 +493,19 @@ function createFieldWidgetResolver<
         )
       : (uiField?.uiSchema ?? ownUiSchema);
     const widgetUiSchema = writeBackWidget(resolvedUiSchema, inferWidget(selectSchemaInfo, resolvedUiSchema), fields);
+    const typeOfField = (value?: unknown) =>
+      getFieldTypeForUiSchema<T, S, F>(
+        withoutBranchConstants<T, S, F>(selectSchemaInfo.schema, schemaUtils, value),
+        widgetUiSchema,
+        registry.widgets,
+        value,
+      );
     // The value is a container kept in its own field, for which another type's widget means nothing, and `ArrayField`
     // would render it in place of the items. A field written for the schema reads its `uiSchema` as given
     const widgetIsAnotherTypes =
       !isWrittenField<T, S, F>(uiField?.namedField, fields) &&
       Array.isArray(selectSchemaInfo.schema.type) &&
-      getFieldTypeForUiSchema<T, S, F>(selectSchemaInfo.schema, widgetUiSchema, registry.widgets, formData) !==
-        getFieldTypeForUiSchema<T, S, F>(selectSchemaInfo.schema, widgetUiSchema, registry.widgets);
+      typeOfField(formData) !== typeOfField();
     const uiSchema = widgetIsAnotherTypes ? dropWidget(widgetUiSchema) : widgetUiSchema;
     const ownUiOptions = readOwnUiOptions(uiSchema);
     const uiOptions = overGlobalUiOptions(globalUiOptions, ownUiOptions);
@@ -502,6 +522,7 @@ function createFieldWidgetResolver<
       hidden,
       definitionRecord,
       entriesOrdered,
+      holdsContainer: typeof formData === 'object' && formData !== null,
     };
   };
   return { resolve, resolveOwnUiSchema };
@@ -590,9 +611,10 @@ export function createSchemaFieldRenderedAs<
       uiField: FieldWidgetPlan<T, S, F>['uiField'],
       uiSchema: FieldWidgetPlan<T, S, F>['uiSchema'],
       ownUiOptions: FieldWidgetPlan<T, S, F>['ownUiOptions'],
+      holdsContainer: boolean,
       registry: Registry<T, S, F>,
     ): { rendering: ObjectFieldPropertyRendering; rendersOption: boolean } => {
-      const plan = planFieldComponent<T, S, F>({ selectSchemaInfo, uiField, ownUiOptions }, registry);
+      const plan = planFieldComponent<T, S, F>({ selectSchemaInfo, uiField, ownUiOptions, holdsContainer }, registry);
       const widget = plan && getFieldWidget<T, S, F>(plan.FieldComponent, selectSchemaInfo.schema, uiSchema, registry);
       return {
         rendering: renderingOf<T, S, F>(plan, uiField, widget, ownUiOptions),
@@ -641,6 +663,7 @@ export function createSchemaFieldRenderedAs<
       resolved.uiField,
       resolved.uiSchema,
       resolved.ownUiOptions,
+      resolved.holdsContainer,
       registry,
     );
     const { schema: shownSchema, xxxOfKey } = selectSchemaInfo;
@@ -729,6 +752,7 @@ function getFieldComponent<
   xxxOfKey: typeof ANY_OF_KEY | typeof ONE_OF_KEY | undefined,
   isSelectSchema: boolean,
   hasConstantOptions: boolean,
+  holdsContainer: boolean,
 ): {
   FieldComponent: Field<T, S, F>;
   fieldType: string | undefined;
@@ -743,6 +767,30 @@ function getFieldComponent<
 } {
   const { widget } = uiOptions;
   const { fields, globalFormOptions } = registry;
+  const isUnion = getUnionTypes<S>(schema) !== undefined;
+  const offersOptions = xxxOfKey !== undefined && !isConstantOptionList<S>(schema[xxxOfKey], schema);
+  // A list only the branch the data takes holds comes and goes as the field is typed into, so the field is picked, and an
+  // option selector rendered, as without it: another field or no selector would take the focus from the input
+  const withoutList = isSelectSchema
+    ? { ...schema, enum: undefined, ...(xxxOfKey && !offersOptions && { [xxxOfKey]: undefined }) }
+    : schema;
+  const keepsFields =
+    hasConstantOptions &&
+    keepsOwnFields<T, S, F>(schema, registry.schemaUtils, holdsContainer ? HELD_CONTAINER : undefined);
+  const unlisted = isUnion || offersOptions || keepsFields ? withoutList : schema;
+  // One a `ui:widget` has typed into keeps its type's field, as `StringField` would store the `2` typed into a number's
+  // `text` as a string
+  const isTypedInto =
+    typeof widget === 'string' && !namesSelectOrRadio(widget) && getWidgetType<S>(unlisted, widget) !== undefined;
+  const isListedForData =
+    keepsFields ||
+    (unlisted !== schema &&
+      !(isTypedInto
+        ? registry.schemaUtils.isSelect(schema)
+        : resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions));
+  const fieldSchema = isListedForData ? unlisted : schema;
+  /** Whether the field lists its values whichever it holds, rather than only while its data takes a branch listing some */
+  const isSelectField = isSelectSchema && !isListedForData;
 
   // A select's options pin its value, so a select whose declared type list names several non-null types is rendered
   // by StringField, which keeps each option's value as it is, and one naming a single non-null type by that type's
@@ -751,7 +799,7 @@ function getFieldComponent<
   // that type has the widget it renders with: a `textarea` on a `['null', 'number', 'string']` is rendered by
   // `StringField`, which keeps the `'007'` typed into it as it is rather than casting it to `7` the way `NumberField`
   // would. `getFieldTypeForWidget()` answers both, so `getDisplayLabel()` and the defaults agree with the field
-  const widgetFieldType = getFieldTypeForWidget<S>(schema, widget, registry.widgets);
+  const widgetFieldType = getFieldTypeForWidget<S>(fieldSchema, widget, registry.widgets);
   const type = widgetFieldType ?? '';
 
   // Looked up as an own property, for the reason `lookUpUiField()` looks the `ui:field` up that way: a `type` such
@@ -761,7 +809,25 @@ function getFieldComponent<
   // array constants, spelled as an `enum` or a `oneOf`/`anyOf`, is rendered by the field that renders every other
   // select, while `schema.type` stays as declared. An empty list offers nothing to choose, so the object or array is
   // still edited through its own field
-  if ((type === 'object' || type === 'array') && hasConstantOptions) {
+  // Where only the branches of an `if` list the options, the schema of a field with no data holds none of them, so a
+  // type list is read as a select's here too, and an option selector is left out as it is once a value is picked. One
+  // beside a field with no `type` is kept where its options name types, as no field renders it without them
+  const branchesList =
+    !isSelectSchema &&
+    !isTypedInto &&
+    (isUnion || (offersOptions && componentName !== '')) &&
+    resolveDefaultWidget<T, S, F>(schema, undefined, registry.schemaUtils).enumOptions !== undefined;
+  const isContainerSelect = (type === 'object' || type === 'array') && hasConstantOptions && !keepsFields;
+  if (isContainerSelect || (branchesList && isUnion)) {
+    componentName = 'StringField';
+  }
+  // A select or radios named for such a list offer the values a branch lists, which `NumberField` would cast: `'007'` to
+  // `7`. An alias the form registers a widget of its own under keeps its type's field, see `getFieldTypeForWidget()`
+  const picksListedValue =
+    widget === 'SelectWidget' ||
+    widget === 'RadioWidget' ||
+    ((widget === 'select' || widget === 'radio') && !Object.hasOwn(registry.widgets, widget));
+  if (componentName === 'NumberField' && picksListedValue && isUnion) {
     componentName = 'StringField';
   }
   // A schema that allows more than one type, or whose type was guessed from the form data of an `additionalProperties`
@@ -782,16 +848,38 @@ function getFieldComponent<
   // to handle, so the widget renders within it for the chosen one
   const hasGuessedType = hasSchemaMarker(schema, GUESSED_TYPE_FLAG);
   const isNamedWidget = !widget || typeof widget === 'string';
-  const mayDivert = globalFormOptions.useFallbackUiForUnsupportedType && !isSelectSchema;
+  // A select or radios named for a list offer the values of one branch too, which the value field for a pinned type,
+  // whose schema holds no `if`, can't read. A schema no data decides has no branch to list any
+  const offersListed = () =>
+    isUnion &&
+    namesSelectOrRadio(widget) &&
+    (componentName === 'StringField' || componentName === 'BooleanField') &&
+    isDecidedByData<S>(schema) &&
+    readListedOptions<T, S, F>(
+      schema,
+      undefined,
+      undefined,
+      registry,
+      undefined,
+      // As `BooleanField` reads them, which a branch that can't be resolved doesn't keep from rendering
+      componentName === 'BooleanField'
+        ? (each, eachUiSchema) => readBooleanOptions<T, S, F>(each, eachUiSchema, registry)
+        : undefined,
+    ) !== undefined;
+  const mayDivert =
+    globalFormOptions.useFallbackUiForUnsupportedType && !isSelectField && !branchesList && !offersListed();
   const optionsTakeOverSelector =
     mayDivert &&
     optionsTakeOverTypeSelector<T, S, F>(schema, registry.schemaUtils, namedField === fields.FallbackField);
+  // A `const` only the branch the data takes gives comes and goes as a list does, so only one the field holds with no
+  // data pins its value
+  const pinsValue = () => isConstant<S>(fieldSchema) && isConstant<S>(registry.schemaUtils.retrieveSchema(schema));
   const isDivertedToFallbackUi =
     mayDivert &&
     (isNamedWidget || hasGuessedType) &&
-    !schema.enum &&
-    !isConstant<S>(schema) &&
-    ((getUnionTypes<S>(schema) !== undefined && !optionsTakeOverSelector) || hasGuessedType);
+    !fieldSchema.enum &&
+    !pinsValue() &&
+    ((isUnion && !optionsTakeOverSelector) || hasGuessedType);
   if (isDivertedToFallbackUi) {
     componentName = 'FallbackField';
   }
@@ -827,7 +915,10 @@ function getFieldComponent<
   /** An `anyOf`/`oneOf` that represents a select is rendered by the field for the schema's type as one control, rather
    * than by an option selector
    */
-  const rendersOptionSelector = xxxOfKey !== undefined && !isSelectSchema && !optionsGiveWayToField;
+  const rendersOptionSelector =
+    xxxOfKey !== undefined &&
+    (isSelectSchema ? offersOptions && isListedForData : !branchesList) &&
+    !optionsGiveWayToField;
   /** The types the schema says its value has, read only where the answer can matter — the two flags are what the one
    * reader below already requires, so they keep `getSchemaOwnTypes()` off the path of every ordinary union in every
    * form without the opt-in
@@ -908,7 +999,8 @@ function planFieldComponent<T, S extends StrictRJSFSchema, F extends FormContext
     selectSchemaInfo,
     uiField,
     ownUiOptions,
-  }: Pick<FieldWidgetPlan<T, S, F>, 'selectSchemaInfo' | 'uiField' | 'ownUiOptions'>,
+    holdsContainer,
+  }: Pick<FieldWidgetPlan<T, S, F>, 'selectSchemaInfo' | 'uiField' | 'ownUiOptions' | 'holdsContainer'>,
   registry: Registry<T, S, F>,
 ) {
   if (!uiField) {
@@ -925,6 +1017,7 @@ function planFieldComponent<T, S extends StrictRJSFSchema, F extends FormContext
     xxxOfKey,
     isSelectSchema,
     hasConstantOptions,
+    holdsContainer,
   );
 }
 
@@ -992,9 +1085,10 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
       uiSchema: FieldWidgetPlan<T, S, F>['uiSchema'],
       ownUiOptions: FieldWidgetPlan<T, S, F>['ownUiOptions'],
       hidden: boolean,
+      holdsContainer: boolean,
       registry: Registry<T, S, F>,
     ): ShownOptionField<T, S, F> | undefined => {
-      const plan = planFieldComponent<T, S, F>({ selectSchemaInfo, uiField, ownUiOptions }, registry);
+      const plan = planFieldComponent<T, S, F>({ selectSchemaInfo, uiField, ownUiOptions, holdsContainer }, registry);
       if (!plan) {
         return undefined;
       }
@@ -1020,6 +1114,7 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     registry: Registry<T, S, F>,
     namedAbove: boolean,
     keptAbove = false,
+    isItem?: () => boolean,
   ): ShownOptionField<T, S, F> | null | undefined => {
     if (!option) {
       return null;
@@ -1027,32 +1122,56 @@ function createShownOptionPlanner<T, S extends StrictRJSFSchema, F extends FormC
     const input = optionInput(schema, uiSchema, option, index, registry);
     const isRefCycle = hasSchemaMarker(input.schema, RJSF_REF_CYCLE_KEY);
     const resolved = resolve(input.schema, input.uiSchema, formData, registry, isRefCycle, namedAbove, false);
-    const { selectSchemaInfo, uiField, uiSchema: optionUiSchema, ownUiOptions, hidden } = resolved;
+    const { selectSchemaInfo, uiField, uiSchema: optionUiSchema, ownUiOptions, hidden, holdsContainer } = resolved;
     // `AnyOfField` renders no `null` option, whatever field it names, and `SchemaField` nothing where
     // `rendersNoField()` holds
     if (input.schema.type === 'null') {
       return null;
     }
-    const planned = planField(selectSchemaInfo, uiField, optionUiSchema, ownUiOptions, hidden, registry);
-    return planned && rendersNoField<T, S, F>(planned.schema, planned.field, registry, () => input.schema, keptAbove)
+    const planned = planField(
+      selectSchemaInfo,
+      uiField,
+      optionUiSchema,
+      ownUiOptions,
+      hidden,
+      holdsContainer,
+      registry,
+    );
+    // An option shown for a field that allows no value is merged with it, and the field renders only where its own
+    // value is the cause, which is then the option's too
+    const ownValueKept = keptAbove || allowsNoValue<S>(schema);
+    return planned &&
+      rendersNoField<T, S, F>(
+        planned.schema,
+        planned.field,
+        registry,
+        () => input.schema,
+        formData,
+        ownValueKept,
+        isItem,
+      )
       ? null
       : planned;
   };
 }
 
 /** Whether `SchemaField` renders nothing for the retrieved `schema` it would render with `field`: one declaring no
- * keyword, which allows any value, whatever the field; and one that allows no value and has no type of its own, as
- * `allowsNoValueUntyped()` reads it, whatever spells it, unless the field's own value is what leaves it allowing none,
- * where its `ui:field`, the fallback UI or a form's own `FallbackField` keeps rendering for the user to correct the
- * value. The built-in `FallbackField` without the fallback
- * UI only shows the unsupported-field message, which never fits such a field
+ * keyword, which allows any value, whatever the field; and one that allows no value, whatever spells it, unless the
+ * field's own value is what leaves it allowing none. A field with a type of its own then renders its control, its error
+ * beside it, for the user to correct the value, as `keepsOwnRejectedValue()` reads it, and is hidden otherwise, as
+ * `omitExtraData()` drops its value. A field with no type of its own has no control to correct a value with, so only
+ * its `ui:field`, the fallback UI or a form's own `FallbackField` renders, where its value is the cause: the built-in
+ * `FallbackField` without the fallback UI only shows the unsupported-field message, which never fits such a field. An
+ * array item always renders as its schema has it, as `omitExtraData()` keeps its value whatever it holds: its row
+ * stays, and the user removes the row rather than the field hiding in it
  *
  * @param schema - The retrieved schema of the field
  * @param field - The field component planned for it
  * @param registry - The registry, whose `schemaUtils` and `globalFormOptions` are read
- * @param written - Returns the schema the field is handed, retrieved again without its value only where `schema`
- *        allows none
+ * @param written - Returns the schema the field is handed, read only where `schema` allows none
+ * @param formData - The field's own value
  * @param [keptAbove] - Whether the parent found that the field's own value is what leaves it allowing none
+ * @param [isItem] - Returns whether the field is an array item, read only where `schema` allows none
  * @returns - True when the field renders nothing
  */
 function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1060,15 +1179,18 @@ function rendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType
   field: Field<T, S, F>,
   registry: Registry<T, S, F>,
   written: () => S,
+  formData: T | undefined,
   keptAbove = false,
+  isItem?: () => boolean,
 ): boolean {
   if (Object.keys(schema).length === 0) {
     return true;
   }
-  // A field with a type of its own keeps its control, so a value that leaves it, or the root, allowing none can still be
-  // changed back
-  if (!allowsNoValueUntyped<S>(schema)) {
+  if (!allowsNoValue<S>(schema) || isItem?.() === true) {
     return false;
+  }
+  if (!allowsNoValueUntyped<S>(schema)) {
+    return !keptAbove && !keepsOwnRejectedValue<T, S, F>(registry.schemaUtils, written(), formData);
   }
   if (field === FallbackField && !registry.globalFormOptions.useFallbackUiForUnsupportedType) {
     return true;
@@ -1161,6 +1283,7 @@ export function schemaFieldDrawsControlsBesideOptions<T, S extends StrictRJSFSch
  * @param uiSchema - The field's uiSchema
  * @param formData - The field's form data
  * @param keptAbove - Whether the parent found that the field's own value is what leaves it allowing none
+ * @param isItem - Returns whether the field is an array item, read only where `schema` allows none
  * @returns - True when the field renders nothing
  */
 export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F extends FormContextType>(
@@ -1169,6 +1292,7 @@ export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F exten
   uiSchema: UiSchema<T, S, F>,
   formData: T | undefined,
   keptAbove: boolean,
+  isItem: () => boolean,
 ): boolean {
   const resolved = createFieldWidgetResolver<T, S, F>().resolve(
     schema,
@@ -1182,7 +1306,15 @@ export function schemaFieldRendersNoField<T, S extends StrictRJSFSchema, F exten
   const plan = planFieldComponent<T, S, F>(resolved, registry);
   return (
     plan !== undefined &&
-    rendersNoField<T, S, F>(resolved.selectSchemaInfo.schema, plan.FieldComponent, registry, () => schema, keptAbove)
+    rendersNoField<T, S, F>(
+      resolved.selectSchemaInfo.schema,
+      plan.FieldComponent,
+      registry,
+      () => schema,
+      formData,
+      keptAbove,
+      isItem,
+    )
   );
 }
 
@@ -1407,6 +1539,7 @@ export function useSchemaFieldPlan<
     hidden,
     definitionRecord,
     entriesOrdered,
+    holdsContainer: dataIsContainer,
   } = useMemo(
     () => resolveFieldWidget(_schema, _uiSchema, formData, registry, isRefCycle, namedAbove, entriesOrderedAbove),
     [resolveFieldWidget, _schema, _uiSchema, formData, registry, isRefCycle, namedAbove, entriesOrderedAbove],
@@ -1418,8 +1551,12 @@ export function useSchemaFieldPlan<
   // Memoized, since a union's plan retrieves its options, which a keystroke would otherwise repeat with no data, leaving
   // the `xxxOfOptions` retrieved below to diff against that rather than the previous data's and lose their identity
   const fieldToRender = useMemo(
-    () => planFieldComponent<T, S, F>({ selectSchemaInfo, uiField, ownUiOptions }, registry),
-    [selectSchemaInfo, uiField, ownUiOptions, registry],
+    () =>
+      planFieldComponent<T, S, F>(
+        { selectSchemaInfo, uiField, ownUiOptions, holdsContainer: dataIsContainer },
+        registry,
+      ),
+    [selectSchemaInfo, uiField, ownUiOptions, dataIsContainer, registry],
   );
   // The fallback UI renders the options itself, against the schema with its type pinned to the one its selector is on,
   // so rendering them here as well would show the same option selector twice — once for the union and once for the
@@ -1578,9 +1715,21 @@ export function useSchemaFieldPlan<
             registry,
             namedAbove,
             ownValueKept,
+            () => fieldPathEndsWithIndex(fieldPath),
           )
         : undefined,
-    [planShownOption, xxxOfKey, fieldShownOption, schema, optionBeside, formData, registry, namedAbove, ownValueKept],
+    [
+      planShownOption,
+      xxxOfKey,
+      fieldShownOption,
+      schema,
+      optionBeside,
+      formData,
+      registry,
+      namedAbove,
+      ownValueKept,
+      fieldPath,
+    ],
   );
   // What the field that named this one hands it. This field renders under the id beside the options, so it inherits
   // none of that, though the option takes that field's label and draws its help
@@ -1932,7 +2081,17 @@ function SchemaFieldRender<
     );
   }
   const autofocus = Boolean(ownUiOptions.autofocus ?? props.autofocus);
-  if (rendersNoField<T, S, F>(schema, FieldComponent, registry, () => _schema, ownValueKeptAbove === fieldPath)) {
+  if (
+    rendersNoField<T, S, F>(
+      schema,
+      FieldComponent,
+      registry,
+      () => _schema,
+      formData,
+      ownValueKeptAbove === fieldPath,
+      () => fieldPathEndsWithIndex(fieldPath),
+    )
+  ) {
     return null;
   }
   // Falling back to the field for the schema is kept over throwing, but a caller who asked for their own field would
@@ -2082,42 +2241,46 @@ function SchemaFieldRender<
   };
 
   // The named-field context is provided whether or not a field is named here, since adding or removing a provider would
-  // remount everything below it
+  // remount everything below it. A field rendering in place of this one at its path, the option shown or the field the
+  // fallback UI renders for the type its selector is on, is merged with it, so where it allows no value and still
+  // renders, its own value is the cause, which is then the inner field's too
   return withUiState(
     <TemplateWarnEntryContext value={templateEntry}>
       <FieldTemplate {...fieldProps}>
-        <>
-          {field}
-          {XxxOfField && (
-            <NamedFieldContext value={ownNamedFieldPath}>
-              <ShownOptionContext value={shownOption}>
-                <OptionalControlsBesideContext value={controlsDrawnBeside ? fieldPath : controlsBesideAbove}>
-                  <PresentationContext value={optionsBelow}>
-                    <XxxOfField
-                      name={name}
-                      disabled={disabled}
-                      readonly={readonly}
-                      hideError={hideError}
-                      errorSchema={optionsErrorSchema}
-                      formData={formData}
-                      fieldPath={fieldPath}
-                      id={fieldId}
-                      onBlur={handleSelectorBlur}
-                      onChange={handleOptionFieldChange}
-                      onFocus={props.onFocus}
-                      options={xxxOfOptions}
-                      registry={registry}
-                      required={effectiveRequired}
-                      schema={schema}
-                      uiSchema={uiSchema}
-                      presentation={optionsPresentation}
-                    />
-                  </PresentationContext>
-                </OptionalControlsBesideContext>
-              </ShownOptionContext>
-            </NamedFieldContext>
-          )}
-        </>
+        <OwnValueKeptContext value={allowsNoValue<S>(schema) ? fieldPath : ownValueKeptAbove}>
+          <>
+            {field}
+            {XxxOfField && (
+              <NamedFieldContext value={ownNamedFieldPath}>
+                <ShownOptionContext value={shownOption}>
+                  <OptionalControlsBesideContext value={controlsDrawnBeside ? fieldPath : controlsBesideAbove}>
+                    <PresentationContext value={optionsBelow}>
+                      <XxxOfField
+                        name={name}
+                        disabled={disabled}
+                        readonly={readonly}
+                        hideError={hideError}
+                        errorSchema={optionsErrorSchema}
+                        formData={formData}
+                        fieldPath={fieldPath}
+                        id={fieldId}
+                        onBlur={handleSelectorBlur}
+                        onChange={handleOptionFieldChange}
+                        onFocus={props.onFocus}
+                        options={xxxOfOptions}
+                        registry={registry}
+                        required={effectiveRequired}
+                        schema={schema}
+                        uiSchema={uiSchema}
+                        presentation={optionsPresentation}
+                      />
+                    </PresentationContext>
+                  </OptionalControlsBesideContext>
+                </ShownOptionContext>
+              </NamedFieldContext>
+            )}
+          </>
+        </OwnValueKeptContext>
       </FieldTemplate>
     </TemplateWarnEntryContext>,
   );

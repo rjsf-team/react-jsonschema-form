@@ -276,6 +276,8 @@ describe('getInputProps', () => {
     [['string', 'boolean'], { type: 'number' }],
   ])('follows the numeric field a %j renders a native number input with', (type, expected) => {
     expect(getInputProps({ type }, 'number')).toEqual(expected);
+    // As while the value takes a branch of an `if` that lists it
+    expect(getInputProps({ type, enum: [1.5] }, 'number')).toEqual(expected);
   });
   it('leaves a nullable schema on the plain text input for a theme with its own numeric widget', () => {
     // Those themes select that widget by the returned `type`, and routing a nullable field to it is a change for

@@ -7,7 +7,16 @@ import { userEvent } from '@testing-library/user-event';
 
 import Form from '../src/index.ts';
 import type { FormRef, IChangeEvent } from '../src/index.ts';
-import { AcceptingParent, createParentLog, elementOf, handleOf, input, TransformingParent } from './testUtils.tsx';
+import {
+  AcceptingParent,
+  createParentLog,
+  elementOf,
+  expectToHaveBeenCalledWithFormData,
+  handleOf,
+  input,
+  submitForm,
+  TransformingParent,
+} from './testUtils.tsx';
 
 interface ColorListData {
   color?: string;
@@ -18,6 +27,218 @@ interface ColorListData {
 const user = userEvent.setup();
 
 describe('sanitize as a diff of the field trees before and after a change', () => {
+  describe('Ajv $data constraints activated by a conditional', () => {
+    const email = 'reader@example.com';
+    const matchesEmail = { const: { $data: '1/email' } };
+    const confirmedData = { contact: { verifyEmail: true, email, confirmation: email } };
+
+    function renderEmailConfirmation(confirmation: RJSFSchema, whenVerified: RJSFSchema) {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          contact: {
+            type: 'object',
+            properties: { verifyEmail: { type: 'boolean' }, email: { type: 'string' }, confirmation },
+            if: { properties: { verifyEmail: { const: true } }, required: ['verifyEmail'] },
+            then: { properties: { confirmation: whenVerified } },
+          },
+        },
+      };
+      const dataValidator = customizeValidator({ ajvOptionsOverrides: { $data: true } });
+      const events: IChangeEvent[] = [];
+      const onError = vi.fn();
+      const onSubmit = vi.fn();
+      const { container } = render(
+        <Form
+          schema={schema}
+          validator={dataValidator}
+          initialFormData={{ contact: { verifyEmail: false, email, confirmation: email } }}
+          onChange={(event) => events.push(event)}
+          onError={onError}
+          onSubmit={onSubmit}
+        />,
+      );
+      return { container, events, onError, onSubmit };
+    }
+
+    it('keeps an email confirmation when a conditional activates its Ajv $data constraint', async () => {
+      const { container, events, onError, onSubmit } = renderEmailConfirmation({ type: 'string' }, matchesEmail);
+
+      await user.click(input(container, 'root_contact_verifyEmail'));
+
+      expect(events[events.length - 1].formData).toEqual(confirmedData);
+      expect(input(container, 'root_contact_confirmation')).toHaveValue(email);
+
+      await submitForm(container, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+
+      await user.clear(input(container, 'root_contact_confirmation'));
+      await user.type(input(container, 'root_contact_confirmation'), 'other@example.com');
+      await submitForm(container, user);
+      expect(onError).toHaveBeenLastCalledWith(
+        expect.arrayContaining([expect.objectContaining({ name: 'const', property: '.contact.confirmation' })]),
+      );
+      expect(onSubmit).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the confirmation when neither schema declares its type', async () => {
+      const { container, events, onSubmit } = renderEmailConfirmation({ title: 'Confirm' }, matchesEmail);
+
+      await user.click(input(container, 'root_contact_verifyEmail'));
+
+      expect(events[events.length - 1].formData).toEqual(confirmedData);
+      await submitForm(container, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+    });
+
+    // A list holding a $data option is no select of constants, so the option's input shows the email it refers to
+    it.each([
+      ['oneOf', 'first'],
+      ['anyOf', 'first'],
+      ['oneOf', 'last'],
+      ['anyOf', 'last'],
+    ] as const)('keeps and shows a confirmation a %s activates with its $data option %s', async (keyword, position) => {
+      const options = position === 'first' ? [matchesEmail, { const: 'none' }] : [{ const: 'none' }, matchesEmail];
+      const dataOption = options.indexOf(matchesEmail);
+      // Matching never hands the validator the $data option alone, whose pointer reads above it
+      const warn = vi.spyOn(console, 'warn');
+      const { container, events, onSubmit } = renderEmailConfirmation({ type: 'string' }, { [keyword]: options });
+
+      await user.click(input(container, 'root_contact_verifyEmail'));
+
+      expect(events[events.length - 1].formData).toEqual(confirmedData);
+      const selector = elementOf(
+        container,
+        `#root_contact_confirmation__${keyword.toLowerCase()}_select`,
+        HTMLSelectElement,
+      );
+      expect(selector).toHaveValue(String(dataOption));
+      expect(input(container, 'root_contact_confirmation')).toHaveValue(email);
+      await submitForm(container, user);
+      expectToHaveBeenCalledWithFormData(onSubmit, confirmedData, true);
+
+      await user.selectOptions(selector, `Option ${2 - dataOption}`);
+      expect(events[events.length - 1].formData).toEqual({
+        contact: { ...confirmedData.contact, confirmation: 'none' },
+      });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    // Its `properties` type it as an object, so its `const` is the object it holds rather than a reference. With no
+    // const filled as a default, only the sanitize moves the value to the new const
+    it('follows the const of an object typed only by its properties when a conditional changes it', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          toggle: { type: 'boolean' },
+          thing: { properties: { $data: { type: 'string' } }, const: { $data: 'a' } },
+        },
+        if: { properties: { toggle: { const: true } }, required: ['toggle'] },
+        then: { properties: { thing: { const: { $data: 'b' } } } },
+      };
+      const events: IChangeEvent[] = [];
+      const { container } = render(
+        <Form
+          schema={schema}
+          validator={validator}
+          initialFormData={{ toggle: false, thing: { $data: 'a' } }}
+          defaultFormStateBehavior={{ constAsDefaults: 'never' }}
+          onChange={(event) => events.push(event)}
+        />,
+      );
+
+      await user.click(input(container, 'root_toggle'));
+
+      expect(events[events.length - 1].formData).toEqual({ toggle: true, thing: { $data: 'b' } });
+    });
+
+    it.each([false, true])(
+      'renders an untyped field holding only a $data const as an untyped field, with the fallback UI %s',
+      (useFallbackUiForUnsupportedType) => {
+        const schema: RJSFSchema = {
+          type: 'object',
+          properties: { email: { type: 'string' }, confirmation: { title: 'Confirm', ...matchesEmail } },
+        };
+        const { container } = render(
+          <Form
+            schema={schema}
+            validator={customizeValidator({ ajvOptionsOverrides: { $data: true } })}
+            formData={{ email, confirmation: email }}
+            useFallbackUiForUnsupportedType={useFallbackUiForUnsupportedType}
+          />,
+        );
+
+        if (useFallbackUiForUnsupportedType) {
+          expect(input(container, 'root_confirmation')).toHaveValue(email);
+        } else {
+          expect(container.querySelector('.rjsf-unsupported-field')).toHaveTextContent('Unknown field type undefined');
+        }
+        expect(container.querySelector('fieldset#root_confirmation')).toBeNull();
+      },
+    );
+
+    function renderConfirmationOptions(options: RJSFSchema[], confirmation: unknown) {
+      const schema: RJSFSchema = {
+        definitions: { same: matchesEmail },
+        type: 'object',
+        properties: { email: { type: 'string' }, confirmation: { type: 'string', oneOf: options } },
+      };
+      const { container } = render(
+        <Form
+          schema={schema}
+          validator={customizeValidator({ ajvOptionsOverrides: { $data: true } })}
+          formData={{ email, confirmation }}
+        />,
+      );
+      return elementOf(container, '#root_confirmation__oneof_select', HTMLSelectElement);
+    }
+
+    // The value may be one half typed into the option, so only one every other option rejects by its `type`, `const` or
+    // `enum` is the email the $data option names
+    it.each<[RJSFSchema, string]>([
+      [{ title: 'Other email', type: 'string', format: 'email' }, 'someone@'],
+      [{ title: 'Code', type: 'string', pattern: '^[A-Z]+$' }, 'ab'],
+      [{ title: 'Long', type: 'string', minLength: 5 }, 'ab'],
+    ])('loads a value %j allows by its type, though not by its other keywords, under it', (other, value) => {
+      const options = [{ title: 'None', const: 'none' }, other, { title: 'Same', ...matchesEmail }];
+      expect(renderConfirmationOptions(options, value)).toHaveValue('1');
+    });
+
+    it.each<[string, RJSFSchema]>([
+      ['a $ref with a type beside it', { title: 'Same', type: 'string', $ref: '#/definitions/same' }],
+      ['an allOf', { title: 'Same', allOf: [matchesEmail] }],
+    ])('loads the email under a $data option written as %s, never validated alone', (_, dataOption) => {
+      const warn = vi.spyOn(console, 'warn');
+      expect(renderConfirmationOptions([{ title: 'None', const: 'none' }, dataOption], email)).toHaveValue('1');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    // The option renders with the field's `type`, so its `const` is the object it holds, as one it declares itself is
+    it('offers an option with no type whose const is shaped as a $data reference as that object on an object field', async () => {
+      const schema: RJSFSchema = {
+        type: 'object',
+        properties: {
+          email: { type: 'string' },
+          confirmation: {
+            type: 'object',
+            oneOf: [
+              { title: 'Ref', ...matchesEmail },
+              { title: 'A', const: { a: 1 } },
+            ],
+          },
+        },
+      };
+      const onChange = vi.fn();
+      const { container } = render(<Form schema={schema} validator={validator} onChange={onChange} />);
+
+      await user.selectOptions(elementOf(container, 'select#root_confirmation', HTMLSelectElement), 'Ref');
+
+      expectToHaveBeenCalledWithFormData(onChange, { confirmation: matchesEmail.const }, 'root_confirmation');
+    });
+  });
+
   it('judges a value an array write flips the constraints of (#5250)', async () => {
     const schema: RJSFSchema = {
       type: 'object',

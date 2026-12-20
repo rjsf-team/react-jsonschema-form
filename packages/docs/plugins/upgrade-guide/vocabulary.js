@@ -249,6 +249,17 @@ function packagesForVersion(version) {
   );
 }
 
+/**
+ * What an entry's `codemod` key means and how to run the codemod, for the agent files and the filtered page's Markdown
+ * copy.
+ */
+const CODEMOD_RULE =
+  'An entry the codemod rewrites or reports has `codemod`, the name of the transform that does it. Run it with `npx @rjsf/codemod@next v7 src/`, adding `--css` with your stylesheets, such as `--css src/styles`, for the `css-classes` entries. `flag` only lists the code it finds in `rjsf-v7-report.json`, so make those changes yourself.';
+
+/** Where the guide's entries start from, for the agent files and the filtered page's Markdown copy */
+const BASELINE_RULE =
+  'The entries start from the latest 6.x release, so upgrade to that first from a v6 prerelease or an older 6.x: the changelog lists what changed during 6.x, such as a required boolean with no `default` starting at `false` from 6.9.0.';
+
 module.exports = {
   USES,
   SCHEMA,
@@ -257,6 +268,8 @@ module.exports = {
   DEPRECATIONS,
   EVERY_USER_USE,
   ALWAYS_PACKAGES,
+  CODEMOD_RULE,
+  BASELINE_RULE,
   headingId,
   headingNumber,
   byHeading,

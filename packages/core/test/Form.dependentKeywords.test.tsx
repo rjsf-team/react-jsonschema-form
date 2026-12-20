@@ -474,3 +474,99 @@ describe.each([
     },
   );
 });
+
+describe('an object const over the oneOf option a draft-07 dependencies entry picks (#6160)', () => {
+  const p: RJSFSchema = {
+    type: 'object',
+    const: { t: 'x', k: 'a' },
+    properties: { t: { type: 'string', enum: ['x', 'y'] }, k: { type: 'string' } },
+    dependencies: {
+      t: {
+        oneOf: [
+          { properties: { t: { const: 'x' }, k: { const: 'b' }, q: { default: 'Q' } } },
+          { properties: { t: { const: 'y' } } },
+        ],
+      },
+    },
+  };
+
+  it("keeps the const's value after the key switches to another option and back", async () => {
+    const schema: RJSFSchema = { type: 'object', required: ['p'], properties: { p } };
+    const { node, onChange } = createFormComponent({ schema });
+    const select = elementOf(node, 'select#root_p_t', HTMLSelectElement);
+
+    await user.selectOptions(select, 'y');
+    await user.selectOptions(select, 'x');
+
+    expect(onChange.mock.lastCall?.[0].formData.p).toMatchObject({ t: 'x', k: 'a' });
+  });
+
+  it("replaces the const's value with the other option's default when the parent switches options", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      oneOf: [
+        { title: 'A', required: ['p'], properties: { p } },
+        {
+          title: 'B',
+          required: ['p'],
+          properties: { p: { type: 'object', properties: { k: { type: 'string', default: 'zz' } } } },
+        },
+      ],
+    };
+    const { node } = createFormComponent({ schema });
+    const optionSelect = elementOf(node, 'select#root__oneof_select', HTMLSelectElement);
+    await user.selectOptions(optionSelect, 'A');
+    await user.selectOptions(optionSelect, 'B');
+
+    expect(elementOf(node, 'input#root_p_k')).toHaveValue('zz');
+  });
+
+  it("starts with the own const of the option the data picks where the const's value at the key meets another option too", () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          ...p,
+          dependencies: {
+            t: {
+              oneOf: [
+                { properties: { t: { enum: ['x', 'y'] }, k: { const: 'b' } } },
+                { properties: { t: { const: 'x' }, k: { const: 'c' } } },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const { node } = createFormComponent({ schema, formData: { p: { t: 'y' } } });
+
+    expect(elementOf(node, 'input#root_p_k')).toHaveValue('b');
+  });
+
+  it("takes the own const of a then the data picks for a key the picked option doesn't declare", async () => {
+    const schema: RJSFSchema = {
+      type: 'object',
+      required: ['p'],
+      properties: {
+        p: {
+          type: 'object',
+          const: { t: 'x', m: '1', j: 'jj' },
+          properties: { t: { type: 'string', enum: ['x', 'y'] }, m: { type: 'string' }, j: { type: 'string' } },
+          dependencies: {
+            t: { oneOf: [{ properties: { t: { const: 'x' } } }, { properties: { t: { const: 'y' } } }] },
+          },
+          if: { required: ['m'], properties: { m: { const: '2' } } },
+          then: { properties: { j: { const: 'j2' } } },
+        },
+      },
+    };
+    const { node, onChange } = createFormComponent({ schema });
+    const m = elementOf(node, 'input#root_p_m');
+
+    await user.clear(m);
+    await user.type(m, '2');
+
+    expect(onChange.mock.lastCall?.[0].formData.p).toMatchObject({ m: '2', j: 'j2' });
+  });
+});

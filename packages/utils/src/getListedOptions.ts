@@ -1,7 +1,5 @@
-import constIsAjvDataReference from './constIsAjvDataReference.ts';
+import constIsDataReference from './constIsDataReference.ts';
 import deepEquals from './deepEquals.ts';
-import getXxxOfKey from './getXxxOfKey.ts';
-import guessType from './guessType.ts';
 import { hashObject } from './hashObject.ts';
 import isConstantSelect from './isConstantSelect.ts';
 import isObject from './isObject.ts';
@@ -19,17 +17,26 @@ import type {
 import { withOptionSelectorSchemas } from './withOptionSelectorSchema.ts';
 
 /** Groups the objects and arrays among `values` by hash, so one is found in a long list without comparing it with the
- * rest
+ * rest. They are hashed when one is first looked for, so a list whose values are all found as they are is hashed for
+ * nothing
+ *
+ * @param values - The values
+ * @returns - A function returning the values hashing as an object or array does
  */
 function hashed(values: unknown[]) {
-  const byHash = new Map<string, unknown[]>();
-  for (const value of values) {
-    if (typeof value === 'object') {
-      const hash = hashObject(value);
-      byHash.set(hash, [...(byHash.get(hash) ?? []), value]);
+  let byHash: Map<string, unknown[]> | undefined;
+  return (like: object | null): unknown[] => {
+    if (!byHash) {
+      byHash = new Map<string, unknown[]>();
+      for (const value of values) {
+        if (typeof value === 'object') {
+          const hash = hashObject(value);
+          byHash.set(hash, [...(byHash.get(hash) ?? []), value]);
+        }
+      }
     }
-  }
-  return byHash;
+    return byHash.get(hashObject(like)) ?? [];
+  };
 }
 
 /** Reads the constant options of `base` and whether each is listed: whether `written`
@@ -53,7 +60,7 @@ export default function getListedOptions<
   schemaUtils: Pick<SchemaUtilsType<T, S, F>, 'getRootSchema' | 'retrieveSchema'>,
 ): { option: EnumOptionsType<S>; listed: boolean }[] | undefined {
   // Constants taking the same branch share their resolved schema, whose lists are read once for all of them
-  const valuesListed = new Map<S, { values: Set<unknown>; byHash: Map<string, unknown[]>; schemas: S[] }[]>();
+  const valuesListed = new Map<S, { values: Set<unknown>; hashingAs: (like: object | null) => unknown[] }[]>();
   const rootSchema = schemaUtils.getRootSchema();
   // A `$ref` below a nested `$id`, or an `ajv-draft-04` `id`, resolves against it, which a lookup on the root can't
   // follow. A keyword holding values holds no schema, so an `$id` in a value changes nothing; under a keyword naming
@@ -102,8 +109,6 @@ export default function getListedOptions<
     }
     return inner;
   };
-  // Whether an option's `const` may be an ajv `$data` reference, so a long list of plain constants isn't read per value
-  const namesData = (each: unknown) => isObject(each) && isObject(each.const) && '$data' in each.const;
   // A list that isn't all constants is valued by its selector, which is no value the field takes, so it lists nothing
   const constantOptions = (schema: S) =>
     isConstantSelect<S>(schema, true) ? optionsList<T, S, F>(schema, uiSchema) : undefined;
@@ -131,10 +136,6 @@ export default function getListedOptions<
     const holds = (values: Iterable<unknown>) =>
       typeof value === 'object' && [...values].some((each) => deepEquals(each, value));
     const resolved = schemaUtils.retrieveSchema(branched, value as T);
-    // An ajv `$data` `const` names the value another field holds, which isn't known here. An untyped schema is typed
-    // by the field, else by the option, since `getSchemaType()` would guess `object` from the reference itself
-    const namesOtherField = (schema: S) =>
-      constIsAjvDataReference<S>({ ...schema, type: schema.type ?? resolved.type ?? guessType(value) });
     let lists = valuesListed.get(resolved);
     if (!lists) {
       // A branch can narrow an `anyOf` with a `oneOf`, which `optionsList()` reads only the first of, so each is read
@@ -148,12 +149,7 @@ export default function getListedOptions<
       ];
       lists = read.flatMap((only) => {
         const values = constantOptions(only)?.map((each) => each.value);
-        // `optionsList()` leaves out an option whose `const` is an ajv `$data` reference, so they are read as written
-        const key = Array.isArray(only.enum) ? undefined : getXxxOfKey<S>(only);
-        const asWritten: unknown[] = key ? (only[key] as unknown[]) : [];
-        return values
-          ? [{ values: new Set(values), byHash: hashed(values), schemas: asWritten.filter(namesData) as S[] }]
-          : [];
+        return values ? [{ values: new Set(values), hashingAs: hashed(values) }] : [];
       });
       valuesListed.set(resolved, lists);
     }
@@ -184,17 +180,15 @@ export default function getListedOptions<
     // or a `not` naming the value. One rejecting it by any other keyword, such as `minLength`, still offers it, and
     // so does a `not` holding any other keyword, which the value has to meet as well to be rejected
     const rejected =
-      (resolved.const !== undefined && !namesOtherField(resolved) && !deepEquals(resolved.const, value)) ||
+      // An ajv `$data` `const` names the value another field holds, which isn't known here
+      (resolved.const !== undefined && !constIsDataReference<S>(resolved) && !deepEquals(resolved.const, value)) ||
       names(ownNot) ||
       names(resolved.not);
-    // A list holding such a `const` names a value that isn't known here either, so it rules no option out
+    // A list holding a `$data` option is no list of constants, see `isConstant()`, so it rules no option out
     const listed =
       !rejected &&
       lists.every(
-        ({ values, byHash, schemas }) =>
-          schemas.some(namesOtherField) ||
-          values.has(value) ||
-          (typeof value === 'object' && holds(byHash.get(hashObject(value)) ?? [])),
+        ({ values, hashingAs }) => values.has(value) || (typeof value === 'object' && holds(hashingAs(value))),
       );
     return { option, listed };
   });

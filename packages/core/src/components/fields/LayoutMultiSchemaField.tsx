@@ -186,7 +186,7 @@ export default function LayoutMultiSchemaField<
   // cells don't render, which a click on it then couldn't pick. Options of constants render no cells, nor does a field
   // with no store above it, whose picks go to `useOptionSelection()`'s store of its own, not this one
   const shownOptionIndex =
-    isUnnamed && !isOwn && !isRenderedBeside && !isConstantOptionList<S>(options)
+    isUnnamed && !isOwn && !isRenderedBeside && !isConstantOptionList<S>(options, schema)
       ? (shownSelection<T, S, F>(schemaUtils, schema, keyword, formData, fieldPath, uiState, discriminator)?.index ??
         -1)
       : heldOptionIndex;

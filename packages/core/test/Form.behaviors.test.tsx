@@ -749,6 +749,683 @@ describe('omitExtraData on submit', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { kind: 'simple' } }), expect.anything());
   });
 
+  describe.each<[string, RJSFSchema | false]>([
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+  ])('a loaded value that a schema that is %s rejects (#6167)', (_, never) => {
+    it('is kept and reported where its own then rejects it, until the user corrects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { type: 'string', if: { const: 'b' }, then: never }, t: { type: 'string' } },
+        },
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+      expect(fieldErrorsById(node).root_s).not.toHaveLength(0);
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      expect(input).toHaveValue('b');
+
+      await user.clear(input);
+      await user.type(input, 'a');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { s: 'a', t: 'y' } }),
+        expect.anything(),
+      );
+    });
+
+    it('is kept with the rest of its object and reported where a dependencies entry rejects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { name: { type: 'string' }, legacy: { type: 'string' } },
+          dependencies: { legacy: never },
+        },
+        initialFormData: { name: 'n', legacy: 'x' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith([expect.objectContaining({ name: 'false schema', property: '' })]);
+      expect(errorListMessages(node)).not.toHaveLength(0);
+      expect(elementOf(node, '#root_name', HTMLInputElement)).toHaveValue('n');
+
+      await user.clear(elementOf(node, '#root_legacy', HTMLInputElement));
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { name: 'n' } }), expect.anything());
+    });
+
+    it('is dropped where only a then of its parent declares it, as extra data with no control to correct it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { t: { type: 'string' } },
+          if: { properties: { s: { const: 'b' } }, required: ['s'] },
+          then: { properties: { s: never } },
+        },
+        initialFormData: { t: 'y', s: 'b' },
+        omitExtraData: true,
+        useFallbackUiForUnsupportedType: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('is kept and reported where the then of the option it shows rejects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          oneOf: [
+            {
+              properties: { k: { const: 'one' }, y: { type: 'string' } },
+              required: ['k'],
+              if: { properties: { y: { const: 'b' } }, required: ['y'] },
+              then: never,
+            },
+            { properties: { k: { const: 'two' }, z: { type: 'string' } }, required: ['k', 'z'] },
+          ],
+        },
+        initialFormData: { k: 'one', y: 'b' },
+        omitExtraData: true,
+      });
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+    });
+  });
+
+  const neverSpellings: [string, RJSFSchema | false][] = [
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+    ['not: {}', { not: {} }],
+    ['not: true', { not: true }],
+    ['an allOf entry that is false', { allOf: [false] }],
+  ];
+
+  describe.each(neverSpellings)('a typed property a sibling makes %s (#6167)', (_, never) => {
+    const disabledBySibling: RJSFSchema = {
+      $defs: { Never: false },
+      type: 'object',
+      properties: { s: { type: 'string' }, t: { type: 'string' } },
+      if: { properties: { t: { const: 'y' } }, required: ['t'] },
+      then: { properties: { s: never } },
+    };
+
+    it('renders nothing for it and submits without its value', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: disabledBySibling,
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('submits without a value its ui:required asks for', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: disabledBySibling,
+        uiSchema: { s: { 'ui:required': true } },
+        initialFormData: { t: 'y' },
+        noHtml5Validate: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it("hides it while a sibling's else applies, and shows it once the sibling turns the if on", async () => {
+      const { node } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { m: { type: 'string' }, x: { type: 'string' } },
+          if: { properties: { m: { const: 'on' } }, required: ['m'] },
+          else: { properties: { x: never } },
+        },
+      });
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await user.type(elementOf(node, '#root_m', HTMLInputElement), 'on');
+
+      expect(node.querySelector('input#root_x')).not.toBeNull();
+    });
+  });
+
+  describe.each(neverSpellings)('an array item whose schema is %s (#6167)', (_, never) => {
+    const removeFirstRow = (node: Element) => user.click(elementOf(node, 'button[title="Remove"]', HTMLButtonElement));
+
+    it("keeps each item's control and value where a sibling's then sets the items so, and submits once the rows are removed", async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { m: { type: 'string' }, list: { type: 'array', items: { type: 'string' } } },
+          if: { properties: { m: { const: 'on' } }, required: ['m'] },
+          then: { properties: { list: { items: never } } },
+        },
+        initialFormData: { m: 'on', list: ['a', 'b'] },
+        omitExtraData: true,
+      });
+
+      expect(elementOf(node, '#root_list_0', HTMLInputElement)).toHaveValue('a');
+      expect(elementOf(node, '#root_list_1', HTMLInputElement)).toHaveValue('b');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ property: '.list.0' }),
+          expect.objectContaining({ property: '.list.1' }),
+        ]),
+      );
+      expect(onError.mock.lastCall?.[0]).not.toContainEqual(expect.objectContaining({ message: 'must be string' }));
+
+      await removeFirstRow(node);
+      await removeFirstRow(node);
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ formData: { m: 'on', list: [] } }),
+        expect.anything(),
+      );
+    });
+
+    it('keeps the row and value of an item its list gives that schema, and submits once the row is removed', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: { $defs: { Never: false }, type: 'array', items: never },
+        initialFormData: ['a'],
+        omitExtraData: true,
+      });
+
+      expect(node.querySelectorAll('.rjsf-array-item-toolbox')).toHaveLength(1);
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenLastCalledWith([expect.objectContaining({ property: '.0' })]);
+
+      await removeFirstRow(node);
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: [] }), expect.anything());
+    });
+  });
+
+  const closedTuples: [string, RJSFSchema, typeof validator][] = [
+    ['additionalItems', { type: 'array', items: [{ type: 'string' }], additionalItems: false }, validator],
+    ['unevaluatedItems', { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: false }, validator2020],
+  ];
+
+  describe.each(closedTuples)('an item past a tuple whose %s is false (#6167)', (_, schema, tupleValidator) => {
+    it('keeps its row and its value, blocking the submit until the user removes it', async () => {
+      const { node, onSubmit, onError } = createFormComponent(
+        { schema, initialFormData: ['a', 'b'], omitExtraData: true },
+        tupleValidator,
+      );
+
+      expect(node.querySelectorAll('.rjsf-array-item')).toHaveLength(2);
+      expect(node.querySelector('.rjsf-unsupported-field')).toHaveTextContent('for field root_1:');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalled();
+
+      await user.click(elementOf(node, 'button[title="Remove"]', HTMLButtonElement));
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ formData: ['a'] }), expect.anything());
+    });
+  });
+
+  describe.each(neverSpellings)('a typed property a sibling makes %s, without omitExtraData (#6167)', (_, never) => {
+    const hiddenWhileOn = (x: RJSFSchema): RJSFSchema => ({
+      $defs: { Never: false },
+      type: 'object',
+      properties: { m: { type: 'string' }, x },
+      if: { properties: { m: { const: 'on' } }, required: ['m'] },
+      then: { properties: { x: never } },
+    });
+
+    it.each<[string, RJSFSchema]>([
+      ['default', { type: 'string', default: 'd' }],
+      ['const', { type: 'string', const: 'c' }],
+    ])('fills in none of its %s and submits', async (_name, x) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: hiddenWhileOn(x),
+        initialFormData: { m: 'on' },
+      });
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { m: 'on' } }), expect.anything());
+    });
+
+    it.each<[string, string, RJSFSchema]>([
+      ['default', 'oneOf', { type: 'string', default: 'd' }],
+      ['const', 'anyOf', { type: 'string', const: 'c' }],
+    ])('fills in none of its %s beside the %s option the object shows, and submits', async (_name, list, x) => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          ...hiddenWhileOn(x),
+          [list]: [
+            { properties: { k: { type: 'string' } } },
+            { properties: { j: { type: 'number' } }, required: ['j'] },
+          ],
+        },
+        initialFormData: { m: 'on' },
+      });
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { m: 'on' } }), expect.anything());
+    });
+
+    it.each<[string, RJSFSchema]>([
+      ['', {}],
+      [
+        ', beside a then of the object annotating it',
+        {
+          if: { properties: { k: { const: 'on' } }, required: ['k'] },
+          then: { properties: { a: { title: 'A!' } } },
+        },
+      ],
+      [
+        ', beside a dependencies entry annotating it',
+        { dependencies: { k: { properties: { a: { description: 'x' } } } } },
+      ],
+      [', beside an allOf entry annotating it', { allOf: [{ properties: { a: { title: 'A' } } }] }],
+    ])(
+      "fills in none of the default of a property the then of the object's option declares so%s, and submits",
+      async (_name, annotation) => {
+        const { node, onSubmit, onError } = createFormComponent({
+          schema: {
+            $defs: { Never: false },
+            type: 'object',
+            ...annotation,
+            oneOf: [
+              {
+                properties: { k: { type: 'string' }, a: { type: 'string', default: 'd' } },
+                if: { properties: { k: { const: 'on' } }, required: ['k'] },
+                then: { properties: { a: never } },
+              },
+            ],
+          },
+          initialFormData: { k: 'on' },
+        });
+
+        expect(node.querySelector('#root_a')).toBeNull();
+
+        await submitForm(node, user);
+
+        expect(onError).not.toHaveBeenCalled();
+        expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { k: 'on' } }), expect.anything());
+      },
+    );
+
+    it('fills in none of its default where an allOf entry declares it so, and submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { x: { type: 'string', default: 'd' } },
+          allOf: [{ properties: { x: never } }],
+        },
+      });
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: {} }), expect.anything());
+    });
+
+    it('drops a value typed before the sibling hid it, and submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({ schema: hiddenWhileOn({ type: 'string' }) });
+
+      await user.type(elementOf(node, '#root_x', HTMLInputElement), 'hello');
+      await user.type(elementOf(node, '#root_m', HTMLInputElement), 'on');
+
+      expect(node.querySelector('#root_x')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { m: 'on' } }), expect.anything());
+    });
+
+    it('drops the default it was filled with before the sibling hid it, and submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: hiddenWhileOn({ type: 'string', default: 'd' }),
+      });
+
+      expect(elementOf(node, '#root_x', HTMLInputElement)).toHaveValue('d');
+
+      await user.type(elementOf(node, '#root_m', HTMLInputElement), 'on');
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { m: 'on' } }), expect.anything());
+    });
+  });
+
+  describe.each(neverSpellings)('a loaded value a condition of its parent reading it makes %s (#6167)', (_, never) => {
+    it('keeps the control and its error until the user corrects the value, then submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { type: 'string' }, t: { type: 'string' } },
+          if: { properties: { s: { const: 'b' } }, required: ['s'] },
+          then: { properties: { s: never } },
+        },
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      expect(input).toHaveValue('b');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+      expect(fieldErrorsById(node).root_s).not.toHaveLength(0);
+
+      await user.clear(input);
+      await user.type(input, 'a');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { s: 'a', t: 'y' } }),
+        expect.anything(),
+      );
+    });
+
+    it('keeps the list and its error until the user removes the item the condition reads, then submits', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { a: { type: 'string' }, b: { type: 'array', items: { type: 'string' } } },
+          if: { properties: { b: { contains: { const: 'z' } } }, required: ['b'] },
+          then: { properties: { b: never } },
+        },
+        initialFormData: { a: 'q', b: ['z'] },
+        omitExtraData: true,
+      });
+
+      expect(elementOf(node, '#root_b_0', HTMLInputElement)).toHaveValue('z');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.b' })]));
+
+      await user.click(screen.getByRole('button', { name: 'Remove' }));
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { a: 'q', b: [] } }),
+        expect.anything(),
+      );
+    });
+
+    it('drops the value of a property with no type, which renders no control to correct it with', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { title: 'S' }, t: { type: 'string' } },
+          if: { properties: { s: { const: 'b' } }, required: ['s'] },
+          then: { properties: { s: never } },
+        },
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('drops the value of a property with no type its own then rejects, which renders no control', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { s: { if: { const: 'b' }, then: never }, t: { type: 'string' } },
+        },
+        initialFormData: { s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      expect(node.querySelector('#root_s')).toBeNull();
+
+      await submitForm(node, user);
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { t: 'y' } }), expect.anything());
+    });
+
+    it('keeps the control and its error where the object takes the property from a $ref, until the user corrects it', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false, Base: { type: 'object', properties: { s: { type: 'string' } } } },
+          $ref: '#/$defs/Base',
+          if: { properties: { s: { const: 'b' } }, required: ['s'] },
+          then: { properties: { s: never } },
+        },
+        initialFormData: { s: 'b' },
+        omitExtraData: true,
+      });
+
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      expect(input).toHaveValue('b');
+
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+
+      await user.clear(input);
+      await user.type(input, 'a');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { s: 'a' } }), expect.anything());
+    });
+
+    it('keeps the control and its error where the then of the option the object shows reads the property', async () => {
+      const { node, onSubmit, onError } = createFormComponent({
+        schema: {
+          $defs: { Never: false },
+          type: 'object',
+          properties: { t: { type: 'string' } },
+          oneOf: [
+            {
+              properties: { k: { const: 'one' }, s: { type: 'string' } },
+              required: ['k'],
+              if: { properties: { s: { const: 'b' } }, required: ['s'] },
+              then: { properties: { s: never } },
+            },
+            { properties: { k: { const: 'two' }, z: { type: 'string' } }, required: ['k', 'z'] },
+          ],
+        },
+        initialFormData: { k: 'one', s: 'b', t: 'y' },
+        omitExtraData: true,
+      });
+
+      const input = elementOf(node, '#root_s', HTMLInputElement);
+      await submitForm(node, user);
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+
+      await user.clear(input);
+      await user.type(input, 'a');
+      await submitForm(node, user);
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ formData: { k: 'one', s: 'a', t: 'y' } }),
+        expect.anything(),
+      );
+    });
+  });
+
+  describe.each(neverSpellings)(
+    'a property with no type whose own then makes it %s, beside a sibling (#6167)',
+    (_, never) => {
+      const ownThenWithSibling: RJSFSchema = {
+        $defs: { Never: false },
+        type: 'object',
+        properties: { s: { if: { const: 'b' }, then: never }, t: { type: 'string' } },
+        if: { properties: { t: { const: 'x' } }, required: ['t'] },
+        then: { properties: { s: { title: 'S!' } } },
+      };
+      function OwnField({ formData, onChange, fieldPath }: FieldProps) {
+        return (
+          <input
+            id='own_s'
+            type='text'
+            value={typeof formData === 'string' ? formData : ''}
+            onChange={(event) => onChange(event.target.value, fieldPath)}
+          />
+        );
+      }
+
+      const kindOptions: RJSFSchema[] = [
+        { title: 'A', properties: { k: { type: 'string', const: 'a' } }, required: ['k'] },
+        { title: 'C', properties: { k: { type: 'string', const: 'c' } }, required: ['k'] },
+      ];
+      it.each<[string, Partial<FormProps>, string, object]>([
+        ['the fallback UI', { useFallbackUiForUnsupportedType: true }, '#root_s', {}],
+        ['its ui:field', { uiSchema: { s: { 'ui:field': OwnField } } }, '#own_s', {}],
+        [
+          'its ui:field from the ui:definitions entry its $ref names',
+          {
+            schema: {
+              ...ownThenWithSibling,
+              $defs: { Never: false, S: { if: { const: 'b' }, then: never } },
+              properties: { s: { $ref: '#/$defs/S' }, t: { type: 'string' } },
+            },
+            uiSchema: { 'ui:definitions': { '#/$defs/S': { 'ui:field': OwnField } } },
+          },
+          '#own_s',
+          {},
+        ],
+        [
+          'its ui:field from the ui:definitions entry its $ref names, under a null uiSchema entry,',
+          {
+            schema: {
+              ...ownThenWithSibling,
+              $defs: { Never: false, S: { if: { const: 'b' }, then: never } },
+              properties: { s: { $ref: '#/$defs/S' }, t: { type: 'string' } },
+            },
+            uiSchema: { s: null, 'ui:definitions': { '#/$defs/S': { 'ui:field': OwnField } } },
+          },
+          '#own_s',
+          {},
+        ],
+        ...[null, 'x'].map((entry): [string, Partial<FormProps>, string, object] => [
+          `the field its $id names, under a ${JSON.stringify(entry)} uiSchema entry,`,
+          {
+            schema: {
+              ...ownThenWithSibling,
+              properties: {
+                // Its own `$defs` too, since AJV resolves the `$ref` spelling against the `$id`
+                s: { $id: 'ownS', $defs: { Never: false }, if: { const: 'b' }, then: never },
+                t: { type: 'string' },
+              },
+            },
+            fields: { ownS: OwnField },
+            uiSchema: { s: entry },
+          },
+          '#own_s',
+          {},
+        ]),
+        [
+          'its ui:field, beside a oneOf the uiSchema lists entries for,',
+          {
+            schema: { ...ownThenWithSibling, oneOf: kindOptions },
+            uiSchema: { s: { 'ui:field': OwnField }, oneOf: [{ k: { 'ui:title': 'Kind' } }, {}] },
+          },
+          '#own_s',
+          { k: 'a' },
+        ],
+      ])(
+        'keeps the value %s still shows once the sibling changes its schema, until the user corrects it',
+        async (_name, props, selector, beside) => {
+          const { node, onSubmit, onError } = createFormComponent({
+            schema: ownThenWithSibling,
+            initialFormData: { s: 'b', ...beside },
+            ...props,
+          });
+
+          await user.type(elementOf(node, '#root_t', HTMLInputElement), 'x');
+
+          const control = elementOf(node, selector, HTMLInputElement);
+          expect(control).toHaveValue('b');
+
+          await submitForm(node, user);
+
+          expect(onSubmit).not.toHaveBeenCalled();
+          expect(onError).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ property: '.s' })]));
+
+          await user.clear(control);
+          await user.type(control, 'a');
+          await submitForm(node, user);
+
+          expect(onSubmit).toHaveBeenCalledWith(
+            expect.objectContaining({ formData: { s: 'a', t: 'x', ...beside } }),
+            expect.anything(),
+          );
+        },
+      );
+    },
+  );
+
   const keyedOptions: RJSFSchema[] = [
     { properties: { a: { const: '1' } }, unevaluatedProperties: false },
     { properties: { a: { const: '2' }, extra: {} } },
@@ -1129,7 +1806,7 @@ describe('omitExtraData on submit', () => {
     },
   );
 
-  it("drops on submit the items past a tuple, which render no field, where a then's unevaluatedItems is true", async () => {
+  it("keeps the items past a tuple where a then's unevaluatedItems is true, in rows the user removes to submit", async () => {
     const { node, onSubmit, onError } = createFormComponent(
       {
         schema: {
@@ -1150,10 +1827,15 @@ describe('omitExtraData on submit', () => {
       validator2020,
     );
 
-    expect(node.querySelector('#root_l_1')).toBeNull();
+    expect(node.querySelector('.rjsf-unsupported-field')).toHaveTextContent('for field root_l_1:');
     await submitForm(node, user);
 
-    expect(onError).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalled();
+
+    await user.click(elementOf(node, 'button[title="Remove"]', HTMLButtonElement));
+    await submitForm(node, user);
+
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ formData: { l: ['1'] } }), expect.anything());
   });
 

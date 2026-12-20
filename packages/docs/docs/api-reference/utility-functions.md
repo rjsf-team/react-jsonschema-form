@@ -9,11 +9,13 @@ There is also a helper [function](#schema-utils-creation-function) used to creat
 ## Constants
 
 The `@rjsf/utils` package exports a set of constants that represent the keys into various elements of a RJSFSchema or UiSchema that are used by the various utility functions.
-In addition to those keys, there are the special `ADDITIONAL_PROPERTY_FLAG` and `GUESSED_TYPE_FLAG` flags that are added to a schema under certain conditions by the `retrieveSchema()` utility, and the `PINNED_TYPE_FLAG` flag that `FallbackField` adds to the schema whose `type` its type selector pins.
+In addition to those keys, there are the special `ADDITIONAL_PROPERTY_FLAG`, `GUESSED_TYPE_FLAG` and `OPTION_VALUES_FLAG` flags that are added to a schema under certain conditions by the `retrieveSchema()` utility, and the `PINNED_TYPE_FLAG` flag that `FallbackField` adds to the schema whose `type` its type selector pins.
 `GUESSED_TYPE_FLAG` marks the stub schema built for an `additionalProperties` entry the schema puts no constraint on at all — `true`, or a schema with no keyword that asserts something about the value, such as `enum`, `const`, `format`, a length, a range, `properties`, `items` or a subschema keyword like `allOf` or `not`: its `type` was guessed from the data the property holds rather than declared by the schema, so `sanitizeDataForNewSchema()` treats it as no type at all when the schema it is compared against is equally unconstrained, and the [fallback UI](./form-props.md#usefallbackuiforunsupportedtype) offers every type for it.
 An `additionalProperties` schema that constrains the value some other way without naming a type is not marked.
+`OPTION_VALUES_FLAG` marks the list of values `retrieveSchema()` offers a property an object and its `anyOf`/`oneOf` options both declare, where every option pins it and one pins several values: it holds every option's values, so a form labels them by value from the shown option's `uiSchema` entry, which describes the option's own list.
 There is also `JSON_SCHEMA_TYPES`, the list of every type name JSON Schema defines, in the order that fallback UI offers them.
 `RJSF_PROVENANCE_KEY` is the Symbol `retrieveSchema()` adds to every subschema it hands out, recording where the subschema came from. Only `retrieveSchema()` writes or reads what it holds. It is exported so that a test can strip it, as RJSF's own test setup does, and compare a retrieved schema with the same schema written by hand.
+`RJSF_PLAN_KEY` is the Symbol `retrieveSchema()` adds beside it to a subschema where it merged an `anyOf`/`oneOf` option into it, recording what it merged: one offered beside draft-07 `dependencies`, with or without data, or by a `dependencies` or `dependentSchemas` entry, so that a spread copy of the subschema fills its defaults as the subschema does. A test strips it as it strips `RJSF_PROVENANCE_KEY`.
 `UNEVALUATED_PROPERTIES_KEY` is the `unevaluatedProperties` keyword, which an object naming no `additionalProperties` is read through in its place.
 `EXTRA_KEY_OPTION_KEY` is the Symbol `retrieveSchema()` sets on the stub of an extra key that only the selected `anyOf`/`oneOf` option's extra-key keywords describe, the object offering it declaring none: that option, as `anyOf[1]`, which `@rjsf/core`'s warnings name the key's schema after.
 `REUSES_DEFAULTS_FLAG` is the Symbol `Form` sets to `true` on the `SchemaContext` it builds, and counts only when set to `true`. Under it, `getDefaultFormState()` takes a snapshot of each array and object of the data and reuses the defaults it computed for one an earlier call saw unchanged, which makes a call with the state it returned and one edit cost the edited part alone. An array or object holding anything but arrays, plain objects, `Date`s and primitives, such as a `Map` or a class instance, or holding itself, gets no snapshot, so its defaults are computed on every call. Leave it off for a call that can't reuse anything, such as one that computes the defaults once, since the snapshots cost about a fifth more there.
@@ -21,7 +23,7 @@ There is also `JSON_SCHEMA_TYPES`, the list of every type name JSON Schema defin
 `WIDGET_FIELD_PRESENTATION` is the `PresentationDeclaration` of a field that renders its value with a single widget and leaves every part to whoever that widget says draws it, for a theme or `@rjsf/core` to declare such a field with (see [getPresentationDeclaration()](#getpresentationdeclaration)). It is defined in [getPresentationDeclaration.ts](https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/utils/src/getPresentationDeclaration.ts) rather than with the other constants.
 `DEFAULT_BOOLEAN_WIDGET` is the registry key the `checkbox` alias of a `boolean` resolves to (`CheckboxWidget`), so a theme can read that widget from its registry, as `registry.widgets[DEFAULT_BOOLEAN_WIDGET]`, without copying the key. It is defined next to the widget map in [getWidget.tsx](https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/utils/src/getWidget.tsx) rather than with the other constants.
 
-The constants it exports from `constants.ts` are `ADDITIONAL_PROPERTY_FLAG`, `ADDITIONAL_PROPERTIES_KEY`, `ALL_OF_KEY`, `ANY_OF_KEY`, `CONST_KEY`, `DEFAULT_KEY`, `ELSE_KEY`, `ERRORS_KEY`, `GUESSED_TYPE_FLAG`, `ID_KEY`, `ITEMS_KEY`, `ONE_OF_KEY`, `PATTERN_PROPERTIES_KEY`, `PINNED_TYPE_FLAG`, `PROPERTIES_KEY`, `READONLY_KEY`, `REUSES_DEFAULTS_FLAG`, `REQUIRED_KEY`, `SUBMIT_BTN_OPTIONS_KEY`, `REF_KEY`, `THEN_KEY`, `UNEVALUATED_PROPERTIES_KEY`, `RJSF_REF_KEY`, `RJSF_REF_CYCLE_KEY`, `SCHEMA_KEY`, `DEFAULT_ID_PREFIX`, `DEFAULT_ID_SEPARATOR`, `LOOKUP_MAP_NAME`, `RJSF_ADDITIONAL_PROPERTIES_FLAG`, `ROOT_SCHEMA_PREFIX`, `UI_FIELD_KEY`, `UI_WIDGET_KEY`, `UI_OPTIONS_KEY`, `UI_GLOBAL_OPTIONS_KEY`, `UI_DEFINITIONS_KEY`, `JSON_SCHEMA_DRAFT_2019_09`, `JSON_SCHEMA_DRAFT_2020_12`, `JSON_SCHEMA_TYPES`, `EXTRA_KEY_OPTION_KEY` and `UI_DEFINITION_ORIGIN_KEY`; that file also holds keys only RJSF's own code reads.
+The constants it exports from `constants.ts` are `ADDITIONAL_PROPERTY_FLAG`, `ADDITIONAL_PROPERTIES_KEY`, `ALL_OF_KEY`, `ANY_OF_KEY`, `CONST_KEY`, `DEFAULT_KEY`, `ELSE_KEY`, `ERRORS_KEY`, `GUESSED_TYPE_FLAG`, `ID_KEY`, `ITEMS_KEY`, `ONE_OF_KEY`, `OPTION_VALUES_FLAG`, `PATTERN_PROPERTIES_KEY`, `PINNED_TYPE_FLAG`, `PROPERTIES_KEY`, `READONLY_KEY`, `REUSES_DEFAULTS_FLAG`, `REQUIRED_KEY`, `SUBMIT_BTN_OPTIONS_KEY`, `REF_KEY`, `THEN_KEY`, `UNEVALUATED_PROPERTIES_KEY`, `RJSF_REF_KEY`, `RJSF_REF_CYCLE_KEY`, `SCHEMA_KEY`, `DEFAULT_ID_PREFIX`, `DEFAULT_ID_SEPARATOR`, `LOOKUP_MAP_NAME`, `RJSF_ADDITIONAL_PROPERTIES_FLAG`, `ROOT_SCHEMA_PREFIX`, `UI_FIELD_KEY`, `UI_WIDGET_KEY`, `UI_OPTIONS_KEY`, `UI_GLOBAL_OPTIONS_KEY`, `UI_DEFINITIONS_KEY`, `JSON_SCHEMA_DRAFT_2019_09`, `JSON_SCHEMA_DRAFT_2020_12`, `JSON_SCHEMA_TYPES`, `EXTRA_KEY_OPTION_KEY` and `UI_DEFINITION_ORIGIN_KEY`; that file also holds keys only RJSF's own code reads.
 
 ## Types
 
@@ -287,6 +289,19 @@ A form's components ask `registry.schemaUtils.childFillOf(schema, fill, key)`, w
 
 - FieldFill: What the defaults hand the child
 
+### constIsDataReference\<S extends StrictRJSFSchema = RJSFSchema>()
+
+Returns whether a schema's `const` is an Ajv `$data` reference: an object with a string `$data` pointer, on a schema that `getSchemaType()` doesn't resolve to `object` or `array`. A schema with no type counts, since `getSchemaType()` guesses no type from the reference. Ajv resolves the pointer during validation. The helper only reads the schema's shape, so it answers the same whichever validator the form uses.
+`isConstant()` doesn't count such a `const`, so an `anyOf`/`oneOf` holding an option with one isn't a list of constants, unless the option states no `type` and the field offering it is an `object` or `array`, see `isConstantOptionList()`.
+
+#### Parameters
+
+- schema: S - The schema containing the `const` to inspect
+
+#### Returns
+
+- boolean: Whether RJSF treats the `const` as a `$data` reference
+
 ### constrainsAlike\<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Says whether `newSchema` declares the same type, `const`, `enum` or constant options, `maxItems` and `default` as `oldSchema`, each `default` read as the value the defaults fill the field with under the `SchemaContext`'s `defaultFormStateBehavior`, given what they hand it on each side, see [`getFilledDefault()`](#getfilleddefaults-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype).
@@ -433,6 +448,20 @@ Implements a deep equals that treats all functions as equivalent and tracks circ
 #### Returns
 
 - boolean: True if the `a` and `b` are deeply equal, false otherwise
+
+### definitionRefs()
+
+Returns the `$ref`s whose `ui:definitions` entries describe a schema, those whose values win first: the one a schema `retrieveSchema()` returned was resolved from, or else its own.
+An `anyOf`/`oneOf` option merged from options that each name a `$ref` gives each of theirs, that of a `then`, `else` or `dependencies` option before the field's option's, and the field's option's before an `allOf` entry's.
+Pass the result for each option to `mergeOptionDefinitions()` to merge their entries.
+
+#### Parameters
+
+- schema: unknown - The schema, as written or as `retrieveSchema()` returned it
+
+#### Returns
+
+- readonly string[]: The `$ref`s, as the schema writes them, or an empty list where nothing names it
 
 ### describeUnresolvedComponent()
 
@@ -1077,12 +1106,12 @@ Without a plan, the label is marked only where the box is natively required.
 ### getConditionBranches\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the `then` and `else` of each `if` that `retrieveSchema()` resolved `retrieved` by, wherever the `if` is written: the branch merged in and the one left out alike.
-It leaves out the `if` of a field that takes neither branch while it has no data, which is one that lists its own values or whose `type` allows no object or array, unless `withNoValue` is set.
+It leaves out the `if` of a field that lists its own values, which a branch can only narrow, unless `skip` says otherwise.
 
 #### Parameters
 
 - retrieved: S - A schema `retrieveSchema()` returned
-- [withNoValue=false]: boolean - Whether to return the branches of such a field too
+- [skip='listed']: 'listed' | 'noValue' | false - The fields whose `if`s to leave out: `'noValue'` also leaves out those that take neither branch while they have no data, as their `type` allows no object or array, and `false` leaves out none
 
 #### Returns
 
@@ -1813,7 +1842,7 @@ Such a value is free to become anything, so `FallbackField` offers every type fo
 Gets the type of a given `schema`.
 If the type is not explicitly defined, then an attempt is made to infer it from other elements of the schema as follows:
 
-- schema.const: Returns the `guessType()` of that value
+- schema.const: Returns the `guessType()` of that value, unless it is an Ajv `$data` reference, which names another value of the data rather than being one, see [constIsDataReference()](#constisdatareferences-extends-strictrjsfschema--rjsfschema)
 - schema.enum: Returns `string`
 - schema.properties: Returns `object`
 - schema.additionalProperties: Returns `object`
@@ -2184,7 +2213,7 @@ One with neither renders as the field holding its options, which leaves the cont
 
 Whether `schema` carries the flag `marker` the schema utilities set on the schemas they build, such as the `ADDITIONAL_PROPERTY_FLAG` `retrieveSchema()` sets on a property an `additionalProperties` adds.
 A boolean subschema, which can stand wherever a schema can, carries none.
-It takes only the markers that hold a flag: `ADDITIONAL_PROPERTY_FLAG`, `GUESSED_TYPE_FLAG`, `PINNED_TYPE_FLAG` and `RJSF_REF_CYCLE_KEY`. A flag set to `undefined` or `false` reads as unset.
+It takes only the markers that hold a flag: `ADDITIONAL_PROPERTY_FLAG`, `GUESSED_TYPE_FLAG`, `OPTION_VALUES_FLAG`, `PINNED_TYPE_FLAG` and `RJSF_REF_CYCLE_KEY`. A flag set to `undefined` or `false` reads as unset.
 
 #### Parameters
 
@@ -2311,7 +2340,7 @@ A component's props can't be checked at runtime, so `P` names the props the call
 ### isConstant\<S extends StrictRJSFSchema = RJSFSchema>()
 
 This function checks if the given `schema` matches a single constant value.
-This happens when either the schema has an `enum` array with a single value or there is a `const` defined.
+This happens when either the schema has an `enum` array with a single value or there is a `const` defined, other than an Ajv `$data` reference, which names another value of the data, see [constIsDataReference()](#constisdatareferences-extends-strictrjsfschema--rjsfschema).
 
 #### Parameters
 
@@ -2326,10 +2355,12 @@ This happens when either the schema has an `enum` array with a single value or t
 Checks whether `options` is a list of constant schemas (see `isConstant()`), the shape of an `anyOf` or `oneOf` rendered
 as a select. An empty list passes, since every one of its options is vacuously a constant; a list read through
 `getXxxOfKey()` is never empty.
+An option stating no `type` is read with the type `getSchemaType()` gives `schema`, the field offering the list, as it renders with it, so a `const` shaped as an Ajv `$data` reference on an `object` field is a constant, see `constIsDataReference()`.
 
 #### Parameters
 
 - options: unknown - The `anyOf` or `oneOf` list, or anything else
+- [schema]: S | undefined - The schema offering the list
 
 #### Returns
 
@@ -2546,6 +2577,22 @@ Joins the class names of one element into its `className`, leaving out the condi
 
 - string: The class names present, space separated, `''` where there are none
 
+### keepsOwnFields\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Checks whether an object or array holding constants that only the branch its data takes lists keeps the fields it starts with, its own or those of the `anyOf`/`oneOf` options beside it, since a select would take the focus from the one typed into.
+One with no fields while its data takes that branch, such as where only the other branch gives them, shows its value only in a select, as does a field of several types whose list holds no object or array while it holds none either.
+One it holds is a value no listed constant is, so its fields keep it, as they would be overwritten by typing.
+
+#### Parameters
+
+- schema: S - The schema of the field, as `retrieveSchema()` returns it
+- schemaUtils: Pick\<SchemaUtilsType\<T, S, F>, 'isSelect' | 'retrieveSchema'> - The `SchemaUtils` that resolves the schema with no data
+- [value]: unknown - The value the field holds
+
+#### Returns
+
+- boolean: True where the field is edited through its fields, though `schema` is a select
+
 ### keywordShape()
 
 Classifies one of a schema's own entries by the shape of the subschemas its keyword's value holds: `'map'` for a map of names, which are data, to subschemas, such as `properties`, `'array'` for an array of them, such as `allOf`, `'single'` for one, such as `not`, and `undefined` for a keyword holding data or annotations, such as `const`, `default` or `title`.
@@ -2711,7 +2758,7 @@ The `anyOf`/`oneOf` field and `getUiRequiredErrorSchema()` call this, so they ag
 
 #### Parameters
 
-- refs: readonly (string | null | undefined)[] - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, if any
+- refs: readonly (string | readonly string[] | null | undefined)[] - The `ui:definitions` key each option's schema is named by, as `resolveUiSchema()` reads it, or the keys of one merged from options naming several, those whose values win first, if any
 - optionsUiSchema: UiSchema&lt;T, S, F>[] - The field's `uiSchema.anyOf`/`oneOf` entries, or `[]` where it gives none
 - registry: Pick&lt;Registry&lt;T, S, F>, 'rootSchema' | 'uiSchemaDefinitions'> - The registry containing `uiSchemaDefinitions`
 
@@ -2948,7 +2995,7 @@ If the schema has a `oneOf` or `anyOf` (`anyOf` wins when it has both, as it doe
 - The `const` values from the schema when its options are all constants, including an option that declares the property a selector names. When the options aren't all constants and there is no selector, there is no list and `undefined` is returned
 - If the schema has a discriminator (or the uiSchema a `ui:optionsSchemaSelector`) and its options aren't all constants, the value of that property in each option: its `default`, else its `const`, else the only entry of its `enum`
 
-Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, and leave out an option whose `const` is an ajv `$data` reference, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`.
+Options that are all constants are reordered by `ui:enumOrder` as `enum` values are, unless any of them is read through a discriminator or `ui:optionsSchemaSelector`. An option whose `const` is an ajv `$data` reference is no constant, see `isConstantOptionList()`.
 An ajv `$data` `enum` lists nothing, so its `anyOf`/`oneOf` is read instead.
 
 An option is labelled with the first of its names. One with no name is labelled by `fallbackLabel`, or with its value (as JSON for an object or array) when there is no `fallbackLabel` or it returns `undefined`, where a constant option read through a selector is labelled with the value of its selector property instead, when that has one:
@@ -3119,6 +3166,7 @@ Of the options equal but for their annotations to one option of the field's, an 
 The entries come back as they stand where the field declares no list of its own, as one whose lists sit only in `allOf` entries, or where an option can't be traced to that list, as under a `customMergeAllOf`, which keeps no record of what it built or handed back; each option then reads the entry at its own position.
 A constant the field's view resolved from a `$ref` its own list writes, as a select of constants hands them out, reads that option's entry wherever it sits, under a `customMergeAllOf` too, so a `then` reordering `[$ref S, $ref A, $ref B]` to `[$ref B, $ref A]`, where `A` and `B` are constants, reads the entries of `B` and `A`.
 Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from them or from none, come back as they stand, so a field handed them, as a field named over a select of constants is by `SchemaField`, can pass them on to one that orders them again.
+Entries [`withOptionListEntries()`](#withoptionlistentriest--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) recorded come back paired with the entries of the anyOf/oneOf option shown beside the field's object: each option reads the entries of the two options it was built from, the option's merged over the object's.
 
 #### Parameters
 
@@ -3133,7 +3181,7 @@ Entries it returned reordered, and copies `mergeOptionDefinitions()` merged from
 ### renderedOptionTitles\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
 
 Returns, for each option a field renders, the title of an option built by merging lists, as `MultiSchemaField` and `LayoutMultiSchemaField` label it.
-An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, or else its `title`, and each other option by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
+An option built by merging the field's own list with one an `allOf` entry, `then` or `else` holds is titled after each option it was built from, in the order they were merged, the names joined pairwise with `TranslatableString.MergedOptionTitle`: the field's own option by the `ui:title` of its `uiSchema.anyOf`/`uiSchema.oneOf` entry, merged with the `ui:definitions` entry its `$ref` names, each other option by the `ui:title` of the `ui:definitions` entry its `$ref` names, and either, where it has none, by its `title`, an option written as a `$ref` taking its definition's `title` where none is written beside it.
 Where one of them is named, an untitled one is named by its place in its list with `TranslatableString.OptionPrefix`, as "A, Option 2".
 Options equal but for their annotations are named once, by the one whose annotations the option renders, unless the field's uiSchema entry gives one a `ui:title`: a `then`, `else` or `dependencies` option over the option it is merged over, and otherwise the first the merge took, as an `allOf` keeps the first's; one with the same name only repeats the other.
 An option repeating more than one option of a list it wins over renames none of them.
@@ -3148,7 +3196,7 @@ Known limitation: a `title` written beside a field option's `$ref`, as `{ $ref: 
 - view: S - The field's schema as `retrieveSchema()` handed it out
 - rootSchema: S - The root schema
 - translateString: Registry&lt;T, S, F>['translateString'] - The registry's string translator
-- [uiSchemaDefinitions]: Registry&lt;T, S, F>['uiSchemaDefinitions'] - The registry's `ui:definitions`, whose entry for an option of the field's own list written as a `$ref` titles it where its `uiSchema` entry gives no `ui:title`
+- [uiSchemaDefinitions]: Registry&lt;T, S, F>['uiSchemaDefinitions'] - The registry's `ui:definitions`, whose entry for an option written as a `$ref` titles it, one of the field's own list where its `uiSchema` entry gives no `ui:title`
 
 #### Returns
 
@@ -3199,6 +3247,8 @@ An app that swaps schemas at runtime needs it for the same reason the playground
 
 Computes the widget name a field falls back to when no `ui:widget` is specified, along with the `enumOptions` (if any) that back a `select`-like fallback.
 The default is `select` when `schema` has enumerable options, the schema's `format` when a widget is registered for it under that name or as an alias of the type the schema resolves to, or `text` otherwise.
+Where only the branches of an `if` list the options, the default is `select` when both its `then` and its `else` list some, or when the data's branch lists some and no text input holds them, as for objects, arrays, a `type` list naming no type a text input holds and a field naming no `type`.
+The `enumOptions` are those of the data's branch, which are none for a field with no data; `getConditionBranches()` gives the branches to read the rest from.
 A select's constants written as `$ref`s are listed from the retrieved schema, which holds them resolved, and a selector property written as a `$ref` is retrieved, so the option is labelled by the `title` it names.
 
 #### Parameters
@@ -3957,6 +4007,22 @@ A label holding only a required field's `*` would name the control "star", so a 
 
 - boolean: True when the widget draws a label with text
 
+### withOptionListEntries\<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>()
+
+Returns a copy of the `uiSchema.anyOf`/`uiSchema.oneOf` entries an object gives a property it declares, recorded with the entries the anyOf/oneOf option shown beside the object gives the list its own declaration of the property writes under the same keyword.
+The object's field renders such a property once, met with the option's declaration, so a list both write is paired; [`renderedOptionsUiSchema()`](#renderedoptionsuischemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) then reads each pair's entry from both lists, the option's merged over the object's, and [`renderedOptionTitles()`](#renderedoptiontitlest--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) names each half of a pair by its own entry.
+`ObjectField` and a `LayoutGridField` cell hand a shared property such a copy.
+
+#### Parameters
+
+- entries: readonly UiSchema&lt;T, S, F>[] - The object's entries for the property's list, or `[]` where it gives none
+- declaration: unknown - The option's declaration of the property, as the root schema holds it
+- optionEntries: readonly UiSchema&lt;T, S, F>[] - The option's entries for the list its declaration writes
+
+#### Returns
+
+- UiSchema&lt;T, S, F>[]: The recorded copy of `entries`
+
 ### withOptionSelectorSchema\<S extends StrictRJSFSchema = RJSFSchema>()
 
 Returns the `option` with its selector property read as [getOptionSelectorSchema()](#getoptionselectorschemas-extends-strictrjsfschema--rjsfschema) reads it, so a selector written as a `$ref` is retrieved.
@@ -4076,7 +4142,7 @@ With no discriminator, it is the option [`getClosestMatchingOption()`](#getclose
 
 Determines which of the given `options` provided most closely matches the `formData`.
 Deprecated, and kept through v7: call `getClosestMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
-An option whose discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too; where several do, such as the options a merge of lists builds from one option, only those are matched, each as a whole. Otherwise the one option the data matches is returned when exactly one does.
+An option whose discriminator property's `const` or `enum` holds the data's value wins outright where no later option's holds it too; where several do, such as the options a merge of lists builds from one option, only those are matched, each as a whole. Otherwise the one option the data matches is returned when exactly one does, and where the data matches none, the first option whose `const` is an Ajv `$data` reference, written in the option, through its `$ref`s or in its `allOf`, and whose `type` allows the data, where that is no object or array, or the `selectedOption` where it is such an option, since which of two or more names the value depends on the data around it. Such an option takes only a value every other option rejects by its `type`, `const` or `enum`, as a value another keyword rejects may be one half typed into that option, and is never handed to the validator on its own. An option is read by its own keywords, so one with no `type` whose `const` is shaped as `{ $data }` counts as a reference even on an `object` field.
 Otherwise the options the data matches, or all of them (all those holding the discriminator value, where several do) when it matches none, are the candidates, and the one scoring best is returned.
 A tie among options the data matches goes to the one holding each key its scope requires and taking the most keys the data holds, whether its `properties` name them or its `patternProperties`, `additionalProperties` or `unevaluatedProperties` allow them. Only the option's unconditional `properties` name a key: one that only an applying `then`, `else` or `dependencies` schema's `properties` declare counts for nothing, while the extra keys such a schema's `patternProperties`, `additionalProperties` or `unevaluatedProperties` take count. A tied `selectedOption` written in the list keeps the tie, and one a merge of lists built, as a `then` list merged with the field's own builds its pairs or a `customMergeAllOf` merges two or more lists an `allOf` brings together, keeps it only where it ranks as well. Any other tie goes to the `selectedOption` when it is a candidate and to the first candidate otherwise, so an option the data does not match is never returned while another matches it.
 
@@ -4152,7 +4218,9 @@ An `object` or `array` schema whose `anyOf`/`oneOf` is a list of constants rende
 
 Given the `formData` and list of `options`, attempts to find the index of the first option that matches the data.
 Deprecated, and kept through v7: call `getFirstMatchingOption()` on the `SchemaUtilsType` that [createSchemaUtils()](#createschemautils) returns.
-Always returns the first option if there is nothing that matches.
+Where no option matches, returns the first option whose `const` is an Ajv `$data` reference, written in the option, through its `$ref`s or in its `allOf`, and whose `type` allows the data, which is no object or array, see [constIsDataReference()](#constisdatareferences-extends-strictrjsfschema--rjsfschema), where every other option rejects the data by its `type`, `const` or `enum`, and otherwise the first option.
+Such an option is never handed to the validator on its own, since its pointer reads the data around the value.
+An option is read by its own keywords, so one with no `type` whose `const` is shaped as `{ $data }` counts as a reference even on an `object` field, where `isConstantOptionList()` reads it as a constant.
 Each option is matched as the subschema of the root it stands for — the option itself, or the one [`retrieveSchema()`](#retrieveschemat--unknown-s-extends-strictrjsfschema--rjsfschema-f-extends-formcontexttype--formcontexttype) handed it out for — and as JSON Schema reads it, so the validator is handed a `{ $ref }` naming where the option sits in the root.
 An object option is matched more strictly than it describes itself: the data has to hold a key the option declares, a key named by the `properties` or `patternProperties` of the option, of its `$ref` target, its `allOf` entries, its `then`/`else` or its `dependencies` or `dependentSchemas` schemas, which is checked without the validator.
 An option whose `properties` name nothing matches only where it takes keys they don't name, such as one describing a map.
@@ -4161,7 +4229,7 @@ An option whose scope declares no `properties`, such as `{ required: ['email'] }
 A property, pattern property, additional or unevaluated property, or item whose subschema recurs along with a recursive choice is read in that copy as the types it takes, as its `type`, `const`, `enum`, `$ref`, `allOf` and the options of its `anyOf` and `oneOf` say, a `nullable: true` beside its `type` adding `null` as Ajv reads it, or as `{}` where they say none. A `const` or `enum` written as Ajv's `{ $data }` reference, which only Ajv's `$data` option reads, is read as the object it is. A recursive choice is a subschema that validates a value with two or more subschemas that hold it again through the same part of the value: two `anyOf` or `oneOf` options that can take a value of the same type, or two of its own properties and items, `allOf` entries, `$ref`, `not`, `if`, `dependencies` and `dependentSchemas` schemas and options, its `then` and `else` counting once. A property and a pattern count as the same part where the pattern matches its name, and a property and an additional or unevaluated property where the `properties` and `patternProperties` beside the latter don't name it; two patterns, two additional properties, or a pattern and an additional property that doesn't leave it to that same pattern always do. A tuple's items count by their index, `items` and `contains` as every item, and `additionalItems` as the items after the tuple `items` beside it. An unevaluated property or item counts as those left by the keywords beside it and by the subschemas its `$ref`, `allOf` entries, `then`, `else`, `dependencies` and `dependentSchemas` schemas apply however deep, but not by its `anyOf` or `oneOf` options, `if` or `contains`. That is none where one of them holds an `additionalProperties`, an `items` holding one subschema or a tuple `items` with an `additionalItems`, or where a subschema it applies holds an unevaluated keyword of the same kind. It is reached however deep and through any `$ref` but not through definitions. Validating it here would walk that part of the data more than once at every level, which grows exponentially with the depth of the data where definitions offer each other as options. Subschemas holding it again through different parts, such as an `allOf` of a base holding the node as a `parent` and an object holding it as `children`, walk each part once and are still checked.
 A part that only leads to such a choice, such as an object holding it in a property, is copied the same way, so the rest of it is still checked, and so is a part that recurs with the choice where the option reaches it from outside that cycle, along with whatever applies to the same value, with what recurs a level below it read as its types. A part that leads to the choice and also recurs on its own, such as a tree whose nodes each hold the choice in a property, is copied at the level the option reaches and read as its types a level below: the copy names the root and cannot hold itself, and naming the tree there would validate the choice at every level below. So two options that differ only in a tree's nodes below the first both match. A part leading there through a keyword such as `oneOf`, `not` or `if` is read as its types too. So is one holding an `unevaluatedProperties` or `unevaluatedItems` where a subschema its `$ref`, `allOf` entries, `then`, `else`, `dependencies` and `dependentSchemas` schemas apply, however deep, is read as its types, since what that subschema evaluates would no longer count; one whose subschemas are only copied with a part read as less still declares that part, and is copied. Nothing below the option's own `anyOf`, `oneOf`, `not` or `if` is read as less than it is, which would narrow what the option accepts.
 A part the option reaches along several paths that itself holds a part reached along several paths, such as definitions that each name the next twice over before reaching a recursive choice, is copied once, so the copy grows with the schema rather than with the number of paths. A part holding no such part is written out at each path, which grows the copy by that part alone. Where the option holds a part copied once, its copy is handed to the validator as the `allOf` of a schema whose `definitions`, or `$defs` for a 2019-09 or 2020-12 root, hold each such part as a resource of its own, with an `$id` of `SHARED_COPY_ID` (`?rjsf-copy=`) and a hash of what the part holds, and every path names it by `{ $ref }` to that `$id`. A `#` pointer inside it still names the root, and [withRootIdRefPrefix()](#withrootidrefprefixs-extends-strictrjsfschema--rjsfschema) leaves a `$ref` to it as written, so a validator resolves it inside the schema it is handed whatever id it registers the root under.
-Recursion through `$dynamicRef` or `$recursiveRef` is not followed, so a choice that recurs only through them is not found, and an option reaching it is checked in full, taking as long with depth as a validator does.
+Recursion through `$dynamicRef` or `$recursiveRef` is followed as recursion through `$ref` is, since the root a `SchemaUtilsType` reads holds them as `$ref`s. Under a root handed to the deprecated standalone function as written it is not followed, so a choice that recurs only through them is not found, and an option reaching it is checked in full, taking as long with depth as a validator does.
 A choice with one recurring option, such as a tree written as an `anyOf` of a leaf and a list of trees, one whose recurring options take different types, such as a JSON value written as an `anyOf` of a string, an array of values and an object of values, or one that recurs nowhere, such as an enum written as a `oneOf` of `const`s or a nullable `anyOf` of a `$ref` and `null`, is still checked.
 So two options that differ only within a part read that way both match, and the first is returned, which `getClosestMatchingOption()` and the `dependencies` option `retrieveSchema()` merges then take.
 With a `discriminatorField`, an option matches without the validator where a declaration of its property of that name states a `const` or `enum`, every declaration stating one holds the data's value, and every other declaration holds no keyword constraining a value but a `type` allowing it. Any other option naming the property, such as one declaring it by a `pattern`, a `$ref` or an `allOf` beside an `enum` in a shared base, is matched by the validator on that property alone.
@@ -4432,6 +4500,8 @@ A property cleared this way, by the new `const`, its `enum` or a `readOnly` `def
 Creates a `SchemaUtilsType` interface that is based around the given `context` and `rootSchema` parameters.
 The resulting interface implementation will forward the `context` and `rootSchema` to all the wrapped APIs, among them `allowsAdditionalProperties(schema)`, `canExpand(schema, uiSchema, formData)`, `constrainsAlike(oldSchema, newSchema, oldFill, newFill)`, `childFillOf(schema, fill, key)`, `getFieldDefault(schema, fill)` and `getFilledDefault(schema, fill)`.
 The `rootSchema` is parsed once per object and treated as immutable: a change made to it in place is not seen, even by a new `createSchemaUtils()`, so pass a new object to change it.
+A root holding a `$recursiveRef` or `$dynamicRef` is read as a schema that means the same with `$ref`s alone, which `getRootSchema()` returns and every method reads in its place, see [References resolved by the path](../json-schema/definitions.md#references-resolved-by-the-path-recursiveref-and-dynamicref).
+A method handed the root as written, or a subschema of it, reads the subschema at the same place of that schema.
 
 #### Parameters
 

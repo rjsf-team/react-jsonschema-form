@@ -220,10 +220,24 @@ describe('a cell of a layout grid', () => {
       {},
     ],
     [
+      'a select of untyped constants that is not: {}',
+      { type: 'object', properties: { x: { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} } } },
+      'x',
+      {},
+    ],
+  ])('falls back to its render where its field would render nothing: %s (#6085)', (_, schema, name, formData) => {
+    createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
+
+    expect(screen.getByTestId('placeholder')).toBeInTheDocument();
+  });
+
+  it.each<[string, RJSFSchema, string, unknown, string]>([
+    [
       'an item whose items is false',
       { type: 'object', properties: { l: { type: 'array', items: false } } },
       'l.0',
       { l: ['a'] },
+      '.rjsf-unsupported-field',
     ],
     [
       'an item past a tuple whose additionalItems has an allOf entry that is false',
@@ -233,11 +247,55 @@ describe('a cell of a layout grid', () => {
       },
       'l.1',
       { l: ['a', 'b'] },
+      '.rjsf-unsupported-field',
     ],
-  ])('falls back to its render where its field would render nothing: %s (#6085)', (_, schema, name, formData) => {
-    createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
+    [
+      'a typed item that is not: {}',
+      { type: 'object', properties: { l: { type: 'array', items: { type: 'string', not: {} } } } },
+      'l.0',
+      { l: ['a'] },
+      'input#root_l_0',
+    ],
+    [
+      'a typed item with an allOf entry that is false',
+      { type: 'object', properties: { l: { type: 'array', items: { type: 'string', allOf: [false] } } } },
+      'l.0',
+      { l: ['a'] },
+      'input#root_l_0',
+    ],
+  ])(
+    'renders the field of a cell naming an array item that allows no value, as its list does: %s (#6167)',
+    (_, schema, name, formData, selector) => {
+      const { node } = createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
 
-    expect(screen.getByTestId('placeholder')).toBeInTheDocument();
+      expect(screen.queryByTestId('placeholder')).toBeNull();
+      expect(node.querySelector(selector)).not.toBeNull();
+    },
+  );
+
+  describe.each<[string, RJSFSchema | false]>([
+    ['false', false],
+    ['a $ref to false', { $ref: '#/$defs/Never' }],
+    ['not: {}', { not: {} }],
+    ['not: true', { not: true }],
+    ['an allOf entry that is false', { allOf: [false] }],
+  ])('a cell naming an item whose schema is %s that the data does not hold (#6167)', (_, never) => {
+    it.each<[string, RJSFSchema, string, unknown]>([
+      ['with no array', { type: 'array', items: never }, 'l.0', {}],
+      ['past the end of the list', { type: 'array', items: never }, 'l.1', { l: ['a'] }],
+      [
+        'past the end of a tuple',
+        { type: 'array', items: [{ type: 'string' }], additionalItems: never },
+        'l.1',
+        { l: ['a'] },
+      ],
+    ])('falls back to its render, as its list renders no row there: %s', (_name, list, name, formData) => {
+      const schema: RJSFSchema = { $defs: { Never: false }, type: 'object', properties: { l: list } };
+      const { node } = createFormComponent({ schema, uiSchema: grid({ name, render: Placeholder }), formData });
+
+      expect(screen.getByTestId('placeholder')).toBeInTheDocument();
+      expect(node.querySelector('.rjsf-unsupported-field')).toBeNull();
+    });
   });
 
   it.each<[string, RJSFSchema, unknown, string]>([
@@ -313,12 +371,6 @@ describe('a cell of a layout grid', () => {
       { x: {} },
       'select#root_x__oneof_select',
     ],
-    [
-      'an untyped select of constants that is not: {}',
-      { type: 'object', properties: { x: { oneOf: [{ const: 'a' }, { const: 'b' }], not: {} } } },
-      {},
-      'select#root_x',
-    ],
   ])('renders the field of a cell whose value is valid: %s (#6085)', (_, schema, formData, selector) => {
     const { node } = createFormComponent({ schema, uiSchema: grid({ name: 'x', render: Placeholder }), formData });
 
@@ -351,7 +403,7 @@ describe('a cell of a layout grid', () => {
     expect(screen.getByTestId('custom-field')).toBeInTheDocument();
     expect(node).not.toHaveTextContent('Unsupported field schema');
   });
-  it("falls back to its render where the user's own value makes the property false (#6085)", async () => {
+  it("keeps the input of a typed property the user's own value makes false, for the user to change it back (#6167)", async () => {
     const { node } = createFormComponent({
       schema: {
         type: 'object',
@@ -364,7 +416,8 @@ describe('a cell of a layout grid', () => {
 
     await user.type(elementOf(node, 'input#root_x'), 'b');
 
-    expect(screen.getByTestId('placeholder')).toBeInTheDocument();
+    expect(elementOf(node, 'input#root_x', HTMLInputElement)).toHaveValue('b');
+    expect(screen.queryByTestId('placeholder')).toBeNull();
   });
 });
 

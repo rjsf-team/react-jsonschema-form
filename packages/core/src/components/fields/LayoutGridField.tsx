@@ -30,6 +30,7 @@ import {
   READONLY_KEY,
   resolveUiSchema,
   toFieldPath,
+  fieldPathEndsWithIndex,
   fieldPathToList,
   fieldPathToId,
   UI_FIELD_KEY,
@@ -59,6 +60,7 @@ import {
   declaresItems,
   declaresProperty,
   ownValueRejectedAt,
+  sharedOptionProperties,
   storedValue,
   subschemaOf,
   withoutAdditionalFlag,
@@ -923,6 +925,14 @@ type LayoutGridFieldComponentProps<
   gridSchema?: GenericObjectType | string;
 };
 
+/** Whether the array in `formData` that the path `at` ends in an index of holds that index, since its list renders a row
+ * only for an index it holds. `formData` is the array itself where `at` is the index alone
+ */
+function listHoldsItem(formData: unknown, at: readonly string[]): boolean {
+  const list = at.length > 1 ? getByPath(formData, at.slice(0, -1)) : formData;
+  return Array.isArray(list) && Number(at.at(-1)) < list.length;
+}
+
 /** Renders the field described by `gridSchema`. If `gridSchema` is not an object, then is will be assumed
  * to be the dotted-path to the field in the schema. Otherwise, we extract the `name`, and optional `render` and all
  * other props. If `name` does not exist and there is an optional `render`, we return the `render` component with only
@@ -984,14 +994,43 @@ function LayoutGridFieldComponent<
     () => getSchemaDetailsForField<T, S, F>(registry, name, initialSchema, formData, parentFieldPath, shown),
     [registry, name, initialSchema, formData, parentFieldPath, shown],
   );
+  // A property the object and the option shown beside the grid both declare renders in its cell, met with the option's
+  // declaration of it, so the option's uiSchema entry and `required` apply there, as `ObjectField` applies them. A cell
+  // naming a path into it reads the merged entry at that path, as the property's own field would. Read from the schema
+  // retrieved as `getSchemaDetailsForField()` retrieves it, which offers the property every option's values where
+  // `retrieveSchema()` does
+  const [sharedName] = toPath(name);
+  const fromOption = useMemo(() => {
+    const beside = shown?.beside;
+    return beside?.fieldPath === parentFieldPath
+      ? sharedOptionProperties<T, S, F>(
+          registry.schemaUtils.retrieveSchema(initialSchema, formData, false, beside.selectedOption),
+          uiSchema,
+          beside.options[beside.selectedOption],
+          beside.selectedOption,
+          registry,
+          formData,
+        )?.get(sharedName)
+      : undefined;
+  }, [shown, parentFieldPath, sharedName, initialSchema, formData, uiSchema, registry]);
+  const cellRequired = isRequired || (sharedName === name && fromOption?.required === true);
   const isAdditionalProperty = hasSchemaMarker(flaggedSchema, ADDITIONAL_PROPERTY_FLAG);
   // A cell the layout names by an `additionalProperties` key keeps that key, since renaming or removing it would take
   // the cell out of the layout, so its template draws no key input or remove button
   const schema = useMemo(() => flaggedSchema && withoutAdditionalFlag<S>(flaggedSchema), [flaggedSchema]);
-  // Memoized so the cell's `SchemaField` keeps its uiSchema reference while nothing it is built from changed
+  // Memoized so the cell's `SchemaField` keeps its uiSchema reference while nothing it is built from changed. Keyed on
+  // the option's entry rather than `fromOption`, which is built anew with the options on every change of the data
+  const optionUiSchema = fromOption?.uiSchema;
   const { fieldUiSchema, uiReadonly } = useMemo(
-    () => computeFieldUiSchema<T, S, F>(name, uiProps, uiSchema, isReadonly, readonly),
-    [name, uiProps, uiSchema, isReadonly, readonly],
+    () =>
+      computeFieldUiSchema<T, S, F>(
+        name,
+        uiProps,
+        optionUiSchema ? ({ ...uiSchema, [sharedName]: optionUiSchema } as UiSchema<T, S, F>) : uiSchema,
+        isReadonly,
+        readonly,
+      ),
+    [name, uiProps, uiSchema, sharedName, optionUiSchema, isReadonly, readonly],
   );
   // A discriminated cell renders its option selector alone, the field `SchemaField` renders in place of the options
   // once the cell names it with `ui:fieldReplacesAnyOrOneOf`. It is named over any field the cell names itself, which
@@ -1019,8 +1058,9 @@ function LayoutGridFieldComponent<
         cellUiSchema,
         getByPath<T>(formData, toPath(name)),
         ownValueRejected === true,
+        () => fieldPathEndsWithIndex(fieldPath) && listHoldsItem(formData, toPath(name)),
       ),
-    [schema, registry, cellUiSchema, formData, name, ownValueRejected],
+    [schema, registry, cellUiSchema, formData, name, ownValueRejected, fieldPath],
   );
   // A field the cell names never renders, since the grid names `LayoutMultiSchemaField` over it, so it is warned about,
   // as `MultiSchemaField` warns about an option's. Naming `SchemaField` is not: `SchemaField` reads a `ui:field` naming
@@ -1110,7 +1150,7 @@ function LayoutGridFieldComponent<
             }
             {...cellProps}
             name={cellName}
-            required={isRequired}
+            required={cellRequired}
             readonly={uiReadonly}
             schema={schema}
             uiSchema={cellUiSchema}

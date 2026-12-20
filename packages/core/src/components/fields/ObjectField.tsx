@@ -64,14 +64,20 @@ import useWarnIfFormDataNotPassedThrough from '../../hooks/useWarnIfFormDataNotP
 import { additionalPropertyRemoval, EMPTY_UI_SCHEMA } from '../constants.ts';
 import FormDataContext from '../FormDataContext.ts';
 import AdditionalEntryContext from './AdditionalEntryContext.ts';
+import { readBooleanOptions } from './BooleanField.tsx';
 import {
   declaresProperty,
   getContainerErrorProps,
   getContainerHeading,
+  HELD_CONTAINER,
+  namesSelectOrRadio,
   ownValueRejectedAt,
+  sharedOptionProperties,
+  resolveStringFieldWidget,
   showsOwnHeadingWithoutPlan,
   storedValue,
   withGlobalUiOptions,
+  withoutBranchConstants,
   withoutOptionalControls,
 } from './fieldWidgetUtils.ts';
 import OptionalControlsBesideContext from './OptionalControlsBesideContext.ts';
@@ -79,6 +85,9 @@ import OwnValueKeptContext from './OwnValueKeptContext.ts';
 import { createIsSchemaFieldHidden, createSchemaFieldRenderedAs } from './SchemaField.tsx';
 import { useShownOptionBeside } from './ShownOptionContext.ts';
 import TemplateWarnEntryContext, { templateWarnEntry } from './TemplateWarnEntryContext.ts';
+import { describeRenderedOption, readListedOptions } from './useListedOptions.ts';
+import type { OptionReader } from './useListedOptions.ts';
+import { RenderedOptionContext } from './WrittenSchemaContext.ts';
 
 /** Creates what keeps an object's `createIsSchemaFieldHidden()` and `createSchemaFieldRenderedAs()` functions, one of
  * each per property name, as each property's `SchemaField` keeps its own plan, so a property whose own schema, uiSchema
@@ -469,6 +478,14 @@ export default function ObjectField<
   } = props;
   const uiSchema: UiSchema<T, S, F> = rawUiSchema ?? EMPTY_UI_SCHEMA;
   const { fields, schemaUtils, translateString, globalUiOptions, rootSchema, uiSchemaDefinitions } = registry;
+  // The option this object renders is a copy merged for its data, so a property's own value is read against the option
+  // merged afresh without it
+  const shownOptionHere = use(RenderedOptionContext);
+  const optionFor =
+    shownOptionHere?.fieldPath === fieldPath
+      ? // The context is shared by fields of every schema type, so it holds the option as an `object`
+        (value: T | undefined) => shownOptionHere.forValue(value) as S
+      : undefined;
   const { OptionalDataControlsField } = fields;
   // The data a handler reads outside a `Form`, where there is no current data to read instead: what the last commit
   // rendered, or what a handler has sent since, so that what it does after sending reads the data it sent. Installed
@@ -490,12 +507,50 @@ export default function ObjectField<
   // starts and throws away cannot leave the callbacks answering from a schema resolved for form data the user never saw
   // -- they run from an event handler, which is after the commit either way
   const shownOption = useShownOptionBeside(fieldPath);
+  // A property the shown option declares too renders here, met with the option's declaration of it (see
+  // `retrieveSchema()`), so the option's entry for it applies over the object's, as a `then`'s annotations do, and the
+  // option's `required` marks it. It retrieves a shared property with its data only where the option's declaration
+  // nests properties, so the memo reads that data alone, kept the same object while each value is, as typing elsewhere
+  // in the object would otherwise run it again
+  const shownSchema = shownOption?.option;
+  const pickedData: Record<string, unknown> = Object.fromEntries(
+    Object.entries(
+      isSchemaObject<S>(shownSchema) && isObject(shownSchema.properties) ? shownSchema.properties : {},
+    ).flatMap(([key, declaration]) =>
+      isSchemaObject<S>(declaration) && isObject(declaration.properties) && isObject(formData)
+        ? [[key, formData[key]]]
+        : [],
+    ),
+  );
+  const [nestedData, setNestedData] = useState(pickedData);
+  const keepsNestedData =
+    Object.keys(pickedData).length === Object.keys(nestedData).length &&
+    Object.entries(pickedData).every(([key, value]) => Object.hasOwn(nestedData, key) && nestedData[key] === value);
+  if (!keepsNestedData) {
+    setNestedData(pickedData);
+  }
+  const sharedData = keepsNestedData ? nestedData : pickedData;
+  const sharedWithOption = useMemo(
+    () =>
+      shownOption &&
+      sharedOptionProperties<T, S, F>(
+        schema,
+        uiSchema,
+        shownOption.option,
+        shownOption.index,
+        { rootSchema, uiSchemaDefinitions, schemaUtils },
+        sharedData,
+      ),
+    [shownOption, schema, uiSchema, rootSchema, uiSchemaDefinitions, schemaUtils, sharedData],
+  );
   const schemaRef = useRef(schema);
   const shownOptionRef = useRef(shownOption);
+  const sharedWithOptionRef = useRef(sharedWithOption);
   useLayoutEffect(() => {
     schemaRef.current = schema;
     shownOptionRef.current = shownOption;
-  }, [schema, shownOption]);
+    sharedWithOptionRef.current = sharedWithOption;
+  }, [schema, shownOption, sharedWithOption]);
   const uiOptions = useMemo(() => getUiOptions<T, S, F>(uiSchema, globalUiOptions), [uiSchema, globalUiOptions]);
   const schemaProperties = useMemo(() => schema.properties ?? {}, [schema.properties]);
   const [renamedKeys, setRenamedKeys] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -582,9 +637,16 @@ export default function ObjectField<
       return propertyNames as S;
     }
   }, [propertyNames, schemaUtils]);
+  // An `enum` only the data's branch lists leaves this an object, where a schema naming no `type` would read as a string,
+  // and a form whose `additionalPropertiesWhenAbsent` is `'allow'` would read it as taking no extra keys
+  const holdsContainer = typeof formData === 'object' && formData !== null;
+  const unlistedSchema = useMemo(
+    () => withoutBranchConstants<T, S, F>(schema, schemaUtils, holdsContainer ? HELD_CONTAINER : undefined),
+    [schema, schemaUtils, holdsContainer],
+  );
   const resolvedSchema = useMemo(
-    () => (resolvedPropertyNames ? { ...schema, propertyNames: resolvedPropertyNames } : schema),
-    [resolvedPropertyNames, schema],
+    () => (resolvedPropertyNames ? { ...unlistedSchema, propertyNames: resolvedPropertyNames } : unlistedSchema),
+    [resolvedPropertyNames, unlistedSchema],
   );
   /** The names each property may be renamed to, keyed by its current name. A name a sibling already holds is left out
    * because renaming onto a taken name de-duplicates it to `name-1`, which `propertyNames` then rejects. A property
@@ -610,7 +672,13 @@ export default function ObjectField<
 
   const templateTitle = uiOptions.title ?? schema.title ?? title ?? name;
   const description = uiOptions.description ?? schema.description;
-  const renderOptionalField = shouldRenderOptionalField<T, S, F>(registry, schema, required, uiSchema, fieldPath);
+  const renderOptionalField = shouldRenderOptionalField<T, S, F>(
+    registry,
+    unlistedSchema,
+    required,
+    uiSchema,
+    fieldPath,
+  );
   const controlsDrawnBeside = use(OptionalControlsBesideContext) === fieldPath;
   const warnEntryAbove = use(TemplateWarnEntryContext);
   const hasFormData = isFormDataAvailable<T>(formData);
@@ -706,9 +774,12 @@ export default function ObjectField<
   const uiSchemaForKey = useCallback(
     (key: string) => {
       const declaration = declarationOf(key);
-      return getByPath<UiSchema<T, S, F> | undefined>(
-        declaration ? declaration.uiSchema : uiSchema,
-        declaration ? key : ADDITIONAL_PROPERTIES_KEY,
+      return (
+        sharedWithOptionRef.current?.get(key)?.uiSchema ??
+        getByPath<UiSchema<T, S, F> | undefined>(
+          declaration ? declaration.uiSchema : uiSchema,
+          declaration ? key : ADDITIONAL_PROPERTIES_KEY,
+        )
       );
     },
     [uiSchema, declarationOf],
@@ -726,7 +797,12 @@ export default function ObjectField<
    * finitely many `$ref`s the schema holds.
    */
   const seedFrom = useCallback(
-    function seed(keySchema: S, keyUiSchema: UiSchema<T, S, F> | undefined, seen: ReadonlySet<string>): unknown {
+    function seed(
+      keySchema: S,
+      keyUiSchema: UiSchema<T, S, F> | undefined,
+      seen: ReadonlySet<string>,
+      renderedOption?: OptionReader,
+    ): unknown {
       // Resolved the way `retrieveSchema()` resolves it before stubbing, so a `$ref` and an `allOf` of matching
       // patterns are seeded from what they describe. A resolution against no data at all would answer an `if` inside
       // the subschema with an empty object, which satisfies any condition vacuously, so the schema is resolved again
@@ -757,10 +833,40 @@ export default function ObjectField<
       // A select starts on its type's zero value only when that is an option the user can pick: neither a string's
       // `'New Value'` nor a number's `0` need be, so otherwise it starts on the first one it shows enabled
       let firstOption: EnumOptionsType<S> | undefined;
+      let listedOptions: EnumOptionsType<S>[] | undefined;
+      const { widget: keyWidget, enumOptions } = resolveStringFieldWidget<T, S, F>(
+        resolvedKeySchema,
+        resolvedKeyUiSchema,
+        registry,
+      );
       if (isConstantSelect<S>(resolvedKeySchema)) {
-        const enabledOptions = (optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema) ?? []).filter(
-          (option) => !enumOptionsIsDisabled(option.value, enumDisabled),
-        );
+        listedOptions = optionsList<T, S, F>(resolvedKeySchema, resolvedKeyUiSchema);
+      } else if (
+        enumOptions ||
+        // A select or radios offer the values a single branch lists too. A boolean's offer both of its own beside them
+        (type !== 'boolean' && namesSelectOrRadio(widget))
+      ) {
+        // Only the branches of an `if` list the options, which a schema resolved for no value holds none of
+        try {
+          listedOptions = readListedOptions<T, S, F>(
+            keySchema,
+            keyUiSchema,
+            resolvedKeyUiSchema,
+            registry,
+            renderedOption,
+            type === 'boolean'
+              ? (each, eachUiSchema) => readBooleanOptions<T, S, F>(each, eachUiSchema, registry)
+              : undefined,
+          )?.flatMap(({ option, listed }) => (listed ? [option] : []));
+        } catch (error) {
+          // As in `StringField`, a widget that may show no options renders beside a branch that can't be resolved
+          if (namesSelectOrRadio(keyWidget)) {
+            throw error;
+          }
+        }
+      }
+      if (listedOptions) {
+        const enabledOptions = listedOptions.filter((option) => !enumOptionsIsDisabled(option.value, enumDisabled));
         const zeroValue = getDefaultValue<T, S, F>(translateString, type);
         firstOption = enabledOptions.some((option) => deepEquals(option.value, zeroValue))
           ? undefined
@@ -789,8 +895,9 @@ export default function ObjectField<
         const [writtenOption] = getXxxOfOptions<S>(resolvedKeySchema)?.options ?? [];
         const refs = enteredRefs<S>(writtenOption);
         if (refs.length === 0 || refs.some((ref) => !seen.has(ref))) {
+          const rendered = getRenderedOptionSchema<S>(optionsResolvedKeySchema, openedOption);
           return seed(
-            getRenderedOptionSchema<S>(optionsResolvedKeySchema, openedOption),
+            rendered,
             withoutFieldOptions<T, S, F>(
               getRenderedOptionUiSchema<T, S, F>(
                 optionsResolvedKeySchema,
@@ -806,12 +913,19 @@ export default function ObjectField<
               xxxOf.key,
             ),
             refs.length === 0 ? seen : new Set([...seen, ...refs]),
+            describeRenderedOption<T, S, F>(
+              schemaUtils,
+              optionsResolvedKeySchema,
+              openedOption,
+              rendered,
+              renderedOption,
+            ),
           );
         }
       }
       return firstOption ? firstOption.value : getDefaultValue<T, S, F>(translateString, type);
     },
-    [rootSchema, schemaUtils, translateString, uiSchemaDefinitions, globalUiOptions, registry.widgets],
+    [rootSchema, schemaUtils, translateString, uiSchemaDefinitions, globalUiOptions, registry],
   );
 
   /** Returns the value a property added or renamed to `key` starts out holding, read from the very schema the object
@@ -840,7 +954,7 @@ export default function ObjectField<
    * default data for that field has been added to the formData.
    */
   const onAddProperty = useCallback(() => {
-    if (!schemaUtils.allowsAdditionalProperties(schema)) {
+    if (!schemaUtils.allowsAdditionalProperties(resolvedSchema)) {
       return;
     }
     const currentFormData = readData();
@@ -1045,10 +1159,12 @@ export default function ObjectField<
       // Read off the schema this render resolved rather than through `uiSchemaForKey()`, which answers for the
       // callbacks from the schema the last render committed: `declaresProperty()` is the question both of them put
       const addedByAdditionalProperties = !declaresProperty<S>(schema.properties ?? {}, propertyName);
-      const fieldUiSchema = getByPath<UiSchema<T, S, F> | undefined>(
+      const ownUiSchema = getByPath<UiSchema<T, S, F> | undefined>(
         uiSchema,
         addedByAdditionalProperties ? ADDITIONAL_PROPERTIES_KEY : propertyName,
       );
+      const fromOption = addedByAdditionalProperties ? undefined : sharedWithOption?.get(propertyName);
+      const fieldUiSchema = fromOption?.uiSchema ?? ownUiSchema;
       const propertySchema = getPropertySchema<S>(schema, propertyName);
       const propertyFormData = getByPath<T>(formData, propertyName);
       const propertyFieldPath = toFieldPath(propertyName, fieldPath);
@@ -1058,7 +1174,7 @@ export default function ObjectField<
           // DOM focus and what its widget holds
           key={stableKeyOf(renamedKeys, propertyName, schemaProperties)}
           propertyName={propertyName}
-          required={isRequired<S>(schema, propertyName)}
+          required={isRequired<S>(schema, propertyName) || fromOption?.required === true}
           schema={propertySchema}
           uiSchema={fieldUiSchema}
           errorSchema={getByPath(errorSchema, propertyName)}
@@ -1067,7 +1183,7 @@ export default function ObjectField<
           keyNotAllowed={addedByAdditionalProperties && getAdditionalPropertySchema<S>(schema, propertyName) === false}
           ownValueRejected={
             !addedByAdditionalProperties &&
-            ownValueRejectedAt<T, S, F>(registry.schemaUtils, schema, formData, propertyName)
+            ownValueRejectedAt<T, S, F>(registry.schemaUtils, schema, formData, propertyName, optionFor)
           }
           fieldPath={propertyFieldPath}
           formData={propertyFormData}
