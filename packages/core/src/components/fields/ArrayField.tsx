@@ -38,6 +38,7 @@ import type {
   SchemaUtilsType,
 } from '@rjsf/utils';
 
+import fieldLabelForLog from '../../fieldLabelForLog.ts';
 import useReadFieldData from '../../hooks/useReadFieldData.ts';
 import useSendMove from '../../hooks/useSendMove.ts';
 import useWarnIfFormDataNotPassedThrough from '../../hooks/useWarnIfFormDataNotPassedThrough.ts';
@@ -289,6 +290,25 @@ interface ArrayAsFieldProps<
   htmlName?: string;
 }
 
+function resolveArrayWidget<T, S extends StrictRJSFSchema, F extends FormContextType>(
+  { schema, registry, id, fieldPath }: ArrayAsFieldProps<T[], S, F>,
+  widget: UIOptionsType<T[], S, F>['widget'],
+  items: T[],
+) {
+  try {
+    return resolveWidget<T[], S, F>(
+      withoutBranchConstants(schema, registry.schemaUtils, items),
+      widget,
+      registry.widgets,
+    );
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new Error(`${error.message} at field ${fieldLabelForLog(id, fieldPath)}`, { cause: error });
+    }
+    throw error;
+  }
+}
+
 /** Gets the label props an array rendered as one widget hands it: its `ui:title`, else its schema `title`, else its
  * name, shown as its plan says, or where `getDisplayLabel()` lets it without a plan
  *
@@ -337,7 +357,7 @@ function ArrayAsMultiSelect<
   // A `null` held by a `type` list naming `array` is no selection, where the widget would read it as one and keep it
   // beside the option checked. Any other value that isn't an array is the one selection it holds
   const items: T[] = props.formData ?? [];
-  const { widgets, schemaUtils, globalUiOptions, rootSchema, uiSchemaDefinitions } = registry;
+  const { schemaUtils, globalUiOptions, rootSchema, uiSchemaDefinitions } = registry;
   // All of the registry the options are read from, so a new `formContext` alone doesn't read a long list again
   const optionsRegistry = useMemo(
     () => ({ rootSchema, schemaUtils, uiSchemaDefinitions }),
@@ -377,11 +397,7 @@ function ArrayAsMultiSelect<
     placeholder,
     ...options
   } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(
-    withoutBranchConstants(schema, registry.schemaUtils, items),
-    widget,
-    widgets,
-  );
+  const { Widget } = resolveArrayWidget(props, widget, items);
   const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
   return (
     <Widget
@@ -442,13 +458,9 @@ function ArrayAsCustomWidget<
     onSelectChange,
     htmlName,
   } = props;
-  const { widgets, globalUiOptions } = registry;
+  const { globalUiOptions } = registry;
   const { widget, title: uiTitle, placeholder, ...options } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(
-    withoutBranchConstants(schema, registry.schemaUtils, items),
-    widget,
-    widgets,
-  );
+  const { Widget } = resolveArrayWidget(props, widget, items);
   const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
   return (
     <Widget
@@ -504,18 +516,14 @@ function ArrayAsFiles<
     onSelectChange,
     htmlName,
   } = props;
-  const { widgets, globalUiOptions } = registry;
+  const { globalUiOptions } = registry;
   const {
     widget = ARRAY_MODE_DEFAULT_WIDGETS.files,
     title: uiTitle,
     placeholder,
     ...options
   } = getUiOptions<T[], S, F>(uiSchema, globalUiOptions);
-  const { Widget } = resolveWidget<T[], S, F>(
-    withoutBranchConstants(schema, registry.schemaUtils, items),
-    widget,
-    widgets,
-  );
+  const { Widget } = resolveArrayWidget(props, widget, items);
   const labelProps = getArrayWidgetLabelProps<T, S, F>(props, uiTitle);
   return (
     <Widget
