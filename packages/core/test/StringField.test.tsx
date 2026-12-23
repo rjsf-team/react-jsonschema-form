@@ -5149,6 +5149,18 @@ describe('StringField', () => {
       expect(download).toHaveTextContent(TranslatableString.PreviewLabel);
     });
 
+    it('should show a file name with reserved characters decoded', () => {
+      const { node } = createFormComponent({
+        schema: {
+          type: 'string',
+          format: 'data-url',
+        },
+        initialFormData: `data:text/plain;name=${encodeURIComponent('Q&A, v2 #1.txt')};base64,YQ==`,
+      });
+
+      expect(node.querySelector('.rjsf-file-info li')).toHaveTextContent('Q&A, v2 #1.txt');
+    });
+
     it('should render the file info through the MarkdownTemplate when the field enables markdown', () => {
       const { node } = createFormComponent({
         schema: {

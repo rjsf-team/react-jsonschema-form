@@ -70,6 +70,10 @@ describe('dataURItoBlob()', () => {
     expect(blob).toHaveProperty('size', 8);
     expect(blob).toHaveProperty('type', 'image/png');
   });
+  it('should decode reserved characters in the name of the file', () => {
+    const { name } = dataURItoBlob('data:text/plain;name=Q%26A%2C%20v2%20%231.txt;base64,VGVzdC5wbmc=');
+    expect(name).toEqual('Q&A, v2 #1.txt');
+  });
   it('should return unknown if name is not provided', () => {
     const { blob, name } = dataURItoBlob('data:image/png;base64,VGVzdC5wbmc=');
     expect(name).toEqual('unknown');

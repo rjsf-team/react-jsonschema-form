@@ -7,6 +7,14 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/core
+
+- Fix `FileWidget` showing characters such as `&`, `,`, `#` and `+` in a file's name as `%26`, `%2C`, `%23` and `%2B` ([#6246](https://github.com/rjsf-team/react-jsonschema-form/pull/6246))
+
+## @rjsf/mantine
+
+- Fix `FileWidget` showing characters such as `&`, `,`, `#` and `+` in a file's name as `%26`, `%2C`, `%23` and `%2B` ([#6246](https://github.com/rjsf-team/react-jsonschema-form/pull/6246))
+
 ## @rjsf/validator-cfworker
 
 - Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)

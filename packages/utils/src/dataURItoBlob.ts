@@ -22,7 +22,7 @@ export default function dataURItoBlob(dataURILike: string) {
   const type = mime || '';
 
   // extract the name from the parameters
-  const name = decodeURI(
+  const name = decodeURIComponent(
     // parse the parameters into key-value pairs, find a key, and extract a value
     // if no key is found, then the name is unknown
     mediaparams.map((param) => param.split('=')).find(([key]) => key === 'name')?.[1] || 'unknown',
