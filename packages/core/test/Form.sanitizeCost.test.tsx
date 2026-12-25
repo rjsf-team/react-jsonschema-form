@@ -23,15 +23,10 @@ vi.mock(import('../../utils/src/schema/getDefaultFormState.ts'), async (importOr
       }
       return actual.default(...args);
     }) as typeof actual.default,
-    fieldFillOf: <S extends StrictRJSFSchema, F extends FormContextType>(
-      context: SchemaContext<S, F>,
-      schema: S,
-      rootSchema: S,
-      fill: FieldFill,
-    ) => {
+    fieldFillOf: ((...args: Parameters<typeof actual.fieldFillOf>) => {
       fieldFills.count += 1;
-      return actual.fieldFillOf(context, schema, rootSchema, fill);
-    },
+      return actual.fieldFillOf(...args);
+    }) as typeof actual.fieldFillOf,
   };
 });
 

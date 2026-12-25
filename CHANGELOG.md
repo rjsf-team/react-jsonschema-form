@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/utils
+
+- Fix `getFilledDefault()` using the original defaults of a copied retrieved schema placed under another outside schema that shares the same root ([#6229](https://github.com/rjsf-team/react-jsonschema-form/issues/6229))
+
 ## @rjsf/validator-cfworker
 
 - Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)

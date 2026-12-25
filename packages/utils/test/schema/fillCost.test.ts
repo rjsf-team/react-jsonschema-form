@@ -1,4 +1,5 @@
 import type { FormContextType, RJSFSchema, SchemaContext, StrictRJSFSchema } from '../../src/index.ts';
+import type { SchemaGraph } from '../../src/schema/graph/parseSchemaGraph.ts';
 import { getDefaultFormState, sanitizeDataForNewSchema } from '../../src/schema/index.ts';
 import type { FieldFill } from '../../src/types.ts';
 import { miniValidator } from './graph/miniValidator.ts';
@@ -14,9 +15,10 @@ vi.mock(import('../../src/schema/getDefaultFormState.ts'), async (importOriginal
       schema: S,
       rootSchema: S,
       fill: FieldFill,
+      holderGraph: SchemaGraph<S>,
     ) => {
       fieldFills.count += 1;
-      return actual.fieldFillOf(context, schema, rootSchema, fill);
+      return actual.fieldFillOf(context, schema, rootSchema, fill, holderGraph);
     },
   };
 });
