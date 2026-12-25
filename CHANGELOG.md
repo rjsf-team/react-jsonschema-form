@@ -9,7 +9,7 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 ## @rjsf/utils
 
-- Fix `englishStringTranslator()` changing placeholder-like text in field titles and leaving repeated placeholders unfilled.
+- Fix `englishStringTranslator()` changing placeholder-like text in field titles and leaving repeated placeholders unfilled ([#6248](https://github.com/rjsf-team/react-jsonschema-form/pull/6248))
 
 ## @rjsf/validator-cfworker
 
