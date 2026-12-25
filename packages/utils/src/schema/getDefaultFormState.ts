@@ -4487,9 +4487,17 @@ function startsFalse<S extends StrictRJSFSchema>(schema: S, isBoolean: boolean, 
 function callRoot<S extends StrictRJSFSchema>(
   rootSchema: S | undefined,
   rawSchema: S,
-  holderGraph = parseSchemaGraph<S>(rootSchema ?? schemaFrom(rawSchema, {})),
+  holderGraph?: SchemaGraph<S>,
 ): DefaultsField<S> {
-  const { graph, seeds, declared } = fieldOf<S>(holderGraph, rawSchema);
+  const rootGraph = parseSchemaGraph<S>(rootSchema ?? schemaFrom(rawSchema, {}));
+  const rawStamped = holderGraph !== undefined ? readProvenance<S>(rawSchema, rootGraph) : undefined;
+  const targetGraph =
+    holderGraph !== undefined &&
+    (rawStamped === undefined ||
+      (!extendsGraph(rawStamped.graph, holderGraph) && !extendsGraph(holderGraph, rawStamped.graph)))
+      ? holderGraph
+      : rootGraph;
+  const { graph, seeds, declared } = fieldOf<S>(targetGraph, rawSchema);
   return { graph, seeds: restartSeeds(seeds), expanded: false, edge: 'root', declared };
 }
 
@@ -4576,12 +4584,21 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     read = { ...schema };
   }
   const parentDefaults = fill.inheritedDefault;
-  const stamped = readProvenance<S>(schema, holderGraph);
+  const rootGraph = parseSchemaGraph<S>(rootSchema);
+  const rawStamped = readProvenance<S>(schema, rootGraph);
+  const stamped =
+    rawStamped !== undefined &&
+    (extendsGraph(rawStamped.graph, holderGraph) || extendsGraph(holderGraph, rawStamped.graph))
+      ? rawStamped
+      : undefined;
   // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from,
-  // which a copy a caller spread carries, see `recordPlan()`. A view written into a schema in another graph is planned
-  // from its keywords as written there, even when both graphs extend the same root.
+  // which a copy a caller spread carries, see `recordPlan()`. A view written into a schema in a sibling graph extending
+  // the same root is planned from its keywords as written there, while one from the holder's own lineage keeps its plan.
   const viewed = planOfView(schema) ?? carriedPlanOf(schema);
-  const plan = extendsGraph(viewed?.graph, holderGraph) ? viewed : undefined;
+  const plan =
+    viewed !== undefined && (extendsGraph(viewed.graph, holderGraph) || extendsGraph(holderGraph, viewed.graph))
+      ? viewed
+      : undefined;
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`
