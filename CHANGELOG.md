@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/utils
+
+- Fix `englishStringTranslator()` changing placeholder-like text in field titles and leaving repeated placeholders unfilled ([#6248](https://github.com/rjsf-team/react-jsonschema-form/pull/6248))
+
 ## @rjsf/validator-cfworker
 
 - Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)

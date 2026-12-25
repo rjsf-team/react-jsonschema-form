@@ -7,16 +7,12 @@
  * @returns - The updated string with any replacement specifiers replaced
  */
 export default function replaceStringParameters(inputString: string, params?: string[]) {
-  let output = inputString;
-  if (Array.isArray(params)) {
-    const parts = output.split(/(%\d)/);
-    params.forEach((param, index) => {
-      const partIndex = parts.findIndex((part) => part === `%${index + 1}`);
-      if (partIndex >= 0) {
-        parts[partIndex] = param;
-      }
-    });
-    output = parts.join('');
+  if (!Array.isArray(params)) {
+    return inputString;
   }
-  return output;
+
+  return inputString.replace(
+    /%([1-9]\d*)/g,
+    (placeholder, position: string) => params[Number(position) - 1] ?? placeholder,
+  );
 }
