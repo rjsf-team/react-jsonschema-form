@@ -937,6 +937,27 @@ describe('getFilledDefault() reads what the fill writes', () => {
       getByPath(getDefaultFormState(descendantWins, { schema: outsideB, rootSchema: root, formData }), ['p', 'k']),
     ).toBe('b');
     expect(read(outsideB)).toBe('b');
+
+    const wrapped = { ...retrievedA, properties: { p: copy } };
+    const nestedB: RJSFSchema = { type: 'object', properties: { w: wrapped } };
+    const wFill = childFillOf(descendantWins, nestedB, root, {}, 'w');
+    const pFill = childFillOf(descendantWins, wrapped, root, wFill, 'p');
+    const kFill = childFillOf(descendantWins, copy, root, pFill, 'k');
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: nestedB, rootSchema: root, formData: { w: formData } }), [
+        'w',
+        'p',
+        'k',
+      ]),
+    ).toBe('b');
+    expect(
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, copy.properties!.k as RJSFSchema, root),
+        root,
+        kFill,
+      ),
+    ).toBe('b');
   });
 
   it('fills the stub of an extra key retrieved for its data as the defaults fill it (#6155)', () => {

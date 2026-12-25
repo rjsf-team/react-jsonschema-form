@@ -13,7 +13,7 @@ import { refDefinition } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
 import parseSchemaGraph from './graph/parseSchemaGraph.ts';
 import type { SchemaGraph } from './graph/parseSchemaGraph.ts';
-import { readProvenance } from './graph/provenance.ts';
+import { extendsGraph, readProvenance } from './graph/provenance.ts';
 import { holdsDependencies } from './schemaKeywords.ts';
 
 /** Returns the value `getDefaultFormState()` fills the field `schema` describes with when the field holds no data,
@@ -141,8 +141,13 @@ export function childFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     let graph: SchemaGraph<S> | undefined;
     const parentGraph = () => {
       if (graph === undefined) {
+        const rootGraph = parseSchemaGraph(rootSchema);
         const holder = holderGraphOf(rootSchema, fill);
-        graph = readProvenance(schema, holder)?.graph ?? holder.adopt(schema).graph;
+        const stamped = readProvenance(schema, rootGraph)?.graph;
+        graph =
+          stamped !== undefined && (extendsGraph(stamped, holder) || extendsGraph(holder, stamped))
+            ? stamped
+            : holder.adopt(schema).graph;
       }
       return graph;
     };
