@@ -433,6 +433,56 @@ export default function App() {
 
 :::
 
+### Using Standard Schema with Zod
+
+Suppose a range must end after it starts. The JSON schema describes the two numbers, but it cannot express this comparison.
+You can keep both rules in one Zod schema and use two [Standard Schema interfaces](https://standardschema.dev/) to apply them.
+The Standard JSON Schema interface supplies the input schema that RJSF renders. The Standard Schema interface runs the comparison in `customValidate`.
+
+This example uses Zod 4.6.7 and targets draft 7 for the Ajv validator.
+
+```tsx skip-check
+import Form from '@rjsf/core';
+import type { CustomValidator, RJSFSchema } from '@rjsf/utils';
+import validator from '@rjsf/validator-ajv8';
+import { z } from 'zod';
+
+const range = z.object({ start: z.number(), end: z.number() }).refine(({ start, end }) => end > start, {
+  message: 'End must be greater than start.',
+  path: ['end'],
+});
+
+type RangeInput = z.input<typeof range>;
+const standard = range['~standard'];
+const schema: RJSFSchema = standard.jsonSchema.input({ target: 'draft-07' });
+
+const customValidate: CustomValidator<RangeInput> = (data, errors, uiSchema, errorSchema) => {
+  // Let Ajv report missing fields and invalid numbers once.
+  if (errorSchema && Object.keys(errorSchema).length) {
+    return errors;
+  }
+
+  const result = standard.validate(data);
+  if (result instanceof Promise) {
+    throw new Error('customValidate requires synchronous validation.');
+  }
+  for (const issue of result.issues ?? []) {
+    const field = issue.path?.[0];
+    const key = typeof field === 'object' ? field.key : field;
+    const target = key === 'start' || key === 'end' ? errors[key] : undefined;
+    (target ?? errors).addError(issue.message);
+  }
+  return errors;
+};
+
+export default function App() {
+  return <Form<RangeInput> schema={schema} validator={validator} customValidate={customValidate} />;
+}
+```
+
+Enter 5 for `start` and 3 for `end` and submit. The error appears under `end`. Change `end` to 6 and submit again to clear it.
+The example handles a flat object and puts issues without a matching field on the form. It uses the issues only, so transformations returned by the validator do not change the submitted data.
+
 ## Custom error messages
 
 Validation error messages are provided by the JSON Schema validation by default.
