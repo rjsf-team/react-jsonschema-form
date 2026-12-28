@@ -900,6 +900,66 @@ describe('getFilledDefault() reads what the fill writes', () => {
     ).toBe('b');
   });
 
+  it('fills a copied view written into another outside schema of the same root from its keywords (#6229)', () => {
+    const root: RJSFSchema = { type: 'object' };
+    const p: RJSFSchema = {
+      type: 'object',
+      const: { k: 'a', d: 'x' },
+      properties: { d: { type: 'string' } },
+      dependencies: {
+        d: {
+          anyOf: [
+            { properties: { k: { type: 'string', const: 'b', if: { minLength: 1 }, then: {} } } },
+            { properties: { r: { default: 'R' } } },
+          ],
+        },
+      },
+    };
+    const formData = { p: { d: 'x' } };
+    const outsideA: RJSFSchema = { type: 'object', properties: { p } };
+    const retrievedA = retrieveSchema(descendantWins, outsideA, root, formData);
+    const view = retrieveSchema(descendantWins, retrievedA.properties!.p as RJSFSchema, root, formData.p);
+    const copy = { ...view };
+    const outsideB: RJSFSchema = { type: 'object', properties: { p: copy } };
+    const read = (holder: RJSFSchema) =>
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, copy.properties!.k as RJSFSchema, root),
+        root,
+        childFillOf(descendantWins, copy, root, childFillOf(descendantWins, holder, root, {}, 'p'), 'k'),
+      );
+
+    expect(RJSF_PLAN_KEY in copy).toBe(true);
+    expect(read(outsideA)).toBe('a');
+    expect(read(retrievedA)).toBe('a');
+    expect(read({ ...retrievedA })).toBe('a');
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: outsideB, rootSchema: root, formData }), ['p', 'k']),
+    ).toBe('b');
+    expect(read(outsideB)).toBe('b');
+
+    const wrapped = { ...retrievedA, properties: { p: copy } };
+    const nestedB: RJSFSchema = { type: 'object', properties: { w: wrapped } };
+    const wFill = childFillOf(descendantWins, nestedB, root, {}, 'w');
+    const pFill = childFillOf(descendantWins, wrapped, root, wFill, 'p');
+    const kFill = childFillOf(descendantWins, copy, root, pFill, 'k');
+    expect(
+      getByPath(getDefaultFormState(descendantWins, { schema: nestedB, rootSchema: root, formData: { w: formData } }), [
+        'w',
+        'p',
+        'k',
+      ]),
+    ).toBe('b');
+    expect(
+      getFilledDefault(
+        descendantWins,
+        retrieveSchema(descendantWins, copy.properties!.k as RJSFSchema, root),
+        root,
+        kFill,
+      ),
+    ).toBe('b');
+  });
+
   it('fills the stub of an extra key retrieved for its data as the defaults fill it (#6155)', () => {
     const root: RJSFSchema = {
       type: 'object',

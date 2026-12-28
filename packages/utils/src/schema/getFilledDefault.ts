@@ -11,6 +11,9 @@ import { getItemSchema } from './getItemSchema.ts';
 import KeyedMemo from './graph/keyedMemo.ts';
 import { refDefinition } from './graph/mergePlan.ts';
 import nodeOfSchema from './graph/nodeOfSchema.ts';
+import parseSchemaGraph from './graph/parseSchemaGraph.ts';
+import type { SchemaGraph } from './graph/parseSchemaGraph.ts';
+import { extendsGraph, readProvenance } from './graph/provenance.ts';
 import { holdsDependencies } from './schemaKeywords.ts';
 
 /** Returns the value `getDefaultFormState()` fills the field `schema` describes with when the field holds no data,
@@ -95,6 +98,8 @@ interface FillOrigin {
   readonly rootSchema: RJSFSchema;
   /** The parent's schema, as `childFillOf()` was handed it */
   readonly parentSchema: RJSFSchema;
+  /** The graph of the schema holding this child */
+  readonly parentGraph: () => SchemaGraph;
   readonly parentFill: FieldFill;
   readonly key: string | number;
   /** The child's subschema, as the parent's schema declares it */
@@ -133,6 +138,19 @@ export function childFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
 ): FieldFill {
   return children.get([context, rootSchema, fill, schema, key], () => {
     const handedDown = () => filledFieldOf<S, F>(context, schema, rootSchema, fill);
+    let graph: SchemaGraph<S> | undefined;
+    const parentGraph = () => {
+      if (graph === undefined) {
+        const rootGraph = parseSchemaGraph(rootSchema);
+        const holder = holderGraphOf(rootSchema, fill);
+        const stamped = readProvenance(schema, rootGraph)?.graph;
+        graph =
+          stamped !== undefined && (extendsGraph(stamped, holder) || extendsGraph(holder, stamped))
+            ? stamped
+            : holder.adopt(schema).graph;
+      }
+      return graph;
+    };
     const isItem = typeof key === 'number';
     const child: FieldFill = {
       ...(isItem
@@ -153,12 +171,19 @@ export function childFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
       context: context as SchemaContext,
       rootSchema,
       parentSchema: schema,
+      parentGraph,
       parentFill: fill,
       key,
       childSchema: isItem ? getItemSchema<S>(schema, key) : getByPath(schema.properties, [key]),
     });
     return child;
   });
+}
+
+/** The graph holding the field, or the root graph when the fill has no parent in this root */
+function holderGraphOf<S extends StrictRJSFSchema>(rootSchema: S, fill: FieldFill): SchemaGraph<S> {
+  const origin = origins.get(fill);
+  return origin?.rootSchema === rootSchema ? (origin.parentGraph() as SchemaGraph<S>) : parseSchemaGraph(rootSchema);
 }
 
 /** What the field `schema` describes is filled with given `fill`, filled once per context, root, fill and schema */
@@ -169,7 +194,7 @@ function filledFieldOf<S extends StrictRJSFSchema, F extends FormContextType>(
   fill: FieldFill,
 ): FilledField {
   return filledFields.get([context, rootSchema, fill, schema], () =>
-    fieldFillOf<S, F>(context, schema, rootSchema, fill),
+    fieldFillOf<S, F>(context, schema, rootSchema, fill, holderGraphOf(rootSchema, fill)),
   );
 }
 

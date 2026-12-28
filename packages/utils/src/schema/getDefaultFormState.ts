@@ -4484,11 +4484,20 @@ function startsFalse<S extends StrictRJSFSchema>(schema: S, isBoolean: boolean, 
  * `rootSchema`. A subschema `retrieveSchema()` handed out is the field it was handed out for, so its `$ref`s resolve in
  * the resource it sits in, as retrieving it resolves them; its ref path restarts all the same
  */
-function callRoot<S extends StrictRJSFSchema>(rootSchema: S | undefined, rawSchema: S): DefaultsField<S> {
-  const { graph, seeds, declared } = fieldOf<S>(
-    parseSchemaGraph<S>(rootSchema ?? schemaFrom(rawSchema, {})),
-    rawSchema,
-  );
+function callRoot<S extends StrictRJSFSchema>(
+  rootSchema: S | undefined,
+  rawSchema: S,
+  holderGraph?: SchemaGraph<S>,
+): DefaultsField<S> {
+  const rootGraph = parseSchemaGraph<S>(rootSchema ?? schemaFrom(rawSchema, {}));
+  const rawStamped = holderGraph !== undefined ? readProvenance<S>(rawSchema, rootGraph) : undefined;
+  const targetGraph =
+    holderGraph !== undefined &&
+    (rawStamped === undefined ||
+      (!extendsGraph(rawStamped.graph, holderGraph) && !extendsGraph(holderGraph, rawStamped.graph)))
+      ? holderGraph
+      : rootGraph;
+  const { graph, seeds, declared } = fieldOf<S>(targetGraph, rawSchema);
   return { graph, seeds: restartSeeds(seeds), expanded: false, edge: 'root', declared };
 }
 
@@ -4549,6 +4558,7 @@ export interface FilledField extends HandedDown {
  * @param schema - The field's schema, as it is or as retrieved
  * @param rootSchema - The root schema `schema` is resolved against
  * @param fill - What the defaults hand the field
+ * @param holderGraph - The graph of the schema holding the field
  * @returns - The field's value and what it hands its children
  */
 export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends FormContextType = FormContextType>(
@@ -4556,6 +4566,7 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
   schema: S,
   rootSchema: S,
   fill: FieldFill,
+  holderGraph: SchemaGraph<S>,
 ): FilledField {
   let handedDown: HandedDown = { defaults: undefined, givenConst: undefined, constOverOption: false };
   let reachedDefault = false;
@@ -4574,15 +4585,20 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
   }
   const parentDefaults = fill.inheritedDefault;
   const rootGraph = parseSchemaGraph<S>(rootSchema);
-  const stamped = readProvenance<S>(schema, rootGraph);
+  const rawStamped = readProvenance<S>(schema, rootGraph);
+  const stamped =
+    rawStamped !== undefined &&
+    (extendsGraph(rawStamped.graph, holderGraph) || extendsGraph(holderGraph, rawStamped.graph))
+      ? rawStamped
+      : undefined;
   // The fold sees no option its copy merged beside `dependencies`, so it reads that off the plan the schema came from,
-  // which a copy a caller spread carries, see `recordPlan()`. One planned over another root's graph is a schema written
-  // into this root, which is planned from its keywords as written.
-  // shortcut: a plan made over one outside schema's graph still passes under another outside schema of the same root,
-  // since every such graph extends the root's, so a view of one spread into the other fills from its old plan; fix when
-  // the fill is told the graph of the schema holding the field, see #6229
+  // which a copy a caller spread carries, see `recordPlan()`. A view written into a schema in a sibling graph extending
+  // the same root is planned from its keywords as written there, while one from the holder's own lineage keeps its plan.
   const viewed = planOfView(schema) ?? carriedPlanOf(schema);
-  const plan = extendsGraph(viewed?.graph, rootGraph) ? viewed : undefined;
+  const plan =
+    viewed !== undefined && (extendsGraph(viewed.graph, holderGraph) || extendsGraph(holderGraph, viewed.graph))
+      ? viewed
+      : undefined;
   const { value } = foldIfAdded(
     // Shared as `getDefaultFormState()` shares them, since only they tell an optional object nothing adds, see
     // `NullFills.isAbsent`
@@ -4590,7 +4606,7 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
     fill.isProperty === true && !fill.isRequired && mayHoldNullType(read, rootSchema),
     (nullFills) => {
       let holdsNull = false;
-      const filled = foldField<unknown, S, F>(context, callRoot<S>(rootSchema, read), {
+      const filled = foldField<unknown, S, F>(context, callRoot<S>(rootSchema, read, holderGraph), {
         parentDefaults,
         // What a fill hands down is what its field's own defaults gave it, see `FieldFill.inheritedDefault`
         inheritsDeclared: parentDefaults !== undefined,
@@ -4600,7 +4616,7 @@ export function fieldFillOf<S extends StrictRJSFSchema = RJSFSchema, F extends F
           fill.inheritedConstWins === true || (fill.inheritedConst !== undefined && standsForOption<S>(stamped)),
         mergedChoices: plan?.choices,
         // `planOfView()` keeps every plan as one of an `RJSFSchema`, though this one was planned over the graph of
-        // `rootSchema`, so its schemas are of type `S`
+        // the holder, so its schemas are of type `S`
         mergedPlan: plan as KeyedOptionPlan<S> | undefined,
         required: fill.isRequired,
         nullFills,
