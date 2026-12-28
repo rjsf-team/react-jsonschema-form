@@ -248,8 +248,8 @@ Example of a performance-optimized approach:
 
 ```typescript
 import React, { PropsWithChildren, useMemo } from 'react';
-import Form from '@rjsf/core';
-import { RJSFSchema, UiSchema, FormContextType, IChangeEvent } from '@rjsf/utils';
+import Form, { IChangeEvent } from '@rjsf/core';
+import { RJSFSchema, UiSchema, FormContextType } from '@rjsf/utils';
 
 interface ItemData {
   type?: string;

@@ -83,7 +83,7 @@ This method will dispatch the `submit` event of the form, and the function, that
 ```tsx
 import { createRef } from 'react';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
-import { Form } from '@rjsf/core';
+import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
 const onSubmit = ({ formData }) => console.log('Data submitted: ', formData);
@@ -111,7 +111,7 @@ This method will dispatch the `onChange` event of the form.
 ```tsx
 import { createRef } from 'react';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
-import { Form } from '@rjsf/core';
+import Form from '@rjsf/core';
 import validator from '@rjsf/validator-ajv8';
 
 const onChange = ({ formData }) => console.log('Data updated to: ', formData);
