@@ -306,7 +306,7 @@ If you want a different behavior for the rendering of the title of an array fiel
 If you want a different behavior for the rendering of ALL titles in the `Form`, see [TitleFieldTemplate](#titlefieldtemplate)
 
 ```tsx
-import { ArrayFieldTitleTemplateProps, RJSFSchema, titleId } from '@rjsf/utils';
+import { ArrayFieldTitleProps, RJSFSchema, titleId } from '@rjsf/utils';
 import validator from '@rjsf/validator-ajv8';
 
 const schema: RJSFSchema = {
