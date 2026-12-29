@@ -834,6 +834,18 @@ interface FoldProps<T, S extends StrictRJSFSchema, F extends FormContextType> ex
    * `parentConst`. It fills nothing: it only decides whether the object holds back a key the `const` doesn't name
    */
   ancestorConst?: unknown;
+  /** Whether `parentConst` comes from an object `const` on a field this one lies in, rather than from the field's own,
+   * which the option it shows is folded under
+   */
+  constFromAbove?: boolean;
+  /** Whether the object the field is a key of takes its value from an object `const` above it, so under
+   * `constAsDefaults: 'always'` `parentConst` replaces data it rejects whether or not the field declares a `const`
+   */
+  constOverData?: boolean;
+  /** The parts of the field's data holding a `const` of an option the data picked from a list of the field or one it
+   * lies in, which a `const` above takes none of back, see `pickedConstsOf()`
+   */
+  pickedConsts?: PickedConsts;
   rawFormData?: unknown;
   /** The children of the field computed so far, which a pass of the field's dependency fixed point reuses when they
    * would be computed from the same inputs again
@@ -1794,6 +1806,9 @@ function foldChild<T, S extends StrictRJSFSchema, F extends FormContextType>(
     props.mergedOptions?.key,
     props.inheritsDeclared,
     props.ancestorConst,
+    props.constFromAbove === true,
+    props.constOverData === true,
+    JSON.stringify(props.pickedConsts),
   ];
   const data = props.rawFormData;
   const inputs = inputsOf(data);
@@ -1978,7 +1993,30 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   const mergedOptions = constAlways
     ? optionsMergedBy<S, F>(context, view, rawFormData, props.mergedOptions)
     : undefined;
-  const yields = { yieldsTo: yieldsToParentConst ? parentConst : undefined, mergedOptions };
+  const constOverData =
+    constAlways && props.constOverData === true && parentConst !== undefined && takesValueOf<S>(schema, parentConst);
+  const pickedConsts = constAlways
+    ? pickedConstsOf<S, F>(context, view, rawFormData, props.pickedConsts, constValueOf<S>(constSchema) !== undefined)
+    : undefined;
+  const yields = {
+    yieldsTo: yieldsToParentConst || constOverData ? parentConst : undefined,
+    mergedOptions,
+    constFromAbove: props.constFromAbove,
+    constOverData,
+    pickedConsts,
+  };
+  // An object or array holding the `const` of an option the data picked, one of its own list or one merged into a field,
+  // keeps it whole, so the `const` above gives none of its parts a value
+  const keepsPickedConst =
+    constAlways &&
+    parentConst !== undefined &&
+    isContainerValue(rawFormData) &&
+    ((list !== undefined &&
+      holdsListedConst<S>(
+        resolveDeclaredConstantOptions<S>({ ...schema, [list.key]: list.options }, () => offering),
+        rawFormData,
+      )) ||
+      holdsPickedConst<S>(mergedOptions, () => fieldOfView<S>(view), constValueOf<S>(constSchema), rawFormData));
   // Under `constAsDefaults: 'always'` the `const` that gives the field its value, its own or an ancestor's, takes the
   // place of its `ui:initialValue` on every pass, as it does of form data
   const initialValue = constAlways && (constDefault || yieldsToParentConst) ? undefined : uiInitialValue;
@@ -1989,7 +2027,7 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
   }
   // A value an ancestor's `const` gives that the field's type can't hold is no value of the field, so it gives none of
   // its parts to the field's children
-  const heldParentConst = preferParentDefaults ? parentConst : undefined;
+  const heldParentConst = preferParentDefaults && !keepsPickedConst ? parentConst : undefined;
   // The `const` whose value the field hands its children: its own where it is the field's default, otherwise the one an
   // ancestor gives it, unless a `ui:initialValue` takes the place of either, so the defaults beneath it that the first
   // pass gave its keys aren't taken back by the `const` once the defaults were generated
@@ -2304,9 +2342,10 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
     // own wins over its children's own as it does outside an option (#4381)
     (props.constOverOption === true) === childrenYield &&
       props.constOverKeys === constOverKeys &&
-      props.mergedOptions === mergedOptions
+      props.mergedOptions === mergedOptions &&
+      props.pickedConsts === pickedConsts
       ? props
-      : { ...props, constOverOption: childrenYield, constOverKeys, mergedOptions },
+      : { ...props, constOverOption: childrenYield, constOverKeys, mergedOptions, pickedConsts },
     defaults,
     foldedType,
     // An own object `const` the parent's wins over closes the object to the parent's keys, not its own
@@ -2352,10 +2391,20 @@ function foldView<T, S extends StrictRJSFSchema, F extends FormContextType>(
       // can't take is no value of it, so its defaults stand, as a typed field's do above, before and after the form has
       // generated its defaults. Under `constAsDefaults: 'always'` a missing value takes the field's `const`, as the
       // match gives a field its own one, wherever the merge brings it in
-      const matching =
+      let matching =
         rawFormData === undefined && defaultFormStateBehavior?.constAsDefaults === 'always' && constDefault
           ? constSchema[CONST_KEY]
           : viewFormDataMatching<unknown, S, F>(context, view, rawFormData, defaults, true, yields);
+      // The data of an array is matched as a whole, so a row the `const` above rejects is taken as it was computed, its
+      // parts yielding one by one, as the keys of an object are
+      const rowsConst = constAlways && !keepsPickedConst ? heldParentConst : undefined;
+      if (matching === rawFormData && Array.isArray(matching) && Array.isArray(rowsConst)) {
+        // Array data has its rows computed, from the data where not from the defaults
+        const computedRows = defaultsWithFormData as unknown[];
+        matching = matching.map((row: unknown, idx) =>
+          idx < rowsConst.length && !deepEquals(row, rowsConst[idx]) ? computedRows[idx] : row,
+        );
+      }
       if (isObject(rawFormData) && matching !== undefined && initialDefaultsGenerated && !mergedAllOf) {
         // Once the form has generated its defaults, the object data of an untyped field is the user's as it stands, as
         // the extra keys of an object field are (#3759), so a nested object they cleared isn't filled in again
@@ -3044,6 +3093,10 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   const pinnedKeys = defaultFormStateBehavior?.constAsDefaults === 'always' ? ownObjectConst : undefined;
   const isPinned = (key: string) => !pinnedKeys || Object.hasOwn(pinnedKeys, key);
   const isDeclared = (key: string) => Object.hasOwn(schema.properties ?? {}, key);
+  // Whether the object takes its value from a `const` above it, which under `constAsDefaults: 'always'` replaces the data
+  // it rejects in the keys no property declares too
+  const takesConstFromAbove =
+    defaultFormStateBehavior?.constAsDefaults === 'always' && props.constFromAbove === true && isObjectData(givenConst);
   // A key of the `const` that a property of the field as rendered declares, of the option's as well for an option's
   // parent, is that property's, which its own field renders. Where the fold left the `allOf` or `if` declaring it
   // unmerged, it is folded here as that property, as `ObjectField` renders it
@@ -3087,11 +3140,15 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     };
   };
   const childProps = (key: string, uiSchemaKey: string, requiredKeys = schema.required) => ({
+    pickedConsts: pickedAt(props.pickedConsts, key),
     includeUndefinedValues: includeUndefinedValues === true,
     parentDefaults: getByPath(defaults, key),
     inheritsDeclared: reachesDefault,
     parentConst: getByPath(givenConst, key),
     ancestorConst: getByPath(ancestorConst, key),
+    constFromAbove: getByPath(givenConst, key) !== undefined,
+    constOverData:
+      props.constFromAbove === true && isObjectData(givenConst) && pickedAt(props.pickedConsts, key) !== true,
     constOverOption: props.constOverOption === true || props.constOverKeys?.has(key) === true,
     mergedOptions: props.mergedOptions,
     rawFormData: getByPath(formData, key),
@@ -3334,7 +3391,13 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
   const closingValue = (key: string): unknown => {
     const ownDefault: unknown = getByPath(constDefaults, key);
     const keyDefault = readsInitialValue ? ownValue(ownDefault) : ownDefault;
-    return shouldMergeDefaultsIntoFormData ? fillFromConst(keyDefault, getByPath(formData, key)) : keyDefault;
+    if (!shouldMergeDefaultsIntoFormData) {
+      return keyDefault;
+    }
+    // Where the object takes its value from a `const` above, data that differs from it in what it names doesn't stay
+    return takesConstFromAbove
+      ? takeNamed(keyDefault, getByPath(formData, key), keyDefault, pickedAt(props.pickedConsts, key))
+      : fillFromConst(keyDefault, getByPath(formData, key));
   };
   // A key the object's `const` doesn't name would make the object a value the `const` rejects, so it takes no default,
   // whoever declares it, as a key an option declares takes none. One the data or the object's own `ui:initialValue`
@@ -3384,6 +3447,23 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
       ? { ...child, seeds: declaredBeside }
       : child;
   };
+  // A key the fold left unmerged is folded with no `const` applied, so under `constAsDefaults: 'always'` the data an
+  // object `const` rejects gives way to it here. What gives way is read off the key's field folded with the `const`s
+  // applied, as a merged key is, so a constant the data picks is kept
+  const yieldingData = (key: string, child: DefaultsField<S>, keyProps: ReturnType<typeof childProps>): unknown => {
+    const { rawFormData: data, parentConst } = keyProps;
+    if (defaultFormStateBehavior?.constAsDefaults !== 'always' || data === undefined || parentConst === undefined) {
+      return data;
+    }
+    const matched = foldChild<T, S, F>(
+      context,
+      `yielding:${key}`,
+      child,
+      { ...keyProps, nullFills: freshFills(nullFills) },
+      memo,
+    );
+    return takeNamed(parentConst, data, matched);
+  };
   const addProperty = ({
     key,
     propertySchema,
@@ -3398,7 +3478,14 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     // (flagged here, same as ObjectField's own rendering) shares `uiSchema.additionalProperties` with every other such
     // property, rather than a dynamically-named entry.
     const addedByAdditionalProperty = hasSchemaMarker(propertySchema, ADDITIONAL_PROPERTY_FLAG);
-    const ownProps = childProps(key, addedByAdditionalProperty ? ADDITIONAL_PROPERTIES_KEY : key, declaredIn.required);
+    const declaredProps = childProps(
+      key,
+      addedByAdditionalProperty ? ADDITIONAL_PROPERTIES_KEY : key,
+      declaredIn.required,
+    );
+    const ownProps = skipsBranchDefaults
+      ? { ...declaredProps, rawFormData: yieldingData(key, child, declaredProps) }
+      : declaredProps;
     // Only a property that may merge or show an object `const` can have one to leave out below. The walk is cached
     // per graph, so it is asked before the retrieve the Optional Data Controls' check needs
     let reachesConst: boolean | undefined;
@@ -3630,7 +3717,7 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
         value !== undefined,
       );
     }
-  } else if (!initialDefaultsGenerated && takesExtraKeys) {
+  } else if (takesExtraKeys && (!initialDefaultsGenerated || takesConstFromAbove)) {
     const formDataRequired = Object.keys(formData).filter((key) => !isComputed(key));
     // Only seed keys from schema defaults when formData has no additionalProperties of its own.
     // If the user already has data (e.g. after a key rename), injecting default keys would
@@ -3640,7 +3727,12 @@ function objectDefaults<T, S extends StrictRJSFSchema, F extends FormContextType
     const seeded = Object.keys(isObject(defaults) ? defaults : {}).filter(
       (key) => formDataRequired.length === 0 || Object.hasOwn(objectConst ?? {}, key),
     );
-    const keys = new Set([...formDataRequired, ...seeded.filter((key) => !isComputed(key))]);
+    // Once the form has generated its defaults, only the keys the data holds that the `const` above names yield to it
+    const keys = new Set(
+      initialDefaultsGenerated
+        ? formDataRequired.filter((key) => Object.hasOwn(givenConst as object, key))
+        : [...formDataRequired, ...seeded.filter((key) => !isComputed(key))],
+    );
     const seeding = extraKeySeeding();
     const addExtraKey = (key: string) => {
       const child = extraKeyChild(seeding, key);
@@ -3874,6 +3966,39 @@ function fillFromConst(constValue: unknown, data: unknown): unknown {
   return data;
 }
 
+/** Returns `data` with each value `constValue` names taken from `matched`, the value the data gives way to: an object
+ * key by key and an array item by item, so what the `const` doesn't name stays the data's. A value the data lacks takes
+ * the `const`'s
+ *
+ * @param constValue - The value the `const` gives
+ * @param data - The data held for it
+ * @param matched - The value computed for the data with the `const` applied
+ * @param [picked] - The parts of the data the `const` takes none of, see `pickedConstsOf()`
+ * @returns - The data with what the `const` names taken from `matched`, `data` itself where nothing differs
+ */
+function takeNamed(constValue: unknown, data: unknown, matched: unknown, picked?: PickedConsts): unknown {
+  if (data === undefined) {
+    return constValue;
+  }
+  if (picked === true) {
+    return data;
+  }
+  if (Array.isArray(constValue) && Array.isArray(data) && Array.isArray(matched)) {
+    const taken: unknown[] = data.map((item: unknown, index) =>
+      index < constValue.length ? takeNamed(constValue[index], item, matched[index], pickedAt(picked, index)) : item,
+    );
+    return replaceEqualDeep(data, [...taken, ...constValue.slice(data.length)]);
+  }
+  if (isPlainObject(constValue) && isPlainObject(data) && isPlainObject(matched)) {
+    const taken: GenericObjectType = { ...data };
+    for (const [key, value] of Object.entries(constValue)) {
+      setOwn(taken, key, takeNamed(value, getByPath(data, key), getByPath(matched, key), pickedAt(picked, key)));
+    }
+    return replaceEqualDeep(data, taken);
+  }
+  return matched;
+}
+
 /** Stands in the place of a key `objectDefaults()` holds back beside an object `const`, until it decides the key */
 const HELD_BACK = Symbol('heldBack');
 
@@ -4057,6 +4182,9 @@ function arrayDefaults<T, S extends StrictRJSFSchema, F extends FormContextType>
   };
   const itemProps = (idx: number) => ({
     ancestorConst: getByPath(ancestorConst, idx),
+    constFromAbove: getByPath(givenConst, idx) !== undefined,
+    constOverData: props.constOverData === true && pickedAt(props.pickedConsts, idx) !== true,
+    pickedConsts: pickedAt(props.pickedConsts, idx),
     constOverOption: props.constOverOption,
     mergedOptions: props.mergedOptions,
     required,
@@ -5208,6 +5336,122 @@ function optionsMergedBy<S extends StrictRJSFSchema, F extends FormContextType>(
   return { options: merged, key: merged.map(({ node }) => node).join() };
 }
 
+/** The parts of a value holding a `const` an option the data picked declares: `true` for the whole value, otherwise
+ * those of its parts, by key or index
+ */
+type PickedConsts = true | { readonly [key: string]: PickedConsts };
+
+/** The part of `picked` at `key` */
+function pickedAt(picked: PickedConsts | undefined, key: string | number): PickedConsts | undefined {
+  return picked === true ? true : getByPath<PickedConsts | undefined>(picked, key);
+}
+
+/** The parts either of `first` and `second` holds */
+function joinPicked(first: PickedConsts | undefined, second: PickedConsts | undefined): PickedConsts | undefined {
+  if (first === undefined || second === true) {
+    return second;
+  }
+  if (second === undefined || first === true) {
+    return first;
+  }
+  const joined = { ...first };
+  for (const [key, part] of Object.entries(second)) {
+    setOwn(joined, key, joinPicked(pickedAt(first, key), part));
+  }
+  return joined;
+}
+
+/** The parts of `data` holding a `const` that `seeds`, the declarations of an option or of what it declares, give them
+ * at any depth, through their `$ref`s, their conditions and the options of their own lists the data matches
+ */
+function heldConsts<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  graph: SchemaGraph<S>,
+  seeds: readonly Seed[],
+  data: unknown,
+  listed: ReadonlySet<NodeId> = new Set(),
+): PickedConsts | undefined {
+  if (data === undefined || seeds.length === 0) {
+    return undefined;
+  }
+  const policy = { allOf: true, conditions: true };
+  const plan = buildPlan<S, F>({ context, graph, seeds, data, depData: data, policy });
+  const constValue = constValueOf<S>(plan.schema);
+  if (constValue !== undefined && deepEquals(constValue, data)) {
+    return true;
+  }
+  let held = heldByOptions<S, F>(context, plan.graph, plan.choices, data, listed);
+  if (Array.isArray(data) || isObjectData(data)) {
+    const seeding = { graph: plan.graph, chains: plan.chains, seeds };
+    for (const [key, value] of Object.entries(data)) {
+      const declared = Array.isArray(data) ? tupleSeeds<S>(seeding, Number(key)) : childSeeds<S>(seeding, key).seeds;
+      const part = heldConsts<S, F>(context, plan.graph, declared, value);
+      if (part !== undefined) {
+        held = joinPicked(held, { [key]: part });
+      }
+    }
+  }
+  return held;
+}
+
+/** `heldConsts()` for every option of the lists `choices` that `data` matches. `listed` holds the options `data` was
+ * already read through, which a list can lead back to
+ */
+function heldByOptions<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  graph: SchemaGraph<S>,
+  choices: readonly Pick<OptionChoice, 'options' | 'refPath' | 'discriminator'>[],
+  data: unknown,
+  listed: ReadonlySet<NodeId> = new Set(),
+): PickedConsts | undefined {
+  let held: PickedConsts | undefined;
+  for (const { options, refPath, discriminator } of choices) {
+    for (const node of options) {
+      if (!listed.has(node) && optionMatches<S, F>(context, data, { graph, node }, discriminator)) {
+        const seeds = [{ node, refPath }];
+        held = joinPicked(held, heldConsts<S, F>(context, graph, seeds, data, new Set(listed).add(node)));
+      }
+    }
+  }
+  return held;
+}
+
+/** Returns `inherited` joined with the parts of `data` holding a `const` of an option the data picked from a list of the
+ * field of `view`, its own or one an `allOf` offers it. The field's children can't all tell such a `const` themselves,
+ * an extra key's among them. A field with a `const` of its own, `hasConst`, adopts no list an `allOf` offers, so there
+ * every option of it the data matches counts
+ */
+function pickedConstsOf<S extends StrictRJSFSchema, F extends FormContextType>(
+  context: SchemaContext<S, F>,
+  view: DefaultsView<S>,
+  data: unknown,
+  inherited: PickedConsts | undefined,
+  hasConst: boolean,
+): PickedConsts | undefined {
+  if (data === undefined) {
+    return inherited;
+  }
+  const adopted = Array.from(view.options.adopted?.values() ?? [], ({ node, refPath }) => ({
+    options: [node],
+    refPath,
+  }));
+  // Only an object or array has parts for an option of the field's own list to give a `const`. An option that is a
+  // constant itself names the whole value, which matching the field keeps, so it isn't validated here
+  const own = isContainerValue(data)
+    ? view.choices.map((choice) => ({
+        ...choice,
+        options: choice.options.filter(
+          (node) => !scopeOf<S>(view.graph, node, 'unconditional').some(({ raw }) => CONST_KEY in raw),
+        ),
+      }))
+    : [];
+  const pickedConsts = joinPicked(inherited, heldByOptions<S, F>(context, view.graph, [...own, ...adopted], data));
+  const unadopted = hasConst ? optionsMergedField<S, F>(context, view, OPTION_KEYWORDS) : undefined;
+  return unadopted
+    ? joinPicked(pickedConsts, heldByOptions<S, F>(context, unadopted.seeding.graph, unadopted.open, data))
+    : pickedConsts;
+}
+
 /** The value the `const` of `schema` gives a field, none for an AJV `$data` one, which names another value of the data
  * rather than being one
  */
@@ -5300,6 +5544,14 @@ interface MatchedSchema<S extends StrictRJSFSchema> {
    * doesn't yield for data holding its value
    */
   readonly mergedOptions?: MergedOptions;
+  /** Whether `yieldsTo` comes from an object `const` above the field, see `FoldProps.constFromAbove` */
+  readonly constFromAbove?: boolean;
+  /** Whether `yieldsTo` replaces data it rejects whether or not the field declares a `const`, see
+   * `FoldProps.constOverData`
+   */
+  readonly constOverData?: boolean;
+  /** The parts of the data `yieldsTo` doesn't replace, see `FoldProps.pickedConsts` */
+  readonly pickedConsts?: PickedConsts;
 }
 
 /** Whether `value` is an object as JSON Schema reads data: a plain object, `null`-prototype ones included, with no
@@ -5406,20 +5658,26 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
   // the user didn't choose accepts, while the value of an option the data picked is. Whether it picked the option is
   // asked last, as it validates the data of the field that merged it
   const ownConst = defaultFormStateBehavior?.constAsDefaults === 'always' ? constValueOf<S>(readSchema) : undefined;
-  const keepsOwnConst = () => {
-    const merged = matched.mergedOptions?.options;
-    if (validFormData === undefined || merged === undefined || replaceEqualDeep(ownConst, validFormData) !== ownConst) {
-      return false;
-    }
-    const own = field();
-    return merged.some(({ node, picked }) => declaredInOption<S>(own, CONST_KEY, node) && picked());
-  };
-  const yieldsOwnConst = ownConst !== undefined && matched.yieldsTo !== undefined && !keepsOwnConst();
-  const fieldConst = yieldsOwnConst ? matched.yieldsTo : ownConst;
+  // Where the object holding the field takes its value from a `const` above it, data that `const` rejects yields without
+  // a `const` of the field's own too. An object or array is left to its parts, unless it is picked whole from a list
+  const { yieldsTo, constOverData } = matched;
+  const takenByParts =
+    !isPicked &&
+    ((isObjectData(formData) && isObjectData(yieldsTo)) || (Array.isArray(formData) && Array.isArray(yieldsTo)));
+  // A constant of the field's own list is the user's pick, which an object or array keeps with all its parts
+  const holdsListed = selectSchema !== undefined && holdsListedConst<S>(selectSchema, formData);
+  const rejectsData = constOverData === true && formData !== undefined && !takenByParts && !holdsListed;
+  const yields =
+    yieldsTo !== undefined &&
+    (ownConst === undefined
+      ? rejectsData
+      : !holdsPickedConst<S>(matched.mergedOptions, field, ownConst, validFormData));
+  const fieldConst = yields ? yieldsTo : ownConst;
   if (fieldConst !== undefined) {
     validFormData = fieldConst;
   } else if (isObject(validFormData)) {
-    validFormData = matchProperties<S, F>(context, readSchema, matched, declarations, rootSchema, validFormData, {
+    const matchedParts = holdsListed ? { ...matched, yieldsTo: undefined, constFromAbove: false } : matched;
+    validFormData = matchProperties<S, F>(context, readSchema, matchedParts, declarations, rootSchema, validFormData, {
       unfolded: nestedUnfolded,
       retrievesAll: shouldRetrieveAllOf,
       readDefaults,
@@ -5427,6 +5685,36 @@ function formDataMatching<T, S extends StrictRJSFSchema, F extends FormContextTy
   }
 
   return asDeclared<T | T[] | undefined>(validFormData);
+}
+
+/** Whether `data` is the `const` of one of the `anyOf`/`oneOf` options `schema` lists, which the user picks by holding
+ * it
+ */
+function holdsListedConst<S extends StrictRJSFSchema>(schema: S, data: unknown): boolean {
+  return (getXxxOfOptions<S>(schema)?.options ?? []).some(
+    (option) => isSchemaObject<S>(option) && CONST_KEY in option && deepEquals(constValueOf<S>(option), data),
+  );
+}
+
+/** Whether `data` holds the `const` of the field, `ownConst`, declared in an `anyOf`/`oneOf` option the data picked, see
+ * `MatchedSchema.mergedOptions`
+ */
+function holdsPickedConst<S extends StrictRJSFSchema>(
+  mergedOptions: MergedOptions | undefined,
+  field: () => Provenance<S>,
+  ownConst: unknown,
+  data: unknown,
+): boolean {
+  if (
+    ownConst === undefined ||
+    data === undefined ||
+    mergedOptions === undefined ||
+    replaceEqualDeep(ownConst, data) !== ownConst
+  ) {
+    return false;
+  }
+  const own = field();
+  return mergedOptions.options.some(({ node, picked }) => declaredInOption<S>(own, CONST_KEY, node) && picked());
 }
 
 /** The object data of a property that `matchProperties()` matched as it stands without reading the defaults, by the
@@ -5694,12 +5982,19 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
       readProperty = resolveMergedOwnRef<S>(graph, seeds, propertySchema, context.customMergeAllOf);
     }
     const retrievesProperty = retrievesAll || (isObject(readProperty) && ALL_OF_KEY in readProperty);
+    // The part of the value the object yields to that names the property is what the property yields to, as the
+    // fold hands it down to a property it computes, where its type can hold it
+    const givenValue = isObject(matchedSchema.yieldsTo) ? getByPath(matchedSchema.yieldsTo, key) : undefined;
+    const yieldsTo = givenValue !== undefined && takesValueOf<S>(readProperty, givenValue) ? givenValue : undefined;
+    const pickedConsts = pickedAt(matchedSchema.pickedConsts, key);
+    const constOverData = matchedSchema.constFromAbove === true && yieldsTo !== undefined && pickedConsts !== true;
     // Object data is matched at every depth, so a value nested in it that its schema can't take is found too, and so
     // is any other value the fold didn't compute that its schema may reject. A boolean schema has nothing to match the
     // data against
     const matchesNested =
       isSchemaObject<S>(readProperty) &&
       (isObjectData(matched[key]) ||
+        (constOverData && !deepEquals(matched[key], yieldsTo)) ||
         (unfolded &&
           (holdsAnyOf(readProperty, REJECTING_KEYWORDS) ||
             (context.defaultFormStateBehavior?.constAsDefaults === 'always' && CONST_KEY in readProperty))));
@@ -5711,10 +6006,6 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
         return buildPlan<S, F>({ context, graph, seeds, policy: { allOf: false, conditions: false } }).chains;
       };
       const propertyData = matched[key];
-      // The part of the value the object yields to that names the property is what the property yields to, as the
-      // fold hands it down to a property it computes, where its type can hold it
-      const givenValue = isObject(matchedSchema.yieldsTo) ? getByPath(matchedSchema.yieldsTo, key) : undefined;
-      const yieldsTo = givenValue !== undefined && takesValueOf<S>(readProperty, givenValue) ? givenValue : undefined;
       let readsDefaults = false;
       const readPropertyDefaults = () => {
         readsDefaults = true;
@@ -5729,6 +6020,9 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
             chains: chainsOfProperty,
             yieldsTo,
             mergedOptions: matchedSchema.mergedOptions,
+            constFromAbove: yieldsTo !== undefined,
+            constOverData,
+            pickedConsts,
           },
           rootSchema,
           propertyData,
@@ -5751,6 +6045,8 @@ function matchProperties<S extends StrictRJSFSchema, F extends FormContextType>(
           unfolded,
           yieldsTo,
           matchedSchema.mergedOptions?.key,
+          constOverData,
+          JSON.stringify(pickedConsts),
         ];
         if (keptObjects.peek(keptKeys)) {
           matchedProperty = propertyData;

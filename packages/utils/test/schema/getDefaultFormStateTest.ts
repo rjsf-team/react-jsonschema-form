@@ -864,12 +864,11 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
               }
             },
           );
-          // As for a key with no const of its own (#6221)
-          it("keeps data for a key whose const only an allOf entry it leaves unmerged gives, under constAsDefaults: 'always'", () => {
+          it("takes the const's value over a key's const that only an allOf entry it leaves unmerged gives, under constAsDefaults: 'always' (#6221)", () => {
             const schema = placed({ k: 'a' }, fromAllOf);
-            expect(alwaysPasses(schema, undefined)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
-            expect(alwaysPasses(schema, { p: { k: 'b' } })).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
-            expect(alwaysPasses(schema, { p: { k: 'z' } })).toStrictEqual([{ p: { k: 'z' } }, { p: { k: 'z' } }]);
+            for (const formData of [undefined, { p: { k: 'b' } }, { p: { k: 'z' } }]) {
+              expect(alwaysPasses(schema, formData)).toStrictEqual([{ p: { k: 'a' } }, { p: { k: 'a' } }]);
+            }
           });
           it("asks again whether the data picked an option for a child holding the same data, as Form's next call does, under constAsDefaults: 'always' (#6158)", () => {
             const p: RJSFSchema = {
@@ -1279,6 +1278,395 @@ export default function getDefaultFormStateTest(testValidator: TestValidatorType
             properties: { p: { type: 'object', properties: { k: { const: 'b' } }, const: { k: 'a' } } },
           };
           expect(passes(schema)).toStrictEqual([{ p: { k: 'b' } }, { p: { k: 'b' } }]);
+        });
+        describe("an object's const over the object data beneath it under constAsDefaults: 'always' (#6221)", () => {
+          const context = {
+            validator: testValidator,
+            defaultFormStateBehavior: { constAsDefaults: 'always' as const },
+          };
+          /** The result of each pass over `formData`, before and once the defaults were generated */
+          const passesOf = (schema: RJSFSchema, formData: unknown) =>
+            [false, true].map((initialDefaultsGenerated) =>
+              getDefaultFormState(context, { schema, formData, initialDefaultsGenerated }),
+            );
+          const objectOf = (properties: RJSFSchema['properties'], rest: RJSFSchema = {}): RJSFSchema => ({
+            type: 'object',
+            properties,
+            ...rest,
+          });
+          const number: RJSFSchema = { type: 'number' };
+          const d = objectOf({ x: number });
+          const ownConst: RJSFSchema = { ...d, const: { x: 2 } };
+          const rootConst = { d: { x: 1 } };
+
+          it('keeps data under the own const of an object no const lies above', () => {
+            const formData = { d: { x: 5 } };
+            expect(passesOf(objectOf({ d: ownConst }), formData)).toStrictEqual([formData, formData]);
+          });
+          it.each<[string, RJSFSchema]>([
+            ['an object with a const of its own', ownConst],
+            ['an object with no const of its own', d],
+            ['an untyped object', { properties: { x: number } }],
+          ])("replaces data an ancestor's const rejects in %s", (_case, property) => {
+            const schema = objectOf({ d: property }, { const: rootConst });
+            for (const x of [5, null]) {
+              expect(passesOf(schema, { d: { x } })).toStrictEqual([rootConst, rootConst]);
+            }
+          });
+          it("replaces data at any depth, under an ancestor's const and the const of an object above", () => {
+            const inner = objectOf({ d });
+            const onParent = objectOf({ p: { ...inner, const: rootConst } });
+            const onRoot = objectOf({ p: inner }, { const: { p: rootConst } });
+            const expected = { p: rootConst };
+            for (const schema of [onParent, onRoot]) {
+              expect(passesOf(schema, { p: { d: { x: 5 } } })).toStrictEqual([expected, expected]);
+            }
+          });
+          it("keeps data for a key of the const's own object that declares no const", () => {
+            const formData = { p: { x: 5 } };
+            const onParent = objectOf({ p: { ...d, const: { x: 1 } } });
+            expect(passesOf(onParent, formData)).toStrictEqual([formData, formData]);
+            expect(passesOf({ ...d, const: { x: 1 } }, { x: 5 })).toStrictEqual([{ x: 5 }, { x: 5 }]);
+          });
+          it('keeps a key the const does not name, and a value the const cannot give', () => {
+            const extra = { d: { x: 5, y: 7 } };
+            const kept = { d: { x: 1, y: 7 } };
+            expect(passesOf(objectOf({ d }, { const: rootConst }), extra)).toStrictEqual([kept, kept]);
+            const formData = { d: { x: 5 } };
+            expect(passesOf(objectOf({ d }, { const: { d: 3 } }), formData)).toStrictEqual([formData, formData]);
+          });
+          it.each<[string, RJSFSchema]>([
+            ['additionalProperties', { type: 'object', additionalProperties: number }],
+            ['patternProperties', { type: 'object', patternProperties: { '^k': number } }],
+            ['no property in a closed object', { type: 'object', additionalProperties: false }],
+          ])('replaces data the const rejects for a key %s declares', (_case, property) => {
+            const expected = { d: { k: 1 } };
+            const schema = objectOf({ d: property }, { const: expected });
+            expect(passesOf(schema, { d: { k: 5 } })).toStrictEqual([expected, expected]);
+          });
+          it.each<[string, RJSFSchema, number | GenericObjectType]>([
+            ['an object', d, { x: 1 }],
+            ['a number', number, 1],
+          ])('replaces data the const rejects in %s that only an unmerged allOf declares', (_case, k, kConst) => {
+            const p: RJSFSchema = { type: 'object', allOf: [{ properties: { k } }] };
+            const schema = objectOf({ p }, { const: { p: { k: kConst } } } as RJSFSchema);
+            const data = isObject(kConst) ? { x: 5 } : 5;
+            const expected = { p: { k: kConst } };
+            expect(passesOf(schema, { p: { k: data } })).toStrictEqual([expected, expected]);
+          });
+          it("replaces data only an unmerged allOf's const accepts, under the const of the key's own object", () => {
+            const k: RJSFSchema = { type: 'string', const: 'b' };
+            const p: RJSFSchema = { type: 'object', const: { k: 'a' }, allOf: [{ properties: { k } }] };
+            const expected = { p: { k: 'a' } };
+            expect(passesOf(objectOf({ p }), { p: { k: 'b' } })).toStrictEqual([expected, expected]);
+          });
+
+          const items = objectOf({ k: { type: 'string', const: 'b' } });
+          it.each<[string, RJSFSchema, unknown, RJSFSchema['const']]>([
+            ["a property with a const of the array's items", { type: 'array', items }, [{ k: 'b' }], [{ k: 'a' }]],
+            ["a property with no const of the array's items", { type: 'array', items: d }, [{ x: 5 }], [{ x: 1 }]],
+            [
+              "a property only an allOf of the array's items declares",
+              { type: 'array', items: { type: 'object', allOf: [{ properties: items.properties! }] } },
+              [{ k: 'z' }],
+              [{ k: 'a' }],
+            ],
+            ['an item of a prefixItems tuple', { type: 'array', prefixItems: [items] }, [{ k: 'z' }], [{ k: 'a' }]],
+            ['a primitive item with a const', { type: 'array', items: { type: 'string', const: 'b' } }, ['b'], ['a']],
+          ])("replaces data an ancestor's const rejects in %s", (_case, a, data, aConst) => {
+            const expected = { a: aConst };
+            const schema = objectOf({ a }, { const: expected } as RJSFSchema);
+            expect(passesOf(schema, { a: data })).toStrictEqual([expected, expected]);
+          });
+          it('keeps the rows and items the const does not reject', () => {
+            const rows = objectOf({ a: { type: 'array', items } }, { const: { a: [{ k: 'a' }] } });
+            const expected = { a: [{ k: 'a' }, { k: 'z' }] };
+            expect(passesOf(rows, { a: [{ k: 'b' }, { k: 'z' }] })).toStrictEqual([expected, expected]);
+            const numbers = objectOf({ a: { type: 'array', items: number } }, { const: { a: [1] } });
+            expect(passesOf(numbers, { a: [5] })).toStrictEqual([{ a: [5] }, { a: [5] }]);
+          });
+          it('replaces the items of an array inside an object the const reaches, keeping the rows added', () => {
+            const schema = objectOf(
+              { d: objectOf({ a: { type: 'array', items: number } }) },
+              { const: { d: { a: [1] } } },
+            );
+            const expected = { d: { a: [1, 7] } };
+            expect(passesOf(schema, { d: { a: [5, 7] } })).toStrictEqual([expected, expected]);
+          });
+
+          const offering = (dOption: RJSFSchema): RJSFSchema =>
+            objectOf(
+              { sel: number, d },
+              { anyOf: [{ properties: { sel: { const: 1 }, d: dOption } }, { properties: { sel: { const: 2 } } }] },
+            );
+          const dConsts: [string, RJSFSchema][] = [
+            ['the object', { const: { x: 2 } }],
+            ['a property of the object', { properties: { x: { const: 2 } } }],
+          ];
+          it.each(dConsts)(
+            'replaces data only a const of %s in an option the data did not pick accepts',
+            (_case, dOption) => {
+              const p = offering(dOption);
+              const expected = { p: { sel: 1, d: { x: 1 } } };
+              for (const schema of [
+                objectOf({ p: { ...p, const: rootConst } }),
+                objectOf({ p }, { const: { p: rootConst } }),
+              ]) {
+                expect(passesOf(schema, { p: { sel: 3, d: { x: 2 } } })).toStrictEqual([expected, expected]);
+              }
+            },
+          );
+          it.each(dConsts)('keeps the value of a const of %s in an option the data picks', (_case, dOption) => {
+            const schema = objectOf({ p: offering(dOption) }, { const: { p: rootConst } });
+            const formData = { p: { sel: 1, d: { x: 2 } } };
+            expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+          });
+          const constants: RJSFSchema[] = [{ const: { x: 2 } }, { const: { x: 3 } }];
+          it.each<[string, RJSFSchema]>([
+            ['anyOf of an object with properties', { ...d, anyOf: constants }],
+            ['oneOf select', { type: 'object', oneOf: constants }],
+            ['anyOf of constants written as $refs', { ...d, anyOf: [{ $ref: '#/$defs/three' }] }],
+          ])("keeps the object constant the data picks from the %s over an ancestor's const", (_case, property) => {
+            const schema = objectOf({ d: property }, { const: rootConst, $defs: { three: { const: { x: 3 } } } });
+            const formData = { d: { x: 3 } };
+            expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+          });
+          it("keeps the array constant the data picks from a list over an ancestor's const", () => {
+            const a: RJSFSchema = { type: 'array', items: number, anyOf: [{ const: [3] }, { const: [4] }] };
+            const schema = objectOf({ a }, { const: { a: [1] } });
+            expect(passesOf(schema, { a: [3] })).toStrictEqual([{ a: [3] }, { a: [3] }]);
+          });
+          it('keeps a constant the data picks from a select inside the object, and replaces any other value', () => {
+            const sel: RJSFSchema = { type: 'string', oneOf: [{ const: 'a' }, { const: 'b' }] };
+            const schema = objectOf({ d: objectOf({ sel }) }, { const: { d: { sel: 'a' } } });
+            expect(passesOf(schema, { d: { sel: 'b' } })).toStrictEqual([{ d: { sel: 'b' } }, { d: { sel: 'b' } }]);
+            expect(passesOf(schema, { d: { sel: 'z' } })).toStrictEqual([{ d: { sel: 'a' } }, { d: { sel: 'a' } }]);
+          });
+          it('keeps the object constant the data picks from a list only an unmerged allOf declares', () => {
+            const picked: RJSFSchema = { ...d, oneOf: [{ const: { x: 1 } }, { const: { x: 2 } }] };
+            const p: RJSFSchema = { type: 'object', allOf: [{ properties: { d: picked } }] };
+            const schema = objectOf({ p }, { const: { p: rootConst } });
+            const formData = { p: { d: { x: 2 } } };
+            expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+            const expected = { p: rootConst };
+            expect(passesOf(schema, { p: { d: { x: 5 } } })).toStrictEqual([expected, expected]);
+          });
+          it.each<[string, RJSFSchema, GenericObjectType, GenericObjectType]>([
+            [
+              'a select',
+              objectOf({ sel: { type: 'string', oneOf: [{ const: 'a' }, { const: 'b' }] } }),
+              { sel: 'a' },
+              { sel: 'b' },
+            ],
+            [
+              'a property of an option',
+              { ...d, oneOf: [{ properties: { x: { const: 1 } } }, { properties: { x: { const: 2 } } }] },
+              { x: 1 },
+              { x: 2 },
+            ],
+          ])('keeps the pick of %s nested in a key only an unmerged allOf declares', (_case, k, kConst, picked) => {
+            const p: RJSFSchema = { type: 'object', allOf: [{ properties: { k } }] };
+            const schema = objectOf({ p }, { const: { p: { k: kConst } } } as RJSFSchema);
+            const formData = { p: { k: picked } };
+            expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+          });
+          it('keeps the rows and keys the const does not name in an array only an unmerged allOf declares', () => {
+            const k: RJSFSchema = { type: 'array', items: objectOf({ x: number, y: number }) };
+            const p: RJSFSchema = { type: 'object', allOf: [{ properties: { k } }] };
+            const schema = objectOf({ p }, { const: { p: { k: [{ x: 1 }] } } });
+            const expected = {
+              p: {
+                k: [
+                  { x: 1, y: 8 },
+                  { x: 9, y: 9 },
+                ],
+              },
+            };
+            const formData = {
+              p: {
+                k: [
+                  { x: 5, y: 8 },
+                  { x: 9, y: 9 },
+                ],
+              },
+            };
+            expect(passesOf(schema, formData)).toStrictEqual([expected, expected]);
+          });
+          it("adds the const's keys an object only an unmerged allOf declares lacks", () => {
+            const p: RJSFSchema = { type: 'object', allOf: [{ properties: { k: d } }] };
+            const schema = objectOf({ p }, { const: { p: { k: { x: 1 } } } });
+            const expected = { p: { k: { x: 1, y: 8 } } };
+            expect(passesOf(schema, { p: { k: { y: 8 } } })).toStrictEqual([expected, expected]);
+          });
+          it("adds the const's rows an array only an unmerged allOf declares is short of", () => {
+            const p: RJSFSchema = { type: 'object', allOf: [{ properties: { k: { type: 'array', items: number } } }] };
+            const schema = objectOf({ p }, { const: { p: { k: [1, 2] } } });
+            const expected = { p: { k: [1, 2] } };
+            expect(passesOf(schema, { p: { k: [5] } })).toStrictEqual([expected, expected]);
+          });
+          it('keeps the rows and keys the const does not name in an array no property declares', () => {
+            const schema = objectOf({ d: { type: 'object' } }, { const: { d: { z: [{ x: 1 }, { x: 2 }] } } });
+            const short = { d: { z: [{ x: 1, y: 8 }, { x: 2 }] } };
+            expect(passesOf(schema, { d: { z: [{ x: 5, y: 8 }] } })).toStrictEqual([short, short]);
+            const long = { d: { z: [{ x: 1 }, { x: 2 }, { x: 7 }] } };
+            expect(passesOf(schema, { d: { z: [{ x: 1 }, { x: 5 }, { x: 7 }] } })).toStrictEqual([long, long]);
+          });
+          it('keeps the value of a const behind a $ref in an option the data picks from a list an allOf offers', () => {
+            const options: RJSFSchema[] = [
+              { properties: { x: { const: 1 } } },
+              { properties: { x: { $ref: '#/$defs/two' } } },
+            ];
+            const p = objectOf({ x: number }, { allOf: [{ oneOf: options }] });
+            const schema = objectOf({ p }, { const: { p: { x: 1 } }, $defs: { two: { const: 2 } } });
+            const formData = { p: { x: 2 } };
+            expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+            const expected = { p: { x: 1 } };
+            expect(passesOf(schema, { p: { x: 5 } })).toStrictEqual([expected, expected]);
+          });
+          it('keeps the keys the const does not name in a nested object no property declares', () => {
+            const schema = objectOf({ d: { type: 'object' } }, { const: { d: { z: { x: 1 } } } });
+            const expected = { d: { z: { x: 1, y: 8 } } };
+            expect(passesOf(schema, { d: { z: { x: 5, y: 8 } } })).toStrictEqual([expected, expected]);
+          });
+          it.each(['anyOf', 'oneOf'])(
+            "keeps the value of an extra key's const in the option the data picks from the object's own %s",
+            (keyword) => {
+              const options = [1, 2].map((value) => ({
+                properties: { d: { additionalProperties: { const: value } } },
+              }));
+              const schema = objectOf({ p: objectOf({ d }, { [keyword]: options }) }, { const: { p: rootConst } });
+              const formData = { p: { d: { x: 2 } } };
+              expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+              const expected = { p: rootConst };
+              expect(passesOf(schema, { p: { d: { x: 5 } } })).toStrictEqual([expected, expected]);
+            },
+          );
+          it.each(['anyOf', 'oneOf'])(
+            "keeps the value of an extra key's const in an option of the object's own %s over a const declared below it",
+            (keyword) => {
+              const options = [1, 2].map((value) => ({
+                properties: { d: { properties: { e: { additionalProperties: { const: value } } } } },
+              }));
+              const inner = objectOf({ e: d }, { const: { e: { x: 1 } } });
+              const schema = objectOf({ p: objectOf({ d: inner }, { [keyword]: options }) });
+              const formData = { p: { d: { e: { x: 2 } } } };
+              expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+            },
+          );
+
+          describe('a const nested in an option the data picks from a list an allOf offers', () => {
+            /** An option giving `d.x` the `const` `value`, inline or behind a `$ref` */
+            type Option = (value: number) => RJSFSchema;
+            const nested = (x: RJSFSchema): RJSFSchema => ({ properties: { d: { properties: { x } } } });
+            const inline: Option = (value) => nested({ const: value });
+            const option = (value: number): RJSFSchema => ({ properties: { x: { const: value } } });
+            const $defs: RJSFSchema['$defs'] = { one: { const: 1 }, two: { const: 2 } };
+            const picked = (value: number) => ({ p: { d: { x: value } } });
+            const rootK = { p: { d: { x: 1 } } };
+            const offeringOf = (options: RJSFSchema[], rest: RJSFSchema = {}, inner: RJSFSchema = d) =>
+              objectOf({ d: inner }, { allOf: [{ oneOf: options }], ...rest });
+            const under = (p: RJSFSchema) => objectOf({ p }, { const: rootK, $defs });
+            const expectKept = (schema: RJSFSchema, formData: unknown) =>
+              expect(passesOf(schema, formData)).toStrictEqual([formData, formData]);
+
+            it.each<[string, Option]>([
+              ['inline', inline],
+              ['behind a $ref', (value) => nested({ $ref: value === 1 ? '#/$defs/one' : '#/$defs/two' })],
+              ['of an option reached through a $ref', (value) => ({ allOf: [inline(value)] })],
+              ['under an allOf inside the option', (value) => nested({ allOf: [{ const: value }] })],
+              ['on the object holding the key', (value) => ({ properties: { d: { const: { x: value } } } })],
+              ['in a list inside the option', (value) => ({ properties: { d: { oneOf: [option(value)] } } })],
+              [
+                'in the then of an if inside the option',
+                (value) => ({
+                  properties: { d: { if: { required: ['x'] }, then: { properties: { x: { const: value } } } } },
+                }),
+              ],
+            ])('keeps the value of one %s, and replaces a value no option gives it', (_case, option) => {
+              const schema = under(offeringOf([option(1), option(2)]));
+              expectKept(schema, picked(2));
+              expect(passesOf(schema, picked(5))).toStrictEqual([rootK, rootK]);
+            });
+            it('replaces data the const rejects beside one, for a key the option declares with no const', () => {
+              const beside = (value: number): RJSFSchema => ({
+                properties: { d: { properties: { x: { const: value }, y: number } } },
+              });
+              const p = offeringOf([beside(1), beside(2)], {}, objectOf({ x: number, y: number }));
+              const schema = objectOf({ p }, { const: { p: { d: { x: 1, y: 1 } } } });
+              const expected = { p: { d: { x: 2, y: 1 } } };
+              expect(passesOf(schema, { p: { d: { x: 2, y: 7 } } })).toStrictEqual([expected, expected]);
+            });
+            it('keeps the value of one in an anyOf', () => {
+              const p = objectOf({ d }, { allOf: [{ anyOf: [inline(1), inline(2)] }] });
+              expectKept(under(p), picked(2));
+            });
+            it('keeps the value of one several levels down', () => {
+              const deep = (value: number): RJSFSchema => ({
+                properties: { d: { properties: { e: { properties: { x: { const: value } } } } } },
+              });
+              const p = offeringOf([deep(1), deep(2)], {}, objectOf({ e: d }));
+              const schema = objectOf({ p }, { const: { p: { d: { e: { x: 1 } } } } });
+              expectKept(schema, { p: { d: { e: { x: 2 } } } });
+            });
+            it('keeps the value of one an option reached through a list leading back to itself gives', () => {
+              const p = offeringOf([{ $ref: '#/$defs/again' }, inline(9)]);
+              const schema = objectOf(
+                { p },
+                {
+                  const: rootK,
+                  $defs: { again: { anyOf: [{ $ref: '#/$defs/again' }, inline(2)] } },
+                },
+              );
+              expectKept(schema, picked(2));
+            });
+            it("keeps the value of one under the const of the field's own, which adopts no list", () => {
+              for (const keyword of ['anyOf', 'oneOf']) {
+                const p = objectOf(
+                  { d },
+                  {
+                    allOf: [{ [keyword]: [inline(1), inline(2)] }],
+                    const: { d: { x: 1 } },
+                  },
+                );
+                expectKept(objectOf({ p }), picked(2));
+                expect(passesOf(objectOf({ p }), picked(5))).toStrictEqual([rootK, rootK]);
+              }
+            });
+            it.each<[string, RJSFSchema, (value: number) => RJSFSchema, unknown, unknown]>([
+              [
+                'an array item',
+                { type: 'array', items: d },
+                (value) => ({ items: { properties: { x: { const: value } } } }),
+                [{ x: 2 }],
+                [{ x: 1 }],
+              ],
+              [
+                'an extra key',
+                { type: 'object', additionalProperties: number },
+                (value) => ({ additionalProperties: { const: value } }),
+                { x: 2 },
+                { x: 1 },
+              ],
+              [
+                'a key of a closed object',
+                { type: 'object', additionalProperties: false },
+                (value) => ({ properties: { x: { const: value } } }),
+                { x: 2 },
+                { x: 1 },
+              ],
+            ])('keeps the value of one of %s', (_case, inner, dOption, data, dConst) => {
+              const options = [2, 1].map((value) => ({ properties: { d: dOption(value) } }));
+              const schema = objectOf({ p: offeringOf(options, {}, inner) }, {
+                const: { p: { d: dConst } },
+              } as RJSFSchema);
+              expectKept(schema, { p: { d: data } });
+            });
+            it('keeps the value of one in an array the list is offered to', () => {
+              const items = [1, 2].map((value) => ({ items: { properties: { x: { const: value } } } }));
+              const p: RJSFSchema = { type: 'array', items: d, allOf: [{ oneOf: items }] };
+              expectKept(objectOf({ p }, { const: { p: [{ x: 1 }] } }), { p: [{ x: 2 }] });
+            });
+          });
         });
         describe("an object's const over a property's own const under constAsDefaults: 'always' (#6154)", () => {
           const always = { constAsDefaults: 'always' as const };
