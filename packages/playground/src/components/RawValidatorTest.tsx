@@ -47,7 +47,7 @@ export default function RawValidatorTest({ validator, schema, formData }: RawVal
         <Button onClick={handleRawClick}>Raw Validate</Button>
         {rawValidation && <Button onClick={handleClearClick}>Clear</Button>}
       </ButtonGroup>
-      <textarea rows={4} readOnly disabled={!rawValidation} value={displayErrors} />
+      <textarea aria-label='Raw validation result' rows={4} readOnly disabled={!rawValidation} value={displayErrors} />
     </div>
   );
 }

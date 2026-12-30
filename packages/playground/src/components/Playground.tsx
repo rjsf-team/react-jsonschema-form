@@ -369,9 +369,9 @@ export default function Playground({ themes, validators }: PlaygroundProps) {
   );
 
   return (
-    <Box sx={{ display: 'flex', width: '100%' }}>
+    <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, width: '100%' }}>
       <SampleSelector onSelected={onSampleSelected} selectedSample={sampleName} />
-      <Box sx={{ width: '100%' }}>
+      <Box sx={{ width: '100%', minWidth: 0 }}>
         <Box component='header' sx={{ display: 'flex', justifyContent: 'flex-end', pt: 1 }}>
           <AppearanceControl />
         </Box>

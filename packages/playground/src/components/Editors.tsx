@@ -80,7 +80,11 @@ function Editor<T>({ title, code, accepts, onChange }: EditorProps<T>) {
 
   return (
     <Paper variant='outlined'>
-      <Typography variant='subtitle2' component='div' sx={{ display: 'flex', alignItems: 'center', gap: 0.5, p: 1 }}>
+      <Typography
+        variant='subtitle2'
+        component='div'
+        sx={{ display: 'flex', alignItems: 'center', gap: 0.5, p: 1, overflowWrap: 'anywhere' }}
+      >
         {valid ? <CheckIcon fontSize='small' color='success' /> : <CloseIcon fontSize='small' color='error' />}
         {title}
       </Typography>
@@ -189,15 +193,15 @@ export default function Editors({
     <Accordion defaultExpanded disableGutters>
       <AccordionSummary expandIcon={<ExpandMoreIcon fontSize='large' />} title='Toggle Editors'>
         <Grid container spacing={1} sx={{ width: '100%' }}>
-          <Grid size={6}>
-            <Typography component='div' variant='h4' sx={{ pr: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }}>
+            <Typography component='div' variant='h4' sx={{ pr: 1, fontSize: { xs: '1.25rem', md: '2.125rem' } }}>
               react-jsonschema-form
             </Typography>
           </Grid>
-          <Grid size={3}>
+          <Grid size={{ xs: 6, md: 3 }}>
             <ThemeSelector key={loadKey} themes={themes} theme={theme} select={onThemeSelected} />
           </Grid>
-          <Grid size={3}>
+          <Grid size={{ xs: 6, md: 3 }}>
             {themes[theme] && themes[theme].subthemes && (
               <SubthemeSelector
                 key={`${theme}-${loadKey}`}

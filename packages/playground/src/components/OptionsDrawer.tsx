@@ -408,9 +408,17 @@ export default function OptionsDrawer({
       console.error(error);
     }
   }, [formData, liveSettings, schema, theme, uiSchema, validator, setShareURL, sampleName]);
-  const drawerSx = { width: DRAWER_WIDTH, p: 1 };
+  const drawerSx = { width: { xs: '100%', md: DRAWER_WIDTH }, p: 1 };
   return (
-    <Drawer open variant='permanent' anchor='right' sx={drawerSx} slotProps={{ paper: { sx: drawerSx } }}>
+    <Drawer
+      open
+      variant='permanent'
+      anchor='right'
+      sx={drawerSx}
+      slotProps={{
+        paper: { sx: { ...drawerSx, position: { xs: 'static', md: 'fixed' }, height: { xs: 'auto', md: '100%' } } },
+      }}
+    >
       <Box sx={{ display: 'inline-flex', flexDirection: 'column', alignSelf: 'start' }}>
         <OptionsButtons playGroundFormRef={playGroundFormRef} />
         <CopyLink shareURL={shareURL} onShare={onShare} />

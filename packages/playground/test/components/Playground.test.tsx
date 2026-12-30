@@ -56,6 +56,37 @@ function renderPlayground() {
 }
 
 describe('Playground', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lets a narrow screen switch samples without opening a drawer', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderPlayground();
+    const sample = screen.getByRole('combobox', { name: 'Sample' });
+    expect(sample).toHaveValue('Simple');
+    expect(screen.queryByTitle('Close Samples Drawer')).not.toBeInTheDocument();
+
+    await user.selectOptions(sample, 'Nested');
+
+    expect(sample).toHaveValue('Nested');
+  });
+
+  it('names the raw validation result before and after validation', async () => {
+    renderPlayground();
+    const result = screen.getByRole('textbox', { name: 'Raw validation result' });
+    expect(result).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Raw Validate' }));
+
+    expect(result).toBeEnabled();
+    expect(result).toHaveAccessibleName('Raw validation result');
+  });
+
   it('resets the form to the sample it loaded, not to the latest edit', async () => {
     const { firstName, reset } = renderPlayground();
     await user.type(firstName(), 'X');
