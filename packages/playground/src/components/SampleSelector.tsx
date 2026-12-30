@@ -4,11 +4,13 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import MuiDrawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
-import { alpha, styled } from '@mui/material/styles';
+import NativeSelect from '@mui/material/NativeSelect';
+import { alpha, styled, useTheme } from '@mui/material/styles';
 import type { Theme, CSSObject } from '@mui/material/styles';
 import MuiTab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
 
 import { samples } from '../samples/index.ts';
 
@@ -87,6 +89,8 @@ export interface SampleSelectorProps {
 
 export default function SampleSelector({ onSelected, selectedSample }: SampleSelectorProps) {
   const [open, setOpen] = useState(true);
+  const theme = useTheme();
+  const compact = useMediaQuery(theme.breakpoints.down('md'));
 
   const handleDrawerOpen = () => {
     setOpen(true);
@@ -97,6 +101,22 @@ export default function SampleSelector({ onSelected, selectedSample }: SampleSel
   function onLabelClick(event: SyntheticEvent, label: string) {
     event.preventDefault();
     setTimeout(() => onSelected(label), 0);
+  }
+
+  if (compact) {
+    return (
+      <NativeSelect
+        inputProps={{ 'aria-label': 'Sample' }}
+        value={selectedSample}
+        onChange={(event) => onSelected(event.target.value)}
+      >
+        {Object.keys(samples).map((label) => (
+          <option key={label} value={label}>
+            {label}
+          </option>
+        ))}
+      </NativeSelect>
+    );
   }
 
   return (
