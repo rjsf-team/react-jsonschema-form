@@ -49,12 +49,14 @@ function FilesInfo<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exten
   preview,
   onRemove,
   uiSchema,
+  disabled,
 }: {
   filesInfo: FileInfoType[];
   registry: Registry<T, S, F>;
   preview?: boolean;
   onRemove: (index: number) => void;
   uiSchema?: UiSchema<T, S, F>;
+  disabled?: boolean;
 }) {
   if (filesInfo.length === 0) {
     return null;
@@ -77,7 +79,7 @@ function FilesInfo<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exten
               uiSchema={uiSchema}
             />
             {preview && <FileInfoPreview<T, S, F> fileInfo={fileInfo} registry={registry} />}
-            <RemoveButton onClick={handleRemove} registry={registry} />
+            <RemoveButton disabled={disabled} onClick={handleRemove} registry={registry} />
           </li>
         );
       })}
@@ -122,6 +124,7 @@ function FileWidget<T = unknown, S extends StrictRJSFSchema = RJSFSchema, F exte
         registry={registry}
         preview={options.filePreview}
         uiSchema={uiSchema}
+        disabled={disabled || readonly}
       />
     </div>
   );
