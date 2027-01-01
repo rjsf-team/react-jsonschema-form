@@ -5217,6 +5217,23 @@ describe('StringField', () => {
         'root',
       );
     });
+
+    it.each(['ui:disabled', 'ui:readonly'])('should disable the delete button when %s is set', async (option) => {
+      const { node, onChange } = createFormComponent({
+        schema: {
+          type: 'string',
+          format: 'data-url',
+        },
+        uiSchema: { [option]: true },
+        initialFormData: 'data:text/plain;name=file1.txt;base64,YQ==',
+      });
+
+      const deleteButton = node.querySelector('button[title="Remove"]');
+      expect(deleteButton).toBeDisabled();
+
+      await user.click(deleteButton!);
+      expect(onChange).not.toHaveBeenCalled();
+    });
   });
 
   describe('UpDownWidget', () => {
