@@ -7,6 +7,10 @@ https://github.com/rjsf-team/react-jsonschema-form/blob/main/packages/docs/docs/
 
 # 7.0.0-beta.6
 
+## @rjsf/core
+
+- Fix `FileWidget` letting the user remove a file from a disabled or read-only field ([#6258](https://github.com/rjsf-team/react-jsonschema-form/pull/6258))
+
 ## @rjsf/validator-cfworker
 
 - Updated the `package.json` to match the LICENSE file, fixing [#6240](https://github.com/rjsf-team/react-jsonschema-form/issues/6240)
