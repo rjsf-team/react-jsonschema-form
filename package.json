@@ -54,7 +54,7 @@
     "lint-staged": "^17.7.0",
     "nx": "24.1.1",
     "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.100.0",
     "oxlint-tsgolint": "^7.0.2009",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
