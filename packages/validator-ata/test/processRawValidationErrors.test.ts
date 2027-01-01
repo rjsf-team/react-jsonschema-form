@@ -81,6 +81,26 @@ describe('filterDuplicateErrors()', () => {
     ];
     expect(filterDuplicateErrors(errs)).toHaveLength(2);
   });
+
+  it('does not collapse errors from sibling properties whose schema path prefixes overlap', () => {
+    const errs = [
+      {
+        name: 'type',
+        message: 'must be string',
+        schemaPath: '#/properties/nameExtended/anyOf/0/type',
+        stack: '',
+        property: '.nameExtended',
+      },
+      {
+        name: 'type',
+        message: 'must be string',
+        schemaPath: '#/properties/name/anyOf/0/type',
+        stack: '',
+        property: '.name',
+      },
+    ];
+    expect(filterDuplicateErrors(errs)).toHaveLength(2);
+  });
 });
 
 describe('transformRJSFValidationErrors()', () => {

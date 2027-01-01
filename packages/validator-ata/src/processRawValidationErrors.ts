@@ -49,7 +49,7 @@ export function filterDuplicateErrors(
       schemaPrefix = schemaPath?.substring(0, oneOfIndex);
     }
     const dup = schemaPrefix
-      ? acc.find((e: RJSFValidationError) => e.message === message && e.schemaPath?.startsWith(schemaPrefix))
+      ? acc.find((e: RJSFValidationError) => e.message === message && e.schemaPath?.startsWith(`${schemaPrefix}/`))
       : undefined;
     if (!dup) {
       acc.push(err);

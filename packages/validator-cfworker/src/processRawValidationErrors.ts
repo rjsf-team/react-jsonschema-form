@@ -87,7 +87,7 @@ export function filterDuplicateErrors(
       schemaPrefix = schemaPath?.substring(0, oneOfIndex);
     }
     const duplicate = schemaPrefix
-      ? acc.find((candidate) => candidate.message === message && candidate.schemaPath?.startsWith(schemaPrefix))
+      ? acc.find((candidate) => candidate.message === message && candidate.schemaPath?.startsWith(`${schemaPrefix}/`))
       : undefined;
     if (!duplicate) {
       acc.push(error);

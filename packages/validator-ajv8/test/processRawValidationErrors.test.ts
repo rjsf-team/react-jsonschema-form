@@ -61,6 +61,37 @@ describe('filterDuplicateErrors', () => {
     expect(result).toHaveLength(3);
     expect(result).toEqual([anyOfDup1, oneOfDup1, oneOfDup2]);
   });
+
+  it('does not collapse errors from sibling properties whose schema path prefixes overlap', () => {
+    const siblingExtended: RJSFValidationError = {
+      name: 'type',
+      property: '.nameExtended',
+      message: 'must be string',
+      schemaPath: '#/properties/nameExtended/anyOf/0/type',
+      stack: '.nameExtended must be string',
+    };
+    const siblingBase: RJSFValidationError = {
+      name: 'type',
+      property: '.name',
+      message: 'must be string',
+      schemaPath: '#/properties/name/anyOf/0/type',
+      stack: '.name must be string',
+    };
+    expect(filterDuplicateErrors([siblingExtended, siblingBase])).toEqual([siblingExtended, siblingBase]);
+  });
+
+  it('keeps errors for both sibling anyOf properties when validateFormData reports the longer name first', () => {
+    const schema = {
+      type: 'object' as const,
+      properties: {
+        nameExtended: { anyOf: [{ type: 'string' as const }, { type: 'null' as const }] },
+        name: { anyOf: [{ type: 'string' as const }, { type: 'null' as const }] },
+      },
+    };
+    const { errors } = validator.validateFormData({ nameExtended: 123, name: 456 }, schema);
+    expect(errors.filter((error) => error.property === '.name' && error.message === 'must be string')).toHaveLength(1);
+    expect(errors.filter((error) => error.property === '.name' && error.message === 'must be null')).toHaveLength(1);
+  });
 });
 
 describe('transformRJSFValidationErrors', () => {
