@@ -717,6 +717,24 @@ describe('filterDuplicateErrors()', () => {
     expect(filterDuplicateErrors(oneOfErrors, 'anyOf')).toHaveLength(1);
     expect(filterDuplicateErrors(anyOfErrors, 'all')).toBe(anyOfErrors);
   });
+
+  it('does not collapse errors from sibling properties whose schema path prefixes overlap', () => {
+    const errs: RJSFValidationError[] = [
+      {
+        message: 'same',
+        property: '.nameExtended',
+        schemaPath: '#/properties/nameExtended/anyOf/0/type',
+        stack: 'same',
+      },
+      {
+        message: 'same',
+        property: '.name',
+        schemaPath: '#/properties/name/anyOf/0/type',
+        stack: 'same',
+      },
+    ];
+    expect(filterDuplicateErrors(errs)).toEqual(errs);
+  });
 });
 
 describe('processRawValidationErrors()', () => {

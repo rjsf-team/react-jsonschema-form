@@ -79,7 +79,7 @@ export function filterDuplicateErrors(
     }
     // If there is a schemaPrefix, then search for a duplicate message with the same prefix, otherwise undefined
     const dup = schemaPrefix
-      ? acc.find((e: RJSFValidationError) => e.message === message && e.schemaPath?.startsWith(schemaPrefix))
+      ? acc.find((e: RJSFValidationError) => e.message === message && e.schemaPath?.startsWith(`${schemaPrefix}/`))
       : undefined;
     if (!dup) {
       acc.push(err);
